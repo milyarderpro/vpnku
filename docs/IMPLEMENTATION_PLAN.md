@@ -33,7 +33,7 @@ Pemasangan ulang diuji pada filesystem dan ruang jaringan sementara. Pemeriksaan
 ### 1B. Impor dan jalankan dua profil · F02, F03
 
 - [x] Implementasikan impor, daftar, detail, label, ganti konfigurasi dan hapus. Validasi nama aman, panjang nama antarmuka, format kunci, endpoint, alamat, DNS, AllowedIPs dan port. Dukung konfigurasi Surfshark satu peer terlebih dahulu. Tolak parameter tak dikenal dan hook seperti PostUp.
-- [x] Baca berkas pilihan dengan izin pengguna pemanggil. Jangan memakai hak root untuk membaca jalur sembarang. Simpan salinan tervalidasi secara atomik. Jangan mengeksekusi berkas impor. Kembalikan konfigurasi lama jika penggantian gagal.
+- [x] Baca berkas pilihan dengan izin pengguna pemanggil. Jangan memakai hak root untuk membaca jalur sembarang. Simpan salinan tervalidasi secara atomik. Jangan mengeksekusi berkas impor. Pemulihan biasa sudah diuji. Lihat A1 untuk kegagalan ganda.
 - [x] Buat unit systemd per profil. Buat antarmuka WireGuard di host, pindahkan ke ruang jaringan profil, aktifkan loopback, alamat, rute dan DNS khusus profil. Pastikan ruang ini tidak memiliki jalur internet cadangan.
 - [x] Pisahkan paket terenkripsi pembentuk tunnel dari trafik aplikasi dan catat rancangan penandaan serta aturan jalur fisik untuk Tahap 2. Audit benturan penanda dengan Tailscale dilakukan sebelum penerapan aturan host.
 - [x] Implementasikan up, down dan restart yang aman diulang. Bersihkan komponen milik profil jika gagal di tengah proses. Bedakan keinginan pengguna untuk tersambung dari kondisi koneksi aktual.
@@ -50,13 +50,21 @@ Transport WireGuard memakai socket yang dibuat di host. Rencana Tahap 2 adalah m
 - [x] Buat pemeriksaan IP dari dalam ruang profil dan lewat SOCKS5 dengan resolusi nama di sisi proxy. Bandingkan keluarga alamat yang sama. Tampilkan IP, waktu, hasil DNS dan duplikat. Uji logika duplikat dengan hasil simulasi jika IP nyata selalu berbeda.
 - [x] Sediakan port yang dipilih pengguna dan panduan contoh alamat 127.0.0.1 dengan port 1081 dan 1082. Pengaturan M1 dan M2 dilakukan pengguna.
 
-Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, konflik port, dan perilaku saat putus. Pembandingan IP publik Surfshark dan 1Browser masih terbuka.
+Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, konflik port, dan perilaku saat putus. Pengguna mengonfirmasi IP kedua profil 1Browser cocok dengan IP proxy Surfshark. Perbandingan terukur dengan IP host masih terbuka.
 
 **Lulus teknis bila** dua jalur proxy mencapai tujuan yang benar, DNS diselesaikan lewat jalur profil, pengukuran IP tunnel dan SOCKS5 cocok dalam keluarga alamat yang sama, serta port menolak koneksi lewat alamat non-loopback di lingkungan uji. Jika microsocks gagal memenuhi tes DNS atau pemutusan, uji kandidat lain sebelum lanjut.
 
 ### 1D. Verifikasi teknis dan panduan 1Browser · F03–F05, F11
 
 #### Pengujian teknis oleh implementer
+
+[Audit Tahap 1](AUDIT_TAHAP_1.md) menemukan kasus yang belum dicakup tes awal.
+
+- [ ] A1 · Pertahankan konfigurasi lama ketika verifikasi dan penghentian pengganti sama-sama gagal.
+- [ ] A2 · Hentikan proxy dengan sesi terbuka tanpa penghentian paksa dan pastikan tes membedakan keduanya.
+- [ ] A3 · Gagalkan pemeriksaan keunikan saat IP profil aktif belum diketahui.
+- [ ] A4 · Pisahkan tes penggantian profil dari direktori sistem terpasang.
+- [ ] A5 · Bedakan informasi jaringan bawaan dari hasil pengukuran host.
 
 - [x] Jalankan tes unit untuk impor, tindakan admin, status JSON, penolakan konflik, rollback, DNS dan duplikat IP.
 - [x] Pasang ulang dua kali di lingkungan terisolasi. Bandingkan rute, resolver dan firewall sebelum dan sesudah. Validasi unit systemd dan aturan sudo.
@@ -68,7 +76,9 @@ Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, 
 
 #### Pengujian manual 1Browser oleh pengguna
 
-- [ ] Siapkan dua profil Surfshark nyata, atur proxy lewat menu bawaan M1 dan M2 serta cocokkan IP browser, SOCKS5 dan host. Kedua IP Surfshark harus berbeda.
+- [x] Dua profil Surfshark nyata aktif. Pengguna mengonfirmasi IP kedua browser cocok dengan SOCKS5 masing-masing dan berbeda satu sama lain.
+- [x] Pengguna mengonfirmasi hasil sesuai harapan saat `vpn down vpn01`. M1 kehilangan akses, M2 dan komputer tetap berjalan. Setelah `vpn up vpn01`, proxy sehat lagi di port yang sama. Lihat A2 untuk proses penghentian.
+- [ ] Bandingkan IP publik host sebelum dan sesudah dua profil aktif.
 - [ ] Amati DNS, WebRTC, IPv6 dan UDP/QUIC dari browser dengan permintaan baru. Periksa kemungkinan koneksi langsung.
 - [ ] Matikan proxy dan tunnel secara bergantian. Periksa permintaan baru dan lama di kedua profil, lalu pulihkan.
 - [ ] Ulangi setelah restart browser, terminal ditutup dan penggantian konfigurasi. Uji port dari perangkat lain di jaringan yang pengguna kelola.
@@ -167,7 +177,7 @@ Ganti tanda kosong dengan hasil, tanggal dan lokasi bukti. Gunakan “tidak berl
 | Skenario | PC | VPS | Bukti yang diperlukan |
 |---|---|---|---|
 | Instalasi, impor dan ganti konfigurasi · F01–F02 | — | — | Kondisi sebelum dan sesudah, uji input salah |
-| Dua browser dan isolasi proxy · F03–F05 | — | — | IP cocok, uji kebocoran dan pemutusan terpisah |
+| Dua browser dan isolasi proxy · F03–F05 | Sebagian, lihat [audit](AUDIT_TAHAP_1.md) | — | IP cocok, uji kebocoran dan pemutusan terpisah |
 | VPN utama dan Docker · F06–F07 | — | — | Jalur sehat, putus dan reboot |
 | Direct · F08 | — | — | Uji aplikasi, IP, subnet dan pencabutan |
 | Admin dan pemulihan · F09–F10 | — | — | Login baru dan rollback tanpa terminal |
