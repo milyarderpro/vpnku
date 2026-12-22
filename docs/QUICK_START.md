@@ -75,3 +75,14 @@ Selesaikan [uji manual 1Browser](TESTING.md#pengujian-manual-1browser-oleh-pengg
 Selama ada pemulihan tertunda, VPN Manager menahan impor dan penggantian konfigurasi pada semua profil karena kunci pengganti mungkin masih aktif. Lihat nama profil yang bermasalah lewat `vpn list --json` dan cari `replacement_pending`. Jalankan langkah pemulihan di bawah untuk profil tersebut.
 
 `vpn replace` menyimpan salinan konfigurasi lama sebelum mengubah profil. Pada profil aktif, koneksi pengganti diperiksa sebelum penggantian dinyatakan berhasil. Jika pemulihan tertunda, periksa `vpn logs vpn01`, lalu jalankan `vpn down vpn01` untuk menyelesaikan pemulihan dan menghentikan profil. Setelah itu, gunakan `vpn up vpn01` untuk menyambungkan konfigurasi lama. Perintah `vpn down` menghentikan tunnel dan proxy. Jika koneksi hilang saat profil aktif, proxy hanya memiliki jalur tunnel profil tersebut.
+
+## 5. Pemulihan lokal Tahap 2A
+
+Gunakan di mesin uji setelah pemasangan versi 2A. Perintah ini hanya mengubah penanda privat di /var/lib/vpn-manager/. Belum ada pemulihan rute, firewall atau VPN utama.
+
+1. Lihat pratinjau dengan `vpn recovery test --dry-run`.
+2. Jalankan `vpn recovery test` dan simpan ID yang muncul. Timer dipasang sebelum penanda diubah.
+3. Pilih satu tindakan. Gunakan `vpn confirm ID` untuk mempertahankan perubahan atau `vpn rollback ID` untuk membatalkannya. Tanpa konfirmasi, timer dijadwalkan memulihkan kondisi awal setelah 180 detik.
+4. Jika ID hilang atau timer bermasalah, dari console lokal jalankan `vpn recovery emergency`. Bila systemd tidak tersedia, pemilik dengan akses root dapat menjalankan `sudo /usr/local/libexec/vpn-manager-admin recovery emergency`. Periksa kembali pratinjau. Jika gagal, pertahankan berkas recovery.json dan periksa penyimpanan sebelum mencoba lagi.
+
+Pemulihan jaringan di versi mendatang dapat mengembalikan IP asli. Pada 2A yang dipulihkan hanya penanda uji.

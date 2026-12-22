@@ -1,0 +1,11 @@
+[Unit]
+Description=VPN Manager rollback for %i
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/vpn-manager-worker recover-timer %i
+TimeoutStartSec=30s
+Restart=on-failure
+RestartSec=2s
+UMask=0077

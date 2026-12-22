@@ -5,9 +5,14 @@ repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 
+cp "$(command -v systemctl)" "$scratch/systemctl-real"
 cat > "$scratch/systemctl" <<'SHIM'
 #!/bin/bash
-[[ $# == 1 && "$1" == daemon-reload ]]
+if [[ $# == 1 && "$1" == daemon-reload ]]; then
+    exit 0
+fi
+[[ "$*" == "--no-reload enable vpn-manager-recovery-boot.service" ]] || exit 1
+exec "$VPN_MANAGER_TEST_SYSTEMCTL" --root=/ "$@"
 SHIM
 chmod 0755 "$scratch/systemctl"
 
@@ -16,6 +21,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         for mountpoint in /etc /run /var/lib /usr/local; do
             mount -t tmpfs -o mode=755 tmpfs "$mountpoint"
         done
+        export VPN_MANAGER_TEST_SYSTEMCTL="$2/systemctl-real"
         mount --bind "$2/systemctl" /usr/bin/systemctl
         mkdir -p /etc/systemd/system /etc/sudoers.d
         printf "%s\n" \
@@ -46,13 +52,16 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         grep -qx fixture /etc/vpn-manager/profiles/preserved
         test "$(stat -c %a /etc/vpn-manager/profiles)" = 700
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
-        test "$(find /etc/systemd/system -name "vpn-manager*.service" | wc -l)" = 3
+        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 5
+        test -f /etc/systemd/system/vpn-manager-recovery@.timer
+        test -L /etc/systemd/system/multi-user.target.wants/vpn-manager-recovery-boot.service
         test "$(ls -A /etc/sudoers.d)" = vpn-manager
         /usr/local/bin/vpn doctor --no-color > "$2/doctor.txt"
         grep -q WireGuard "$2/doctor.txt"
         /usr/local/bin/vpn --json --help > "$2/cli-help.json"
         python3 -c "import json,sys; assert json.load(sys.stdin)[\"schema_version\"] == 1" \
             < "$2/cli-help.json"
-        systemd-analyze verify --man=no --generators=no /etc/systemd/system/vpn-manager*.service
+        systemd-analyze verify --man=no --generators=no \
+            /etc/systemd/system/vpn-manager*.service /etc/systemd/system/vpn-manager*.timer
         echo "Lulus: pemasangan ulang, izin berkas, aturan sudo, unit dan snapshot jaringan."
     ' vpn-manager-test "$repo" "$scratch"

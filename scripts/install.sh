@@ -30,6 +30,12 @@ settings_file=/etc/vpn-manager/settings.json
 install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
 exec 9>/run/vpn-manager/changes.lock
 flock -n 9 || { echo "Ada perubahan VPN yang masih berjalan. Coba lagi." >&2; exit 4; }
+exec 8>>/var/lib/vpn-manager/recovery.lock
+if ! flock -n 8 || [[ -e /var/lib/vpn-manager/recovery.json ]]; then
+    echo "VPN recovery pending or busy. Resolve it before installing." >&2
+    exit 4
+fi
+chmod 0600 /var/lib/vpn-manager/recovery.lock
 
 if [[ -e "$settings_file" ]]; then
     installed_uid="$(/usr/bin/python3 -I -c '
@@ -70,7 +76,8 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
     exit 3
 fi
 install -m 0644 "$source_dir/systemd/nsswitch.conf" "$app_dir/nsswitch.conf"
-install -m 0644 "$source_dir/systemd/"*.service /etc/systemd/system/
+install -m 0644 "$source_dir/systemd/"*.service "$source_dir/systemd/"*.timer /etc/systemd/system/
+systemctl --no-reload enable vpn-manager-recovery-boot.service
 systemctl daemon-reload
 
 sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"

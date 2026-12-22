@@ -5,6 +5,7 @@ from vpn_manager.linux.commands import run
 from vpn_manager.linux.socks import PROXY_FAILURE_MESSAGES
 
 SYSTEMD_TIMEOUT_SECONDS = 45
+RECOVERY_BOOT_UNIT = "vpn-manager-recovery-boot.service"
 WORKER_MESSAGES = PROXY_FAILURE_MESSAGES | {
     "VPN Manager: jaringan siap.",
     "VPN Manager: jaringan dibersihkan.",
@@ -51,6 +52,26 @@ def change_services(action: str, *units: str) -> None:
         ) from None
     if action == "stop" and any(service_state(unit) != "inactive" for unit in units):
         raise VpnError("Unit VPN belum berhenti normal. Periksa vpn logs untuk profil terkait.")
+
+
+def arm_recovery_timer(transaction_id: str) -> None:
+    unit = f"vpn-manager-recovery@{transaction_id}.timer"
+    try:
+        run(["systemctl", "is-enabled", "--quiet", RECOVERY_BOOT_UNIT])
+        run(["systemctl", "start", unit])
+        result = run(["systemctl", "show", "--property=SubState", "--value", unit])
+        if result.stdout.strip() != b"waiting":
+            raise VpnError("Recovery timer is not waiting.")
+    except VpnError:
+        raise VpnError("Recovery timer or boot service unavailable. Test change refused.") from None
+
+
+def cancel_recovery_timer(transaction_id: str) -> None:
+    try:
+        run(["systemctl", "stop", "--no-block", f"vpn-manager-recovery@{transaction_id}.timer"])
+    except VpnError:
+        # The journal was finalized first. An old timer cannot complete any transaction.
+        pass
 
 
 def _safe_event(record: dict, unit: str) -> str | None:

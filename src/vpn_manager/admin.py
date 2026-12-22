@@ -8,7 +8,7 @@ from vpn_manager import config
 from vpn_manager.arguments import parse_arguments
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
-from vpn_manager.services import connections, health, proxy
+from vpn_manager.services import connections, health, proxy, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore
 from vpn_manager.wg_config import MAX_CONFIG_BYTES
 
@@ -17,6 +17,8 @@ CHANGE_ACTIONS = {
     "import", "label", "replace", "delete", "up", "down", "restart",
     "proxy-add", "proxy-start", "proxy-stop",
 }
+
+RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
 
 
 def check_owner() -> None:
@@ -109,6 +111,28 @@ def _change(
     return health.measure(profile)
 
 
+def _recovery_action(options: argparse.Namespace) -> dict[str, Any]:
+    if options.command in {"confirm", "rollback"}:
+        return recovery.finish(options.id, confirm=options.command == "confirm")
+    if options.recovery_action == "emergency":
+        return recovery.emergency()
+    return recovery.start_test(dry_run=options.dry_run)
+
+
+def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    data = b""
+    if action in {"import", "replace"}:
+        if options.file != "-":
+            raise InputError("Impor harus membaca berkas dari akun pengguna.")
+        data = sys.stdin.buffer.read(MAX_CONFIG_BYTES + 1)
+    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    store = ProfileStore()
+    with config.change_lock(shared=action in READ_ACTIONS):
+        if action in CHANGE_ACTIONS:
+            return _change(action, options, store, data), 0
+        return _read_action(action, options, store)
+
+
 def main() -> int:
     try:
         check_owner()
@@ -119,20 +143,12 @@ def main() -> int:
         action = options.command
         if action == "proxy":
             action = f"proxy-{options.proxy_action}"
-        if action not in READ_ACTIONS | CHANGE_ACTIONS:
+        if action in RECOVERY_ACTIONS:
+            result, code = _recovery_action(options), 0
+        elif action in READ_ACTIONS | CHANGE_ACTIONS:
+            result, code = _profile_action(action, options)
+        else:
             raise InputError("Operasi admin tidak tersedia.")
-        data = b""
-        if action in {"import", "replace"}:
-            if options.file != "-":
-                raise InputError("Impor harus membaca berkas dari akun pengguna.")
-            data = sys.stdin.buffer.read(MAX_CONFIG_BYTES + 1)
-        config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
-        store = ProfileStore()
-        with config.change_lock(shared=action in READ_ACTIONS):
-            if action in CHANGE_ACTIONS:
-                result, code = _change(action, options, store, data), 0
-            else:
-                result, code = _read_action(action, options, store)
     except VpnError as error:
         result, code = {"message": str(error)}, error.exit_code
     except OSError:

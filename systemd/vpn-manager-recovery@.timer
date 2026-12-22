@@ -1,0 +1,7 @@
+[Unit]
+Description=VPN Manager rollback deadline for %i
+
+[Timer]
+OnActiveSec=180s
+AccuracySec=1s
+RemainAfterElapse=no

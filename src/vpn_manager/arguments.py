@@ -63,6 +63,16 @@ def parser() -> ArgumentParser:
         proxy_command.add_argument("profile")
         if action == "add":
             proxy_command.add_argument("port")
+    confirm = commands.add_parser("confirm", help="Confirm a pending recovery transaction")
+    confirm.add_argument("id")
+    rollback = commands.add_parser("rollback", help="Restore a pending transaction")
+    rollback.add_argument("id")
+    recovery = commands.add_parser("recovery", help="Test or run local recovery")
+    recovery_commands = recovery.add_subparsers(dest="recovery_action", required=True)
+    test = recovery_commands.add_parser("test", help="Toggle an app-owned test marker")
+    test.add_argument("--dry-run", action="store_true", help="Preview the test change")
+    warning = "Emergency recovery may restore the original public IP."
+    recovery_commands.add_parser("emergency", help=warning, description=warning)
     return main
 
 

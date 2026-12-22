@@ -247,6 +247,27 @@ def _doctor(console: Console, row: Report, verbose: bool) -> None:
             console.print("Firewall details  sudo vpn doctor --verbose")
 
 
+def _recovery(console: Console, payload: Report) -> None:
+    if warning := payload.get("warning"):
+        console.print(warning, style="yellow")
+    transaction_state = payload["transaction_state"]
+    if transaction_state in {"preview", "pending"}:
+        change = payload["changes"]["test_marker"]
+        before, after = ("present" if change[key] else "absent" for key in ("before", "after"))
+        console.print(f"Test marker  {before} → {after}")
+        timeout = payload["timeout_seconds"]
+        if transaction_state == "pending":
+            transaction_id = payload["transaction_id"]
+            console.print(f"Run vpn confirm {transaction_id} within {timeout}s.")
+        else:
+            console.print(f"Automatic rollback after {timeout}s.")
+    elif transaction_state == "idle":
+        console.print("No recovery pending.")
+    else:
+        result = "confirmed" if transaction_state == "confirmed" else "rolled back"
+        console.print(f"✓ {payload['transaction_id']} {result}", style="green")
+
+
 def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
     error = code != 0 and "message" in payload
     stream = sys.stderr if error else sys.stdout
@@ -263,6 +284,8 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
     if error:
         message = payload["message"]
         console.print("✗ " + error_text(message), style="red")
+    elif "transaction_state" in payload:
+        _recovery(console, payload)
     elif action == "doctor":
         _doctor(console, payload, verbose)
     elif action == "logs":

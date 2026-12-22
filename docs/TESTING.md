@@ -87,3 +87,11 @@ Catat tanggal, versi 1Browser, pengaturan proxy, tahap yang lulus, dan ringkasan
 54 tes unit lulus, termasuk delapan tes tampilan. Uji mencakup lebar 32–120 kolom, alamat proxy lengkap, warna, keluaran JSON, peringatan, detail dan urutan waktu log. Uji installer menjalankan `vpn doctor --no-color` dari pemasangan sementara. Tes WireGuard terisolasi, Ruff dan sintaks Bash lulus. Log vpn01 diperiksa dari journal PC tanpa memutus layanan.
 
 Pada 22 Desember 2026, pengguna memasang pembaruan di PC. `vpn status` menampilkan dua profil online, DNS OK dan IP berbeda. `vpn proxy list` menampilkan alamat SOCKS5 lengkap di port 1081 dan 1082. `vpn logs vpn01` menampilkan 12 kejadian berurutan dari waktu terlama ke terbaru. Pemeriksaan IPv4 host tidak diminta. Bukti PC ini mencakup tampilan ringkas. Mode `--verbose` dan `--json` sudah diuji otomatis.
+
+## Tahap 2A
+
+67 tes unit lulus, termasuk 13 tes pemulihan dengan systemd tiruan dan perubahan ID boot simulasi. Ruff, sintaks Bash, pemasangan dua kali di lingkungan terisolasi dan validasi unit dengan systemd-analyze verify lulus. Installer uji membuat tautan layanan boot di sistem berkas sementara. Hasil ini belum membuktikan timer berjalan atau urutan boot nyata.
+
+**Tertunda di mesin uji terpisah** · Ikuti [panduan lokal](QUICK_START.md#5-pemulihan-lokal-tahap-2a). Catat kondisi awal penanda dari pratinjau. Mulai tes lalu tutup terminal tanpa konfirmasi. Setelah 180 detik dan waktu eksekusi layanan, pastikan pratinjau kembali ke kondisi awal. Ulangi dengan konfirmasi dan pastikan perubahan bertahan setelah batas waktu. Tolak ID lama. Mulai tes lain, reboot sebelum batas waktu lalu periksa journal unit vpn-manager-recovery-boot dan kondisi penanda. Uji rollback manual dan pemulihan darurat. Jangan menguji pada PC aktif.
+
+Layanan boot uji dijadwalkan sebelum network-pre.target. Kegagalan memulihkan penanda tidak memaksa mesin ke mode darurat. Sebelum menerapkan rute utama, buktikan perlindungan trafik sejak boot secara terpisah.

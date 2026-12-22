@@ -1,6 +1,6 @@
 # VPN Manager · Rencana implementasi
 
-**Berikutnya · 2A saja.** Siapkan pemulihan di lingkungan uji. Jangan aktifkan VPN utama di PC pengguna. [PRD](PRD.md) memuat syarat produk. Perintah mulai 2A masih rancangan.
+**Tahap 2A · Kode dan simulasi selesai.** Uji timer dan reboot nyata di mesin uji sebelum masuk ke penerapan jaringan. Jangan aktifkan VPN utama di PC pengguna. [PRD](PRD.md) memuat syarat produk. Perintah mulai 2A masih rancangan.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -15,9 +15,10 @@ Bukti ada di [pengujian](TESTING.md) dan [audit](AUDIT_TAHAP_1.md). Jangan mengu
 
 ### 2A · Pemulihan sebelum mengubah rute · F09–F10
 
-- [ ] Buat satu transaksi pemilik dengan pratinjau, ID, kondisi awal yang tahan reboot dan daftar perubahan milik aplikasi. Pasang timer systemd independen, bawaan 180 detik. Tolak perubahan bila timer gagal atau transaksi lain aktif.
-- [ ] Sediakan `vpn confirm ID`, `vpn rollback ID` dan pemulihan darurat lokal dengan peringatan IP asli. Tolak ID usang. Pastikan timer dan konfirmasi tidak bisa menyelesaikan transaksi dua kali. Pulihkan transaksi terputus sebelum akses umum saat boot.
-- [ ] Uji dengan perubahan kecil di lingkungan terpisah. Konfirmasi sah bertahan setelah batas waktu. Tanpa konfirmasi, kondisi awal kembali meski CLI mati. Uji kegagalan timer, ID salah dan reboot saat transaksi. Tulis satu petunjuk pemulihan offline.
+- [x] Buat satu transaksi pemilik dengan pratinjau, ID, kondisi awal yang tahan reboot dan daftar perubahan milik aplikasi. Pasang timer systemd independen, bawaan 180 detik. Tolak perubahan bila timer gagal atau transaksi lain aktif.
+- [x] Sediakan `vpn confirm ID`, `vpn rollback ID` dan pemulihan darurat lokal dengan peringatan IP asli. Tolak ID usang. Pastikan timer dan konfirmasi tidak bisa menyelesaikan transaksi dua kali. Pulihkan transaksi terputus sebelum akses umum saat boot.
+- [x] Uji simulasi dengan berkas penanda terisolasi, termasuk kegagalan timer, konflik ID dan pemulihan setelah perubahan ID boot. [Bukti dan langkah uji](TESTING.md#tahap-2a).
+- [ ] Uji dengan systemd dan reboot nyata di mesin uji terpisah. Konfirmasi sah bertahan setelah batas waktu. Tanpa konfirmasi, kondisi awal kembali meski CLI mati. Uji kegagalan timer, ID salah dan reboot saat transaksi. Tulis satu petunjuk pemulihan offline.
 
 **Batas 2A** · Cukup buktikan pemulihan. Belum perlu VPN utama, menu, Direct atau perubahan koneksi pengguna. Jika uji systemd atau reboot nyata belum tersedia, tandai tertunda. Jangan terapkan rute utama di mesin nyata sebelum pemulihan terbukti di lingkungan uji.
 
