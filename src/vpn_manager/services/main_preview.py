@@ -47,6 +47,7 @@ class Host:
     uplinks: tuple[str | None, str | None]
     links: dict[str, str] | None
     tailscale: bool
+    local: tuple[tuple[str, str], ...] = ()
 
 
 def inspect(profile: Profile) -> Host:
@@ -55,7 +56,8 @@ def inspect(profile: Profile) -> Host:
         raise VpnError("The main VPN interface name is already in use.")
     tail_state = main_network.tailscale_state(links)
     tailscale = tail_state == "mesh"
-    trusted = tuple(network for _, network in main_guard.local_routes()) if links else ()
+    local = main_guard.local_routes() if links else ()
+    trusted = tuple(network for _, network in local)
     if tailscale:
         trusted += main_guard.TAIL_NETWORKS
     wireguard = profile.wireguard
@@ -83,7 +85,7 @@ def inspect(profile: Profile) -> Host:
         "ssh": main_network.admin_access(trusted),
         "tailscale": tail_state,
     }
-    return Host(checks, (uplink_v4, uplink_v6), links, tailscale)
+    return Host(checks, (uplink_v4, uplink_v6), links, tailscale, local)
 
 
 def blockers(checks: dict[str, str]) -> list[dict[str, str]]:
@@ -147,14 +149,23 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
         with recovery.preview_guard() as recovery_marker:
             if recovery_marker:
                 raise BusyError("A recovery journal or test marker exists. Review local recovery.")
-            destinations = exclusions.load().destinations()
+            rules = exclusions.load()
             host = inspect(profile)
             if host.links is not None and resource_name(profile.name) in host.links:
                 raise VpnError("The selected profile interface name is already in use.")
     reasons = blockers(host.checks)
     warning = recovery.EMERGENCY_WARNING
-    if destinations:
+    if destinations := rules.destinations():
         warning += f" {len(destinations)} saved Direct destination(s) will use your real IP."
+        endpoint = profile.wireguard.endpoint_host
+        if host.checks["endpoint"] == "hostname":
+            endpoint = None
+            warning += " Endpoint address conflicts will be checked during activation."
+        try:
+            exclusions.check_profile(rules, profile, endpoint, host.local,
+                                     tuple(dev for dev in host.uplinks if dev))
+        except InputError as error:
+            reasons.append({"check": "direct", "state": "conflict", "message": str(error)})
     return {
         "profile": profile.name,
         "dry_run": True,

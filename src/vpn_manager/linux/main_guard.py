@@ -130,9 +130,20 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         output.extend((
             f"{path} udp dport {{ 53, 853, 5353, 5355 }} drop",
             f"{path} tcp dport {{ 53, 853, 5355 }} drop",
-            f"{path} ct state established ct mark & 0x20000000 == 0 drop",
-            f"{path} ct direction original ct mark set ct mark | 0x20000000 accept",
         ))
+        # Connected LAN traffic (including SSH replies) belongs to the local
+        # policy. Do not tag it as Direct or drop an existing unmarked session.
+        for device in guard.uplinks:
+            remote = f'oifname "{device}" ip daddr {targets}'
+            for dev, net in guard.local:
+                if dev == device and ":" not in net and any(
+                    ip_network(net).overlaps(ip_network(dst)) for dst in guard.destinations
+                ):
+                    remote += f" ip daddr != {net}"
+            output.extend((
+                f"{remote} ct state established ct mark & 0x20000000 == 0 drop",
+                f"{remote} ct direction original ct mark set ct mark | 0x20000000 accept",
+            ))
         inbound.append(f"iifname {devices} ip saddr {targets} ct direction reply "
                        "ct mark & 0x20000000 == 0x20000000 accept")
     if guard.track_direct:

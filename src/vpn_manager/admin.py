@@ -6,7 +6,7 @@ from typing import Any
 
 from vpn_manager import config
 from vpn_manager.arguments import parse_arguments
-from vpn_manager.errors import InputError, PermissionError, VpnError
+from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
     connections,
@@ -64,9 +64,18 @@ def _read_action(
             reports.sort(key=lambda item: item["profile"])
         health.annotate_duplicates(reports, unique=action == "check")
         requested = action == "status" and options.host_ip
-        # Never send an unbound probe if the configured guard cannot be verified.
-        safe = not main or (main["protection"] == "active" and main["link_up"])
-        host = health.inspect_host(check_ip=requested and safe)
+        if requested:
+            # Profile checks may outlive the rollback deadline. Recheck under
+            # the worker's lock without holding it during the slow profile scan.
+            with recovery.observation():
+                latest = main_vpn.status(check_ip=False)
+                fields = ("profile", "protection", "link_up")
+                if any((main or {}).get(k) != (latest or {}).get(k) for k in fields):
+                    raise BusyError("VPN state changed. Retry the host IP check.")
+                safe = not latest or (latest["protection"] == "active" and latest["link_up"])
+                host = health.inspect_host(check_ip=safe)
+        else:
+            host = health.inspect_host(check_ip=False)
         check = host["host_ip_check"]
         result = {**host, "profiles": reports}
         if main:

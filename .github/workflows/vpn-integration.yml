@@ -2,8 +2,9 @@ name: VPN integration
 
 on:
   pull_request:
-    branches: [feat/stage-2c]
+    branches: [feat/stage-2c, test/ubuntu-boot]
     types: [opened, synchronize, reopened]
+    paths: ['.github/workflows/vpn-integration.yml', 'scripts/**', 'src/**', 'systemd/**', 'tests/**']
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.head_ref == 'test/stage-2c-integration')
+       ((github.base_ref == 'feat/stage-2c' && github.head_ref == 'test/stage-2c-integration') ||
+        (github.base_ref == 'test/ubuntu-boot' && github.head_ref == 'fix/audit-2b2-2c')))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

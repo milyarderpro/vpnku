@@ -65,6 +65,22 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(report["schema_version"], 1)
         return report
 
+    def test_rollback_before_direct_lock_cannot_resurrect_target(self):
+        self.configure()
+        self.call("exclude add app firefox")
+        pending = self.call("exclude add ip " + IP)["transaction_id"]
+        original = recovery.main_operation
+
+        def interleave():
+            self.assertTrue(recovery.restore_pending(pending))
+            self.assertFalse(exclusions.load().destinations())
+            return original()
+
+        with patch.object(recovery, "main_operation", interleave):
+            self.call("exclude disable 1")
+        self.assertEqual(exclusions.load().destinations(), ())
+        self.assertFalse(exclusions.load().rules[0].enabled)
+
     def test_permanent_ids_and_display(self):
         self.call("exclude add app firefox")
         self.call("exclude add ip " + IP)
@@ -201,6 +217,18 @@ class NetworkTests(unittest.TestCase):
             main_guard.direct_routes(new, old, connected=False)
         self.assertEqual(run.call_count, 2)
 
+    def test_direct_does_not_claim_lan_ssh_or_bypass_dns_block(self):
+        lan = "192.168.1.0/24"
+        guard = main_guard.Guard(("eth0",), (("eth0", lan),), False, False,
+                                 ("192.168.0.0/16",), None, True)
+        for index in (None, 8):
+            output = main_guard._rules(guard, index)["host_output"]
+            for rule in output:
+                if "ct state established" in rule or "ct direction original" in rule:
+                    self.assertIn("ip daddr != " + lan, rule)
+            local = output.index(f'oifname "eth0" ip daddr {lan} accept')
+            self.assertIn("udp dport", " ".join(output[:local]))
+
     def test_guard_with_and_without_tunnel(self):
         guard = main_guard.Guard(("eth0",), (), True, False, (IP + "/32",), NAME, True)
         for index in (None, 8):
@@ -222,13 +250,32 @@ class NetworkTests(unittest.TestCase):
     @patch.object(namespace, "namespace_exists", return_value=True)
     @patch.object(systemd, "service_state", return_value="active")
     @patch.object(direct, "run")
+    def test_no_launch_without_dns_and_https(self, run, service, exists, owner):
+        with patch("vpn_manager.linux.probes._read") as read:
+            for outputs in ([None], [b"93.184.215.14 STREAM api.ipify.org", None]):
+                read.side_effect = outputs
+                with self.assertRaisesRegex(VpnError, "DNS|HTTPS"):
+                    direct.launch(NAME, 1000, "firefox")
+                run.assert_not_called()
+
+    @patch.object(config, "owner_uid", return_value=1000)
+    @patch.object(namespace, "namespace_exists", return_value=True)
+    @patch.object(systemd, "service_state", return_value="active")
+    @patch.object(direct, "run")
     def test_no_root_or_host_resolver(self, run, service, exists, owner):
         with self.assertRaises(VpnError):
             direct.launch(NAME, 0, "firefox")
         with self.assertRaises(InputError):
             direct.launch(NAME, 1000, "sh")
         run.assert_not_called()
-        direct.launch(NAME, 1000, "firefox")
+        with patch("vpn_manager.linux.probes._read", side_effect=[
+            b"93.184.215.14 STREAM api.ipify.org", b"9.9.9.9"
+        ]) as read:
+            direct.launch(NAME, 1000, "firefox")
+            for call in read.call_args_list:
+                self.assertIn("--uid=1000", call.args[0])
+                self.assertIn("--property=NetworkNamespacePath=/run/netns/" + NAME, call.args[0])
+                self.assertIn(":/etc/resolv.conf", " ".join(call.args[0]))
         args = run.call_args.args[0]
         self.assertIn("--uid=1000", args)
         self.assertIn("--no-remote", args)

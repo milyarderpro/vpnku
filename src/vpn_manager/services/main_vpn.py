@@ -147,7 +147,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             raise VpnError("No WireGuard endpoint has a verified physical route.")
 
         rules = exclusions.load()
-        exclusions.check_profile(rules, profile, endpoint, guard)
+        exclusions.check_profile(rules, profile, endpoint, guard.local, guard.uplinks)
         guard = exclusions.policy(guard, rules)
 
         def activate(token: str) -> dict[str, Any]:

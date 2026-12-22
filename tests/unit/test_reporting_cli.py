@@ -4,7 +4,6 @@ import json
 import sys
 import tempfile
 import unittest
-from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,7 +21,11 @@ class ReportingCLITests(unittest.TestCase):
         self.runtime = Path(temporary)
         self.store = ProfileStore(self.runtime)
         self.reports = {}
-        lock = partial(config.change_lock, self.runtime / "changes.lock")
+        original = config.change_lock
+
+        def lock(path=self.runtime / "changes.lock", **options):
+            return original(path, **options)
+
         self.enterContext(patch.multiple(config, RUNTIME_DIR=self.runtime, STATE_DIR=self.runtime))
         self.enterContext(patch.object(config, "change_lock", lock))
         self.enterContext(patch.object(admin, "check_owner"))
@@ -56,6 +59,28 @@ class ReportingCLITests(unittest.TestCase):
         output = json.loads(capture.getvalue())
         self.assertEqual(output["schema_version"], 1)
         return output, code
+
+    @patch.object(probes, "host_public_ip", return_value="9.9.9.9")
+    @patch.object(admin.main_vpn, "status")
+    def test_no_host_probe_after_rollback(self, status, probe):
+        self.profile("primary", 1, "8.8.8.8")
+        status.side_effect = [{
+            "profile": "primary", "connection": "verified", "protection": "active",
+            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+        }, None]
+        result, code = self.run_cli("status", "--host-ip")
+        probe.assert_not_called()
+        self.assertEqual(code, 4)
+        self.assertNotIn("main_vpn", result)
+
+    def test_host_probe_holds_shared_recovery_lock(self):
+        def probe():
+            with self.assertRaises(admin.recovery.BusyError):
+                admin.recovery.restore_pending()
+            return "9.9.9.9"
+
+        with patch.object(probes, "host_public_ip", side_effect=probe):
+            self.assertEqual(self.run_cli("status", "--host-ip")[1], 0)
 
     def test_different_verified_ips_return_zero(self):
         self.profile("one", 1, "8.8.8.8")

@@ -98,6 +98,18 @@ def _read_pending() -> Transaction | None:
     return transaction
 
 
+@contextmanager
+def observation() -> Iterator[None]:
+    """Keep the final guard check and unbound request atomic against recovery."""
+    with config.change_lock(_lock(), shared=True):
+        pending = _read_pending()
+        # Leave enough time for the bounded probe and guard verification.
+        if pending and (pending.boot_id != _boot_id()
+                        or pending.deadline_ns - time.monotonic_ns() < 30_000_000_000):
+            raise BusyError("Recovery deadline near. Host IP check skipped.")
+        yield
+
+
 def _remove(path: Path) -> None:
     path.unlink(missing_ok=True)
     config.sync_directory(path.parent)

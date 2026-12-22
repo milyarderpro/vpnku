@@ -2,7 +2,7 @@ name: Ubuntu boot and recovery
 
 on:
   pull_request:
-    branches: [test/stage-2c-integration]
+    branches: [test/stage-2c-integration, test/ubuntu-boot]
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/ubuntu-boot.yml'
@@ -20,7 +20,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.head_ref == 'test/ubuntu-boot')
+       ((github.base_ref == 'test/stage-2c-integration' && github.head_ref == 'test/ubuntu-boot') ||
+        (github.base_ref == 'test/ubuntu-boot' && github.head_ref == 'fix/audit-2b2-2c')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

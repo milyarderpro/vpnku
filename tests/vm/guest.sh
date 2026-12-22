@@ -49,6 +49,21 @@ case "$1" in
         systemctl restart docker
         paths blocked
         ;;
+    direct)
+        # Only the disposable guest changes its Docker policy, never VPN Manager.
+        export PYTHONPATH=/usr/local/lib/vpn-manager
+        script=/opt/vpn-lab/tests/vm/direct_probe.py
+        out=(-i vpd+ -s 198.18.255.250)
+        reply=(-o vpd+ -d 198.18.255.250 -m conntrack --ctstate ESTABLISHED,RELATED)
+        iptables -I DOCKER-USER "${out[@]}" -j DROP
+        python3 "$script" blocked
+        iptables -D DOCKER-USER "${out[@]}" -j DROP
+        iptables -I DOCKER-USER "${out[@]}" -j ACCEPT
+        iptables -I DOCKER-USER "${reply[@]}" -j ACCEPT
+        python3 "$script" allowed
+        iptables -D DOCKER-USER "${reply[@]}" -j ACCEPT
+        iptables -D DOCKER-USER "${out[@]}" -j ACCEPT
+        ;;
     arm-boot)
         cat >/etc/systemd/system/lab-probe.service <<'UNIT'
 [Unit]

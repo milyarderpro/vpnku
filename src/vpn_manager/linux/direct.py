@@ -7,7 +7,7 @@ from pathlib import Path
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import main_network, namespace, systemd
+from vpn_manager.linux import main_network, namespace, probes, systemd
 from vpn_manager.linux.commands import run
 
 LINK = "198.18.255.248/30"
@@ -108,25 +108,22 @@ def launch(name: str, uid: int, target: str) -> None:
     # A separate profile and no remote hand-off prevent reuse of a host process.
     # systemd applies the namespace, mounts and UID before exec.
     resolver = config.RUNTIME_DIR / (name + ".dns") / "resolv.conf"
+    sandbox = [
+        "systemd-run", "--collect", "--service-type=exec", f"--uid={uid}",
+        "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes",
+        "--property=RestrictNamespaces=~net", "--property=KillMode=control-group",
+        f"--property=NetworkNamespacePath={namespace.NETNS_DIR / name}",
+        f"--property=BindReadOnlyPaths={resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf",
+        ("--property=InaccessiblePaths=-/run/dbus -/run/nscd "
+         f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus"),
+    ]
+    probes.verify_direct([*sandbox, "--wait", "--pipe", "--quiet", "--"])
     run(
         [
-            "systemd-run",
-            "--collect",
-            "--service-type=exec",
+            *sandbox,
             "--unit=" + _unit(name),
-            f"--uid={uid}",
-            "--property=NoNewPrivileges=yes",
-            "--property=PrivateTmp=yes",
-            "--property=RestrictNamespaces=~net",
-            "--property=KillMode=control-group",
             "--property=StandardOutput=null",
             "--property=StandardError=null",
-            f"--property=NetworkNamespacePath={namespace.NETNS_DIR / name}",
-            f"--property=BindReadOnlyPaths={resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf",
-            (
-                "--property=InaccessiblePaths=-/run/dbus -/run/nscd "
-                f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus"
-            ),
             f"--property=RuntimeDirectory={name}",
             "--property=RuntimeDirectoryMode=0700",
             f"--setenv=XDG_RUNTIME_DIR=/run/user/{uid}",

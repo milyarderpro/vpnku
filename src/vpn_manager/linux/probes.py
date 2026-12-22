@@ -26,8 +26,11 @@ def _public_v4(data: bytes) -> str | None:
 
 
 def lookup_probe_host(name: str) -> str | None:
-    response = _read(["ip", "netns", "exec", name, "getent", "-s", "dns", "ahostsv4",
-                      IP_CHECK_HOST])
+    return _lookup(["ip", "netns", "exec", name])
+
+
+def _lookup(prefix: list[str]) -> str | None:
+    response = _read([*prefix, "getent", "-s", "dns", "ahostsv4", IP_CHECK_HOST])
     for line in (response or b"").splitlines():
         fields = line.split()
         if fields and (address := _public_v4(fields[0])) is not None:
@@ -46,6 +49,17 @@ def public_ip(*, namespace: str | None = None, address: str | None = None,
     else:
         raise ValueError("A protected namespace or a local SOCKS5 port is required")
     return _query_public_ip(prefix, ["--noproxy", "", *path])
+
+
+def verify_direct(prefix: list[str]) -> None:
+    """Probe with the application's UID, namespace and resolver mounts."""
+    address = _lookup(prefix)
+    if not address:
+        raise VpnError("Direct DNS unavailable. Check the uplink and forwarding firewall.")
+    if not _query_public_ip(prefix, [
+        "--noproxy", "*", "--resolve", f"{IP_CHECK_HOST}:443:{address}",
+    ]):
+        raise VpnError("Direct HTTPS unavailable. Check forwarding and the IP check service.")
 
 
 def lookup_main_probe(device: str) -> str | None:

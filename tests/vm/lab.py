@@ -80,6 +80,15 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     packets(tap)
     ssh(f"{SCRIPT} tunnel")
     no_leak(tap, "WireGuard, resolved DNS, new SSH session, Docker restart")
+    # The command must survive on the existing session, and a fresh login must work.
+    added = json.loads(ssh("vpn exclude add subnet 10.0.2.0/24 --json"))
+    ssh("vpn confirm " + added["transaction_id"])
+    ssh("vpn exclude remove " + str(added["exclusions"][-1]["id"]))
+    no_leak(tap, "SSH across overlapping Direct subnet")
+    ssh(f"{SCRIPT} direct")
+    observed = packets(tap)
+    assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
+    print("PASS Direct probe refusal, physical DNS and HTTPS with Docker", flush=True)
     ssh("vpn down primary")
     ssh(f"{SCRIPT} blocked")
     no_leak(tap, "disconnected host and Docker before and after restart")
@@ -121,8 +130,11 @@ def main() -> None:
     fixtures.ip("link", "set", "tap0", "up")
     for address in ("10.0.2.2/24", "192.0.2.12/32", f"{fixtures.IP_CHECK_ADDRESS}/32"):
         fixtures.ip("addr", "add", address, "dev", "tap0")
+    fixtures.ip("addr", "add", fixtures.HOST_DNS_ADDRESS + "/32", "dev", "tap0")
     config = fixtures.make_client(2)
     with ExitStack() as stack:
+        physical = fixtures.start_child("peer", "host", str(LAB))
+        stack.callback(fixtures.cleanup_child, physical)
         peer = fixtures.start_child("peer", "primary", str(LAB), device="test-peer-2")
         stack.callback(fixtures.cleanup_child, peer)
         tap = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)))

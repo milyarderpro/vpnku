@@ -135,14 +135,17 @@ def load() -> Rules:
     return decode(config.read_json(path)) if path.exists() else Rules()
 
 
-def check_profile(rules: Rules, profile: Profile, endpoint: str, guard: main_guard.Guard) -> None:
+def check_profile(
+    rules: Rules, profile: Profile, endpoint: str | None,
+    local: tuple[tuple[str, str], ...], uplinks: tuple[str, ...],
+) -> None:
     settings = profile.wireguard
     protected = [
         ip_interface(value).network
-        for value in (*settings.addresses, *settings.nameservers, endpoint)
+        for value in (*settings.addresses, *settings.nameservers, endpoint) if value
     ]
     protected.extend(
-        IPv4Network(net) for dev, net in guard.local if dev not in guard.uplinks and ":" not in net
+        IPv4Network(net) for dev, net in local if dev not in uplinks and ":" not in net
     )
     for target in rules.destinations():
         if any(IPv4Network(target).overlaps(net) for net in protected if net.version == 4):
@@ -262,10 +265,12 @@ def execute(options: Namespace, store: ProfileStore) -> dict[str, Any]:
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     action = "run" if options.command == "run" else options.exclude_action
     with config.change_lock(config.LOCK_FILE, shared=action == "list"):
-        current = load()
         if action == "list":
-            return {"exclusions": asdict(current)["rules"], "warning": WARNING}
+            with recovery.preview_guard():
+                return {"exclusions": asdict(load())["rules"], "warning": WARNING}
         with recovery.main_operation():
+            # The timer can restore the previous rules while only changes.lock is held.
+            current = load()
             state = main_vpn.current()
             if action in {"run", "launch"}:
                 if action == "launch":
@@ -310,7 +315,8 @@ def _change(
         return report
     expanding = action in {"add", "enable"} and guard.destinations != state.guard.destinations
     if expanding:
-        check_profile(updated, store.get(state.profile), state.endpoint, state.guard)
+        check_profile(updated, store.get(state.profile), state.endpoint,
+                      state.guard.local, state.guard.uplinks)
     index = _verified(state)
     snapshot = {
         "token": state.token,

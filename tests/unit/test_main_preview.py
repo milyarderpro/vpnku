@@ -127,6 +127,19 @@ class MainPreviewTests(unittest.TestCase):
             return value
         return output.getvalue() + errors.getvalue()
 
+    def test_saved_direct_conflicts_block_preview(self):
+        self.responses[("ip", "-j", "-4", "route", "show", "table", "main")] = [
+            DEFAULT_ROUTE, {"dst": "172.18.0.0/16", "dev": "docker0", "protocol": "kernel"}
+        ]
+        for address in ("10.20.0.1", "10.20.0.2", "198.51.100.10", "172.18.1.2"):
+            with self.subTest(address=address):
+                config.write_json(self.state / "exclusions.json", {
+                    "next_id": 2, "rules": [{"id": 1, "type": "ip", "target": address}]
+                })
+                report = self.run_cli(code=1)
+                self.assertEqual(report["preview_state"], "blocked")
+                self.assertEqual(report["reasons"][0]["check"], "direct")
+
     def test_supported_preview_lists_impacts_without_writes_or_active_proxy_checks(self):
         self.responses[LINKS] = [
             *HOST_LINKS,
