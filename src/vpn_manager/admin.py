@@ -8,7 +8,7 @@ from vpn_manager import config
 from vpn_manager.arguments import parse_arguments
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
-from vpn_manager.services import connections, health, proxy, recovery
+from vpn_manager.services import connections, health, main_preview, proxy, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore
 from vpn_manager.wg_config import MAX_CONFIG_BYTES
 
@@ -143,7 +143,9 @@ def main() -> int:
         action = options.command
         if action == "proxy":
             action = f"proxy-{options.proxy_action}"
-        if action in RECOVERY_ACTIONS:
+        if action == "main":
+            result, code = main_preview.preview(options.profile, ProfileStore())
+        elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0
         elif action in READ_ACTIONS | CHANGE_ACTIONS:
             result, code = _profile_action(action, options)

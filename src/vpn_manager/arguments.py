@@ -34,6 +34,9 @@ def parser() -> ArgumentParser:
         "--host-ip", action="store_true",
         help="Check host IPv4 via api.ipify.org",
     )
+    preview = commands.add_parser("main", help="Preview the main VPN", allow_abbrev=False)
+    preview.add_argument("profile")
+    preview.add_argument("--dry-run", action="store_true", help="Preview without applying changes")
     for name, help_text in PROFILE_COMMANDS.items():
         command = commands.add_parser(name, help=help_text)
         command.add_argument("profile")
@@ -79,6 +82,8 @@ def parser() -> ArgumentParser:
 def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     flags = DISPLAY_FLAGS | {"--json"}
     options = parser().parse_args([arg for arg in arguments if arg not in flags])
+    if options.command == "main" and not options.dry_run:
+        raise InputError("Run vpn main PROFILE --dry-run.")
     options.json = "--json" in arguments
     options.verbose = "--verbose" in arguments
     options.no_color = "--no-color" in arguments

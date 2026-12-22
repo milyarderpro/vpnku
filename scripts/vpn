@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 import sys
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, "/usr/local/lib/vpn-manager")
 from vpn_manager.cli import main
 

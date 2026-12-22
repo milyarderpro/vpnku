@@ -1,6 +1,8 @@
 import re
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -37,6 +39,21 @@ def _lock() -> Path:
 
 def _marker() -> Path:
     return config.STATE_DIR / "recovery-test.marker"
+
+
+@contextmanager
+def preview_guard() -> Iterator[bool]:
+    """Read recovery state without opening a writable lock or creating a file."""
+    with config.change_lock(_lock(), shared=True, create=False):
+        yield _present(_journal()) or _present(_marker())
+
+
+def _present(path: Path) -> bool:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _boot_id() -> str:

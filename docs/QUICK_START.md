@@ -86,3 +86,16 @@ Khusus VM uji terpisah. Instalasi biasa tidak mengaktifkan layanan boot. Pratinj
 4. Jika ID hilang atau timer bermasalah, dari console lokal jalankan `vpn recovery emergency`. Bila systemd tidak tersedia, pemilik dengan akses root dapat menjalankan `sudo /usr/local/libexec/vpn-manager-admin recovery emergency`. Periksa kembali pratinjau. Jika gagal, pertahankan berkas recovery.json dan periksa penyimpanan sebelum mencoba lagi.
 
 Pemulihan jaringan di versi mendatang dapat mengembalikan IP asli. Pada 2A yang dipulihkan hanya penanda uji.
+
+## 6. Lihat pratinjau VPN utama
+
+Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
+
+```bash
+vpn main vpnmain --dry-run
+vpn main vpnmain --dry-run --json
+```
+
+Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
+
+Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Endpoint berupa nama host juga terhalang karena tahap ini hanya membaca informasi setempat dan melewati kueri DNS. Perintah wajib memakai `--dry-run`.

@@ -1,0 +1,254 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import patch
+
+from test_profiles import wireguard_fixture
+
+from vpn_manager import admin, cli, config
+from vpn_manager.linux import commands, inspection, main_network, namespace
+from vpn_manager.services.profiles import ProfileStore
+
+RULES = [
+    {"priority": 0, "src": "all", "table": "local", "protocol": "kernel"},
+    {"priority": 32766, "src": "all", "table": "main", "protocol": "kernel"},
+]
+ROUTES4 = ("ip", "-j", "-4", "route", "show", "table", "all")
+ROUTES6 = ("ip", "-j", "-6", "route", "show", "table", "all")
+RULES4 = ("ip", "-j", "-4", "rule", "show")
+LINKS = ("ip", "-j", "-d", "link", "show")
+FIREWALL = ("nft", "-j", "list", "tables")
+SOCKETS = ("ss", "-H", "-n", "-t", "-a", "-p")
+TAILSCALE = (
+    "systemctl", "list-units", "--all", "--plain", "--no-legend", "tailscaled.service",
+)
+ENDPOINT = ("ip", "-j", "-4", "route", "get", "fibmatch", "198.51.100.10")
+DEFAULT_ROUTE = {"dst": "default", "dev": "test-eth", "gateway": "192.0.2.1"}
+HOST_LINKS = [{"ifname": "lo", "link_type": "loopback"}, {"ifname": "test-eth"}]
+
+
+class MainPreviewTests(unittest.TestCase):
+    def setUp(self):
+        self.workspace = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.runtime = self.workspace / "run"
+        self.state = self.workspace / "state"
+        self.resolver = self.workspace / "resolv.conf"
+        self.lock = self.runtime / "changes.lock"
+        self.store = ProfileStore(self.workspace / "profiles")
+        for path in (self.runtime, self.state, self.store.directory):
+            path.mkdir()
+        self.resolver.write_text("nameserver 127.0.0.53\n", encoding="ascii")
+        self.data = wireguard_fixture(endpoint="198.51.100.10:51820")
+        self.profile = self.store.add("primary", self.data, "Test profile", None)
+        self.store.add("proxy", wireguard_fixture(2), "", "1081")
+        self.enterContext(patch.multiple(
+            config, RUNTIME_DIR=self.runtime, LOCK_FILE=self.lock, STATE_DIR=self.state,
+        ))
+        self.enterContext(patch.multiple(
+            namespace, NETNS_DIR=self.workspace / "netns",
+            NETNS_CONFIG_DIR=self.workspace / "etc-netns",
+        ))
+        self.enterContext(patch.object(inspection, "RESOLVER_FILE", self.resolver))
+        self.enterContext(patch.object(main_network, "LEGACY_TABLES", (self.workspace / "legacy",)))
+        self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
+        self.enterContext(patch.object(admin.os, "geteuid", return_value=0))
+        self.enterContext(patch.dict("os.environ", {"SUDO_UID": "1000"}))
+        self.enterContext(patch.object(config, "owner_uid", return_value=1000))
+        self.bridge = self.enterContext(patch.object(cli, "_call_admin", side_effect=self.call_admin))
+        self.commands = self.enterContext(patch.object(
+            commands.subprocess, "run", side_effect=self.run_command,
+        ))
+        self.enterContext(patch.object(commands, "executable", lambda program: program))
+        self.enterContext(patch.object(inspection, "executable", lambda program: program))
+        self.responses = {
+            ROUTES4: [DEFAULT_ROUTE, {"dst": "192.0.2.0/24", "dev": "test-eth"}],
+            ROUTES6: [{"dst": "::1", "table": "local", "type": "local", "dev": "lo"}],
+            RULES4: [*RULES, {"priority": 32767, "src": "all", "table": "default"}],
+            ("ip", "-j", "-6", "rule", "show"): RULES,
+            LINKS: HOST_LINKS,
+            FIREWALL: {"nftables": [{"metainfo": {"json_schema_version": 1}}]},
+            SOCKETS: "",
+            TAILSCALE: "",
+            ENDPOINT: [DEFAULT_ROUTE],
+        }
+
+    def run_command(self, arguments, **kwargs):
+        self.assertIn(tuple(arguments), self.responses)
+        self.assertLessEqual(kwargs["timeout"], 3)
+        output = self.responses[tuple(arguments)]
+        if output is None:
+            return CompletedProcess(arguments, 1, b"", b"private diagnostic")
+        if not isinstance(output, str):
+            output = json.dumps(output)
+        return CompletedProcess(arguments, 0, output.encode(), b"")
+
+    @staticmethod
+    def call_admin(arguments, data):
+        if data is not None:
+            raise AssertionError("Preview passed input to the admin command")
+        capture = io.StringIO()
+        with patch.object(sys, "argv", ["admin", *arguments]), contextlib.redirect_stdout(capture):
+            code = admin.main()
+        result = json.loads(capture.getvalue())
+        if result.pop("schema_version") != 1:
+            raise AssertionError("Unexpected admin JSON version")
+        return result, code
+
+    def run_cli(self, code=0, profile="primary", flags=("--dry-run", "--json")):
+        output, errors = io.StringIO(), io.StringIO()
+        original_open = Path.open
+
+        def read_only(path, mode="r", *args, **kwargs):
+            self.assertIn(mode, {"r", "rb"})
+            self.assertTrue(path.is_relative_to(self.workspace))
+            return original_open(path, mode, *args, **kwargs)
+
+        with (
+            patch.object(Path, "open", read_only),
+            patch.object(Path, "mkdir", side_effect=AssertionError("Unexpected directory creation")),
+            patch.object(Path, "unlink", side_effect=AssertionError("Unexpected file removal")),
+            patch.object(config, "write_file", side_effect=AssertionError("Unexpected file write")),
+            patch("socket.create_connection", side_effect=AssertionError("Unexpected connection")),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(errors),
+        ):
+            self.assertEqual(cli.main(["main", profile, *flags]), code)
+        if "--json" in flags:
+            self.assertEqual(errors.getvalue(), "")
+            value = json.loads(output.getvalue())
+            self.assertEqual(value["schema_version"], 1)
+            return value
+        return output.getvalue() + errors.getvalue()
+
+    def test_supported_preview_lists_impacts_without_writes_or_active_proxy_checks(self):
+        self.responses[LINKS] = [
+            *HOST_LINKS,
+            {"ifname": "docker0", "linkinfo": {"info_kind": "bridge"}},
+            {"ifname": "veth1", "linkinfo": {"info_kind": "veth", "info_slave_kind": "bridge"}},
+        ]
+        self.responses[SOCKETS] = 'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=9,fd=3))\n'
+        result = self.run_cli()
+        self.assertIs(result["dry_run"], True)
+        self.assertEqual(result["preview_state"], "available")
+        self.assertEqual(result["reasons"], [])
+        self.assertEqual(result["impact"], {
+            "host": "Main tunnel, blocked if down",
+            "dns": "Use profile DNS through tunnel",
+            "ipv6": "Block internet IPv6",
+            "docker_bridge": "Main tunnel, blocked if down",
+            "ssh": "Keep existing listeners and access",
+            "tailscale": "No service or interface detected",
+            "proxy": "Keep 1 SOCKS5 profile(s) isolated",
+        })
+        self.assertEqual(self.store.get("proxy").port, 1081)
+        self.assertEqual(list(self.runtime.iterdir()), [])
+        self.assertEqual(list(self.state.iterdir()), [])
+        for secret in (self.profile.wireguard.private_key, "198.51.100.10", "2222", "test-eth"):
+            self.assertNotIn(secret, json.dumps(result))
+        terminal = self.run_cli(flags=("--dry-run", "--no-color"))
+        self.assertIn("primary  Main VPN preview", terminal)
+        self.assertIn("Docker bridge  Main tunnel", terminal)
+        self.assertIn("No changes applied.", terminal)
+        self.assertNotIn("Local checks", terminal)
+        verbose = self.run_cli(flags=("--dry-run", "--verbose"))
+        self.assertIn("Local checks", verbose)
+
+    def test_ipv6_is_planned_through_tunnel_when_profile_covers_it(self):
+        source = wireguard_fixture(3, endpoint="198.51.100.10:51820")
+        source = source.replace(b"Address =", b"Address = fd42::2/128,")
+        source = source.replace(b"AllowedIPs =", b"AllowedIPs = ::/0,")
+        self.store.add("dual-stack", source, "", None)
+        result = self.run_cli(profile="dual-stack")
+        self.assertEqual(result["impact"]["ipv6"], "Use tunnel IPv6")
+
+    def test_refuses_requests_without_full_dry_run_flag_at_both_entry_points(self):
+        self.assertIn("--dry-run", self.run_cli(code=2, flags=("--json",))["message"])
+        self.run_cli(code=2, flags=("--dry", "--json"))
+        self.bridge.assert_not_called()
+        self.assertEqual(self.call_admin(["main", "primary"], None)[1], 2)
+        self.commands.assert_not_called()
+
+    def test_owner_and_profile_errors_do_not_run_host_inspection(self):
+        self.assertIn("without a SOCKS5", self.run_cli(code=2, profile="proxy")["message"])
+        self.assertIn("tidak ditemukan", self.run_cli(code=2, profile="missing")["message"])
+        with patch.dict("os.environ", {"SUDO_UID": "1001"}):
+            self.run_cli(code=3)
+        self.commands.assert_not_called()
+
+    def test_recovery_and_profile_markers_block_preview(self):
+        for path, code in (
+            (self.state / "recovery.json", 4),
+            (self.state / "recovery-test.marker", 4),
+            (self.store.directory / "proxy.previous.json", 4),
+            (self.runtime / "vpm-primary.json", 1),
+            (self.runtime / "primary.wanted", 1),
+        ):
+            with self.subTest(path=path.name):
+                path.write_text("fixture", encoding="ascii")
+                self.assertIn("message", self.run_cli(code=code))
+                self.assertEqual(path.read_text(), "fixture")
+                path.unlink()
+        self.commands.assert_not_called()
+
+    def test_existing_writer_locks_block_without_inspections(self):
+        for lock in (self.lock, self.state / "recovery.lock"):
+            with self.subTest(lock=lock.name), config.change_lock(lock):
+                self.run_cli(code=4)
+        self.commands.assert_not_called()
+
+    def test_route_and_mark_conflicts(self):
+        fixtures = [
+            (ROUTES4, [DEFAULT_ROUTE, {**DEFAULT_ROUTE, "dev": "tun1"}]),
+            (ROUTES4, [DEFAULT_ROUTE, {"dst": "0.0.0.0/1", "dev": "tun1"}]),
+            (ROUTES4, [DEFAULT_ROUTE, {"dst": "10.20.0.0/24", "dev": "docker0"}]),
+            (ROUTES4, [DEFAULT_ROUTE, {"dst": "10.20.0.1/32", "dev": "docker0"}]),
+            (ROUTES6, [{"dst": "default", "table": "other", "dev": "tun1"}]),
+            (RULES4, [*RULES, {"priority": 42, "src": "all", "table": "main", "fwmark": 99}]),
+        ]
+        for command, reply in fixtures:
+            with self.subTest(reply=reply), patch.dict(self.responses, {command: reply}):
+                result = self.run_cli(code=1)
+                self.assertEqual(result["preview_state"], "blocked")
+                self.assertEqual(result["checks"]["host_routes"], "conflict")
+
+    def test_blocks_unverified_remote_access_and_firewall_compatibility(self):
+        self.responses[SOCKETS] = (
+            'ESTAB 0 0 192.0.2.2:2222 192.0.2.3:40022 users:(("sshd-session",pid=9,fd=3))'
+        )
+        self.responses[TAILSCALE] = "tailscaled.service loaded active running Tailscale"
+        self.responses[FIREWALL] = {"nftables": [{"table": {"name": "filter", "family": "ip"}}]}
+        result = self.run_cli(code=1)
+        self.assertEqual(
+            {reason["check"] for reason in result["reasons"]}, {"firewall", "ssh", "tailscale"},
+        )
+        self.assertNotIn("192.0.2.", json.dumps(result))
+
+    def test_conflicts_with_existing_interface_or_endpoint_path(self):
+        with patch.dict(self.responses, {LINKS: [*HOST_LINKS, {"ifname": "vpm-primary"}]}):
+            self.assertIn("already in use", self.run_cli(code=1)["message"])
+        self.responses[ENDPOINT] = [{**DEFAULT_ROUTE, "dev": "different-uplink"}]
+        self.assertEqual(self.run_cli(code=1)["checks"]["endpoint"], "conflict")
+
+    def test_missing_and_malformed_observations_are_blockers(self):
+        self.resolver.unlink()
+        self.responses[ROUTES6] = "invalid JSON"
+        self.responses[FIREWALL] = {"nftables": {}}
+        self.responses[LINKS] = []
+        self.responses[SOCKETS] = None
+        result = self.run_cli(code=1)
+        self.assertEqual(
+            {reason["check"] for reason in result["reasons"] if reason["state"] == "unknown"},
+            {"host_routes", "dns", "firewall", "links", "ssh", "tailscale"},
+        )
+        self.assertNotIn("private diagnostic", json.dumps(result))
+
+    def test_hostname_is_reported_without_resolving_it(self):
+        self.store.add("hostname", wireguard_fixture(3, endpoint="server.example:51820"), "", None)
+        result = self.run_cli(code=1, profile="hostname")
+        self.assertEqual(result["checks"]["endpoint"], "hostname")
+        self.assertTrue(all(call.args[0] != list(ENDPOINT) for call in self.commands.call_args_list))

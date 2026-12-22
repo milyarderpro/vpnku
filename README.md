@@ -14,9 +14,9 @@ vpn-manager/
 │   ├── output.py, messages.py      # Tampilan Rich dan pesan terminal
 │   ├── admin.py, worker.py         # Operasi admin dan proses layanan
 │   ├── config.py, wg_config.py     # Penyimpanan dan validasi WireGuard
-│   ├── services/                   # Doctor, profil, koneksi, proxy dan kesehatan
+│   ├── services/                   # Doctor, profil, koneksi, proxy dan pratinjau
 │   └── linux/                      # Eksekusi perintah, namespace, WireGuard,
-│                                   # systemd, relay dan pengukuran IP/DNS
+│                                   # systemd, relay dan pemeriksaan jaringan
 ├── scripts/                        # Installer dan titik masuk Python
 ├── systemd/                        # Unit tunnel, SOCKS5 dan pendengar localhost
 ├── tests/

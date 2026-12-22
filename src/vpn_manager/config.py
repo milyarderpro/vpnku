@@ -65,10 +65,20 @@ def owner_uid() -> int:
 
 
 @contextmanager
-def change_lock(path: Path = LOCK_FILE, *, shared: bool = False) -> Iterator[None]:
-    """Keep health results tied to one profile state and reject concurrent writers."""
+def change_lock(
+    path: Path = LOCK_FILE, *, shared: bool = False, create: bool = True
+) -> Iterator[None]:
+    """Keep readers and writers synchronized when the lock file is present."""
     try:
-        lock = path.open("a", encoding="ascii")
+        lock = path.open("a" if create else "r", encoding="ascii")
+    except FileNotFoundError:
+        if create:
+            raise VpnError("Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager.") from None
+        # After boot the first writer creates the runtime lock before changing state.
+        yield
+        if path.exists():
+            raise BusyError("Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi.")
+        return
     except OSError:
         raise VpnError("Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager.") from None
     with lock:

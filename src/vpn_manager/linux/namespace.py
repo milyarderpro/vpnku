@@ -128,6 +128,14 @@ def create_namespace(name: str, wireguard: WireGuardConfig, endpoint: str) -> No
         raise
 
 
+
+def resources_present(name: str) -> bool:
+    """Detect occupied names, including a stale resolver symlink."""
+    resolver_link, resolver_dir = _resolver_paths(name)
+    paths = (NETNS_DIR / name, resolver_link, resolver_dir, config.RUNTIME_DIR / (name + ".json"))
+    return any(path.exists() or path.is_symlink() for path in paths)
+
+
 def namespace_exists(name: str) -> bool:
     marker = config.RUNTIME_DIR / (name + ".json")
     if not marker.exists():

@@ -48,13 +48,13 @@ def _time(value: str | int | None) -> str:
     return dt.astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _fields(console: Console, values: Report) -> None:
+def _fields(console: Console, values: Report, *, width: int = 13) -> None:
     for key, value in values.items():
         if isinstance(value, bool):
             value = "Yes" if value else "No"
         elif value is None or value == "":
             value = EMPTY
-        console.print(Text.assemble((f"{key:<13}", "dim"), str(value)))
+        console.print(Text.assemble((f"{key:<{width}}", "dim"), str(value)))
 
 
 def _details(console: Console, row: Report) -> None:
@@ -268,6 +268,31 @@ def _recovery(console: Console, payload: Report) -> None:
         console.print(f"✓ {payload['transaction_id']} {result}", style="green")
 
 
+def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
+    blocked = payload["preview_state"] == "blocked"
+    status = "Preview blocked" if blocked else "Main VPN preview"
+    console.print(f"{payload['profile']}  {status}", style="yellow" if blocked else "bold")
+    labels = {
+        "host": "Host traffic",
+        "dns": "DNS",
+        "ipv6": "IPv6",
+        "docker_bridge": "Docker bridge",
+        "ssh": "SSH",
+        "tailscale": "Tailscale",
+        "proxy": "Proxy",
+    }
+    _fields(console, {label: payload["impact"][key] for key, label in labels.items()}, width=15)
+    for reason in payload["reasons"]:
+        console.print("! " + reason["message"], style="yellow")
+    if verbose:
+        console.print("Local checks", style="bold")
+        _fields(console, {
+            key.replace("_", " ").capitalize(): state.replace("_", " ")
+            for key, state in payload["checks"].items()
+        })
+    console.print("No changes applied.", style="dim")
+
+
 def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
     error = code != 0 and "message" in payload
     stream = sys.stderr if error else sys.stdout
@@ -284,6 +309,8 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
     if error:
         message = payload["message"]
         console.print("✗ " + error_text(message), style="red")
+    elif action == "main":
+        _main_preview(console, payload, verbose)
     elif "transaction_state" in payload:
         _recovery(console, payload)
     elif action == "doctor":

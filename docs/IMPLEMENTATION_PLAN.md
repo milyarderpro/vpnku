@@ -1,6 +1,6 @@
 # VPN Manager · Rencana implementasi
 
-**Berikutnya · 2B.1 saja.** Kerjakan pratinjau tanpa perubahan sistem. Jangan memasang kode, membuka 1Browser, memutus VPN atau meminta reboot. [PRD](PRD.md) memuat syarat produk. Perintah 2B dan seterusnya masih rancangan.
+**2B.1 selesai di kode.** Pratinjau lulus dengan data tiruan. Aktivasi VPN utama dijadwalkan di 2B.2. [PRD](PRD.md) memuat syarat produk.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -22,10 +22,10 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 
 ### 2B.1 · Pratinjau saja · F06, F09–F10, F13
 
-- [ ] Rancang `vpn main NAMA --dry-run` dengan hasil ringkas dan JSON. Tampilkan dampak pada jalur umum, DNS, IPv6, Docker bridge, SSH, Tailscale dan proxy. Tolak profil proxy, konflik rute atau penanda, serta kondisi penting yang belum bisa dipastikan.
-- [ ] Uji dengan data tiruan untuk kondisi didukung, konflik dan informasi tidak lengkap. Pastikan tidak ada penulisan, pemanggilan operasi perubahan atau cek IP eksternal. Permintaan tanpa `--dry-run` harus ditolak selama tahap ini.
+- [x] `vpn main NAMA --dry-run` menampilkan dampak pada jalur umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy dalam teks dan JSON. Profil proxy, konflik rute atau penanda, dan kondisi penting yang belum bisa dipastikan ditolak.
+- [x] Tes data tiruan mencakup kondisi didukung, konflik, informasi tidak lengkap, dan penolakan tanpa `--dry-run`. Tes memastikan pratinjau berjalan tanpa penulisan, pemanggilan operasi perubahan, atau cek IP eksternal. [Bukti](TESTING.md#tahap-2b1)
 
-**Selesai setelah tes pratinjau lulus.** Gunakan pemeriksaan yang ada dan logika yang bisa dipakai lagi di 2B.2. Tidak perlu VM, perubahan installer, menu atau transaksi nyata. Berhenti di sini jika tugas hanya 2B.1.
+[Panduan pratinjau](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Pengujian jaringan di VM masuk cakupan 2B.2.
 
 ### 2B.2 · VPN utama dan kill switch di lingkungan terisolasi · F03, F06–F07, F09–F11
 

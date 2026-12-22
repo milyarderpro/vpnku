@@ -93,3 +93,7 @@ Pada 22 Desember 2026, pengguna memasang pembaruan di PC. `vpn status` menampilk
 67 tes unit lulus, termasuk 13 tes pemulihan dengan systemd tiruan dan perubahan ID boot simulasi. Ruff, sintaks Bash, pemasangan dua kali di lingkungan terisolasi dan validasi unit dengan systemd-analyze verify lulus. Tes regresi membuktikan installer lama mengaktifkan layanan boot secara otomatis di lingkungan sementara. Setelah perbaikan, dua pemasangan tidak mengaktifkan layanan boot baru. Tes hanya mengizinkan pemuatan ulang definisi unit.
 
 Tidak ada uji reboot di Tahap 2A. Sebelum aktivasi jaringan nyata, uji timer di VM terpisah dengan mengikuti [panduan lokal](QUICK_START.md#5-pemulihan-lokal-tahap-2a). Tutup CLI dan pastikan kondisi awal kembali setelah batas waktu. Ulangi dengan konfirmasi dan pastikan perubahan bertahan. Pengujian boot digabung dengan uji perlindungan sistem saat fitur siap. Jangan gunakan PC kerja atau VPS aktif.
+
+## Tahap 2B.1
+
+78 tes unit lulus, termasuk 11 tes pratinjau dengan profil WireGuard, keluaran perintah, dan kondisi jaringan tiruan. Tes mencakup teks, JSON v1, IPv6, Docker bridge, jalur SSH dan Tailscale, konflik rute atau penanda, akses pemilik, serta informasi yang gagal dibaca. Tes membatasi perintah ke daftar pembacaan lokal dan memeriksa penolakan penulisan berkas atau koneksi selama pratinjau. Bukti tahap ini berasal dari pengujian otomatis dengan data tiruan.
