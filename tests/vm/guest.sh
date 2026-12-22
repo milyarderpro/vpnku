@@ -263,6 +263,8 @@ UNIT
         for (( attempt=0; attempt<30; attempt++ )); do
             if systemctl is-active --quiet vpn-manager-recovery-lan.service; then
                 ip -4 route get 10.0.2.2 | grep -q 'table 51843'
+                ip -4 route show default | grep -q 'via 10.0.2.2'
+                if ip -4 rule show | grep -q '^32758:'; then exit 1; fi
                 exit 0
             fi
             if systemctl is-failed --quiet "$guard" vpn-manager-recovery-lan.service; then
@@ -307,7 +309,7 @@ UNIT
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
         for family in -4 -6; do
-            if ip "$family" rule show | grep -E '^(5100|511[1-7]|32756|32757|32760|32761|32762):'; then exit 1; fi
+            if ip "$family" rule show | grep -E '^(5100|511[1-7]|32756|32757|32758|32760|32761|32762):'; then exit 1; fi
         done
         paths open "$1" 51008
         ;;

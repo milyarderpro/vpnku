@@ -77,8 +77,9 @@ class GuardTests(unittest.TestCase):
     @patch.object(main_guard, "_policy")
     @patch.object(main_guard, "_local_policy")
     @patch.object(main_guard, "_discard_device")
+    @patch.object(main_guard, "_boot_gateways")
     def test_release_removes_owned_policy_when_firewall_is_absent(
-        self, discard, local, policy, _present, delete,
+        self, gateways, discard, local, policy, _present, delete,
     ):
         self.run.reset_mock()
         main_guard.release(self.guard, self.token)
@@ -86,6 +87,7 @@ class GuardTests(unittest.TestCase):
         delete.assert_called_once_with(self.token)
         local.assert_called_once_with(self.guard, self.guard, remove=True)
         discard.assert_called_once_with(self.token, remove=True)
+        gateways.assert_called_once_with(self.guard, remove=True)
         self.run.assert_not_called()
 
     @patch.object(main_guard.main_network, "rows")
@@ -110,6 +112,26 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.run.call_count, 24)
         self.assertTrue(all(call.args[0][-2:] == ["protocol", "kernel"]
                             for call in self.run.call_args_list))
+
+    @patch.object(main_guard.main_network, "rows", return_value=[])
+    def test_boot_gateway_lookup_is_bound_and_has_no_broader_fallback(self, rows):
+        guard = main_guard.Guard(
+            ("eth0",), (("eth0", "10.0.2.0/24"), ("docker0", "172.17.0.0/16")), False, False,
+        )
+        main_guard._boot_gateways(guard)
+        self.run.assert_called_once_with([
+            "ip", "-4", "rule", "add", "pref", "32758", "iif", "lo", "oif", "eth0",
+            "to", "10.0.2.0/24", "lookup", "main", "suppress_prefixlength", "23",
+            "protocol", "kernel",
+        ])
+        self.run.reset_mock()
+        rows.side_effect = [[{
+            "priority": 32758, "src": "all", "iif": "lo", "oif": "eth0",
+            "dst": "10.0.2.0", "dstlen": 24, "table": "main",
+            "suppress_prefixlen": 23, "protocol": "kernel",
+        }], []]
+        main_guard._boot_gateways(guard, remove=True)
+        self.assertEqual(self.run.call_args.args[0][3], "del")
 
     def test_dns_selector_handles_iproute_output_without_protocol_database(self):
         rule = next(rule for rule in main_guard.ROUTE_RULES if rule[1] == "5111")

@@ -403,6 +403,44 @@ def _policy(*, remove: bool = False) -> None:
                 run(["ip", family, "rule", "add", *rule, "protocol", ROUTE_PROTOCOL])
 
 
+def _boot_gateways(guard: Guard, *, remove: bool = False) -> None:
+    # Before the LAN table exists, the kernel validates a gateway with a
+    # lookup bound to the uplink. Permit only that device's saved LAN prefix,
+    # and suppress broader routes so a missing prefix cannot use a default.
+    priority = "32758"
+    for family in FAMILIES:
+        known = {(dev, net) for dev, net in guard.local
+                 if dev in guard.uplinks and ip_network(net).version == int(family[-1])}
+        rows = main_network.rows(["ip", "-j", "-d", family, "rule", "show"])
+        if rows is None:
+            raise VpnError("Cannot inspect main VPN boot gateway rules.")
+        installed = set()
+        for row in rows:
+            if row.get("priority") != int(priority):
+                continue
+            try:
+                dest = row["dst"]
+                network = str(ip_network((dest, row["dstlen"]) if "dstlen" in row else dest))
+            except (KeyError, TypeError, ValueError):
+                raise VpnError("Main VPN boot gateway priority is occupied.") from None
+            pair = row.get("oif"), network
+            if (
+                pair not in known or row.get("src") != "all" or row.get("iif") != "lo"
+                or row.get("table") != "main" or row.get("protocol") != ROUTE_PROTOCOL
+                or row.get("suppress_prefixlen") != ip_network(network).prefixlen - 1
+                or row.keys() - {"src", "iif", "priority", "table", "protocol", "oif",
+                                 "oif_detached", "dst", "dstlen", "suppress_prefixlen"}
+                or pair in installed
+            ):
+                raise VpnError("Main VPN boot gateway priority is occupied.")
+            installed.add(pair)
+        for device, network in sorted(installed if remove else known - installed):
+            run(["ip", family, "rule", "del" if remove else "add", "pref", priority,
+                 "iif", "lo", "oif", device, "to", network, "lookup", "main",
+                 "suppress_prefixlength", str(ip_network(network).prefixlen - 1),
+                 "protocol", ROUTE_PROTOCOL])
+
+
 def _route_rows(family: str, table: str) -> list[dict[str, Any]]:
     rows = main_network.rows(["ip", "-j", family, "route", "show", "table", "all"])
     if rows is None:
@@ -553,6 +591,7 @@ def routes_match(guard: Guard) -> bool:
 def local_policy(guard: Guard) -> None:
     """Pin LAN and bridge routes after their links are available."""
     _local_policy(guard, guard)
+    _boot_gateways(guard, remove=True)
 
 
 def arm(
@@ -560,7 +599,9 @@ def arm(
 ) -> None:
     """Install the guard and prevent a fall-through to the physical default route."""
     firewall(guard, token, index)
-    if not before_network:
+    if before_network:
+        _boot_gateways(guard)
+    else:
         local_policy(guard)
     _discard_device(token)
     _policy()
@@ -613,6 +654,7 @@ def release(guard: Guard, token: str) -> None:
             raise VpnError("The main VPN firewall table is owned by another configuration.")
     _delete_devices(token)
     _policy(remove=True)
+    _boot_gateways(guard, remove=True)
     _local_policy(guard, guard, remove=True)
     _discard_device(token, remove=True)
     if present:
