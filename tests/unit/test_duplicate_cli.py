@@ -1,0 +1,122 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from functools import partial
+from pathlib import Path
+from unittest.mock import patch
+
+from test_profiles import wireguard_fixture
+
+from vpn_manager import admin, cli, config
+from vpn_manager.services import health
+from vpn_manager.services.profiles import ProfileStore
+
+
+class DuplicateCLITests(unittest.TestCase):
+    def setUp(self):
+        temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.runtime = Path(temporary)
+        self.store = ProfileStore(self.runtime)
+        self.reports = {}
+        lock = partial(config.change_lock, self.runtime / "changes.lock")
+        self.enterContext(patch.object(config, "RUNTIME_DIR", self.runtime))
+        self.enterContext(patch.object(config, "change_lock", lock))
+        self.enterContext(patch.object(admin, "check_owner"))
+        self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
+        self.enterContext(patch.object(health, "measure", side_effect=self.measure))
+        self.enterContext(patch.object(cli, "_call_admin", side_effect=self.call_admin))
+
+    def profile(self, name, key, address, *, desired=True, unit="active"):
+        self.store.add(name, wireguard_fixture(key), "", None)
+        self.reports[name] = {
+            "profile": name, "public_ip": address, "ready": bool(address),
+            "tunnel_unit": unit, "desired_up": desired,
+            "reasons": [] if address else ["tunnel_ip_unverified" if desired else "tunnel_inactive"],
+        }
+
+    def measure(self, profile):
+        report = self.reports[profile.name]
+        return {**report, "reasons": list(report["reasons"])}
+
+    @staticmethod
+    def call_admin(arguments, _stdin):
+        capture = io.StringIO()
+        with patch.object(sys, "argv", ["admin", *arguments]), contextlib.redirect_stdout(capture):
+            code = admin.main()
+        return json.loads(capture.getvalue()), code
+
+    def run_cli(self, *arguments):
+        capture = io.StringIO()
+        with contextlib.redirect_stdout(capture):
+            code = cli.main([*arguments, "--json"])
+        output = json.loads(capture.getvalue())
+        self.assertEqual(output["schema_version"], 1)
+        return output, code
+
+    def test_different_verified_ips_return_zero(self):
+        self.profile("one", 1, "8.8.8.8")
+        self.profile("two", 2, "9.9.9.9")
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 0)
+        self.assertEqual(output["duplicate_check"]["state"], "verified")
+        self.assertTrue(all(report["ready"] for report in output["profiles"]))
+
+    def test_duplicate_ips_return_one_and_list_both_profiles(self):
+        self.profile("one", 1, "8.8.8.8")
+        self.profile("two", 2, "8.8.8.8")
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 1)
+        self.assertEqual(output["duplicate_check"]["state"], "duplicate")
+        self.assertEqual(output["duplicate_check"]["duplicate_profiles"], ["one", "two"])
+        self.assertEqual(output["profiles"][0]["duplicates"], ["two"])
+        self.assertFalse(output["profiles"][0]["ready"])
+
+    def test_active_unverified_ip_returns_one(self):
+        self.profile("one", 1, "8.8.8.8")
+        self.profile("two", 2, None)
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 1)
+        self.assertEqual(output["duplicate_check"]["unverified_profiles"], ["two"])
+        self.assertEqual(output["duplicate_check"]["state"], "unverified")
+        self.assertEqual(output["profiles"][0]["uniqueness"], "unknown")
+
+    def test_intentionally_stopped_profile_does_not_block_active_profile(self):
+        self.profile("one", 1, "8.8.8.8")
+        self.profile("two", 2, None, desired=False, unit="inactive")
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 0)
+        self.assertEqual(output["duplicate_check"]["active_profiles"], ["one"])
+        self.assertEqual(output["profiles"][1]["uniqueness"], "not_applicable")
+        ready, code = self.run_cli("ready", "one", "--unique")
+        self.assertEqual(code, 0)
+        self.assertTrue(ready["ready"])
+
+    def test_check_with_no_active_profiles_reports_no_measurement(self):
+        self.profile("one", 1, None, desired=False, unit="inactive")
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 0)
+        self.assertEqual(output["duplicate_check"]["state"], "no_active_profiles")
+        self.assertFalse(output["profiles"][0]["ready"])
+
+    def test_status_stays_readable_and_ready_unique_still_fails(self):
+        self.profile("one", 1, "8.8.8.8")
+        self.profile("two", 2, None, unit="failed")
+        output, code = self.run_cli("status")
+        self.assertEqual(code, 0)
+        self.assertTrue(output["profiles"][0]["ready"])
+        ready, code = self.run_cli("ready", "one", "--unique")
+        self.assertEqual(code, 1)
+        self.assertEqual(ready["reasons"], ["unique_ip_unverified"])
+        self.assertFalse(ready["ready"])
+
+    def test_check_reports_duplicates_and_unverified_profiles_together(self):
+        self.profile("one", 1, "8.8.8.8")
+        self.profile("two", 2, "8.8.8.8")
+        self.profile("three", 3, None)
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 1)
+        self.assertEqual(output["duplicate_check"]["duplicate_profiles"], ["one", "two"])
+        self.assertEqual(output["duplicate_check"]["unverified_profiles"], ["three"])

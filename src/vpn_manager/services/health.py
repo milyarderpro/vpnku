@@ -79,11 +79,42 @@ def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str,
     return report
 
 
+def _counts_for_uniqueness(report: dict[str, Any]) -> bool:
+    return bool(
+        report["desired_up"]
+        or report["tunnel_unit"] in {"active", "activating", "reloading", "deactivating"}
+        or report.get("tunnel_link") == "up"
+    )
+
+
+def summarize_duplicate_check(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], bool]:
+    """Return a report and whether the duplicate check found an actionable problem."""
+    active = [report for report in reports if _counts_for_uniqueness(report)]
+    duplicates = [report["profile"] for report in active if report["duplicates"]]
+    unverified = [report["profile"] for report in active if report["public_ip"] is None]
+    if not active:
+        state = "no_active_profiles"
+    elif duplicates:
+        state = "duplicate"
+    elif unverified:
+        state = "unverified"
+    else:
+        state = "verified"
+    return {
+        "state": state,
+        "active_profiles": [report["profile"] for report in active],
+        "duplicate_profiles": duplicates,
+        "unverified_profiles": unverified,
+    }, bool(duplicates or unverified)
+
+
 def annotate_duplicates(reports: list[dict[str, Any]], *, unique: bool = False) -> None:
-    active = [report for report in reports if report["desired_up"]
-              or report["tunnel_unit"] in {"active", "activating", "reloading"}]
+    active = [report for report in reports if _counts_for_uniqueness(report)]
     unknown = any(report["public_ip"] is None for report in active)
     for report in reports:
+        if not _counts_for_uniqueness(report):
+            report.update(duplicates=[], uniqueness="not_applicable")
+            continue
         address = report["public_ip"]
         report["duplicates"] = [
             peer["profile"] for peer in active if address is not None
