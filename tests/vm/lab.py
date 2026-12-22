@@ -90,6 +90,16 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} baseline")
     assert {68, 92} <= packets(tap), "Missing host or Docker positive control"
     print("PASS serial login, SSH and physical host/bridge paths", flush=True)
+    ssh(f"{SCRIPT} public-route-add")
+    unsafe = json.loads(ssh("vpn main primary --dry-run --json", code=1))
+    assert unsafe["checks"]["host_routes"] == "conflict", unsafe
+    refused = json.loads(ssh("vpn main primary --apply --json", code=1))
+    assert any(
+        reason["check"] == "host_routes" and reason["message"] == refused["message"]
+        for reason in unsafe["reasons"]
+    ), refused
+    ssh(f"{SCRIPT} public-route-remove")
+    print("PASS preflight refuses a public non-default route via the uplink", flush=True)
     print(ssh("vpn main primary --dry-run --verbose"))
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
@@ -129,7 +139,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} protected")
     no_leak(tap, "guard restored after failure")
     ssh(f"{SCRIPT} lose-guard")
-    no_leak(tap, "host and Docker blocked by routing fallback after guard loss")
+    no_leak(tap, "public non-default route cannot bypass fallback for host or Docker")
     missing = json.loads(ssh("vpn status --json"))
     assert missing["main_vpn"]["protection"] == "unverified", missing
     restored = json.loads(ssh("vpn down primary --json"))
@@ -139,6 +149,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh("sudo nft list table inet vpn_lab_external")
     ssh(f"{SCRIPT} recovered")
     assert {68, 92} <= packets(tap)
+    ssh(f"{SCRIPT} public-route-remove")
     start = time.monotonic()
     transaction = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
     unit = "vpn-manager-recovery@" + transaction

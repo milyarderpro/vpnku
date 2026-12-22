@@ -39,6 +39,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 - [x] Perbaikan final F1–F3 · Regresi mock untuk status, kompatibilitas nftables dan pelepasan guard lulus.
 - Cocokkan hasil pemulihan guard dan restart Docker dengan commit terbaru di Checks PR #5. [Bukti audit final](TESTING.md#audit-final-2b2-dan-2c)
+- Tindak lanjut review R1–R3 mencakup keamanan upgrade, rute publik spesifik, dan probe Docker sebelum SSH. [Cakupan dan bukti](TESTING.md#tindak-lanjut-review-independen)
 
 ### 2C · Pengecualian · F08
 

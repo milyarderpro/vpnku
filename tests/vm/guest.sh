@@ -8,6 +8,7 @@ test -f /etc/cloud/cloud-init.disabled
 guard=vpn-manager-recovery-boot.service
 state=/var/lib/vpn-manager/main.json
 target=93.184.215.14
+public_route=(93.184.215.0/24 via 10.0.2.2)
 
 diagnose_failure() {
     local rc=$1 line=$2
@@ -127,12 +128,23 @@ case "$1" in
         systemctl mask nftables.service
         systemctl enable --now docker.service
         ;;
+    public-route-add)
+        ip -4 route add "${public_route[@]}"
+        ;;
+    public-route-remove)
+        ip -4 route show 93.184.215.0/24 | grep -F 'via 10.0.2.2'
+        ip -4 route del "${public_route[@]}"
+        ;;
     lose-guard)
+        # Added after protection is active. The underlay really serves this prefix.
+        ip -4 route add "${public_route[@]}"
+        ip -4 route show table main 93.184.215.0/24 | grep -F 'via 10.0.2.2'
         nft add table inet vpn_lab_external
         nft delete table inet vpn_manager_main
         ip -4 rule show | grep '^32762:.*unreachable'
         ip -6 rule show | grep '^32762:.*unreachable'
-        paths blocked "missing firewall table" 51009
+        ip -4 route get "$target" | grep -E 'dev vps[0-9a-f]{12} '
+        paths blocked "public route with missing firewall table" 51009
         ;;
     release-without-guard)
         nft list table inet vpn_lab_external >/dev/null
@@ -280,7 +292,7 @@ UNIT
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
         for family in -4 -6; do
-            if ip "$family" rule show | grep -E '^(5100|32760|32761|32762):'; then exit 1; fi
+            if ip "$family" rule show | grep -E '^(5100|511[1-7]|32756|32757|32760|32761|32762):'; then exit 1; fi
         done
         paths open "$1" 51008
         ;;

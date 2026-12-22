@@ -16,23 +16,34 @@ from vpn_manager.wg_config import WireGuardConfig
 DEVICE = "vpmmain0"
 TABLE = "vpn_manager_main"
 ROUTE_TABLE = "51842"
+LAN_TABLE = "51843"
+BRIDGE_TABLE = "51844"
+APP_ROUTE_METRIC = 18042
+DISCARD_METRIC = 32760
 FAMILIES = ("-4", "-6")
 # networkd discards other rule protocols on startup. Keep the app's specific
 # selectors and reserved priorities without changing networkd's global policy.
 ROUTE_PROTOCOL = "kernel"
+DNS_ROUTE_RULES = {
+    priority: (protocol, port)
+    for priority, (protocol, port) in enumerate(
+        (("udp", 53), ("udp", 853), ("udp", 5353), ("udp", 5355),
+         ("tcp", 53), ("tcp", 853), ("tcp", 5355)), start=5111,
+    )
+}
 ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
-    ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0"),
+    ("pref", "32756", "iif", "lo", "lookup", LAN_TABLE),
+    ("pref", "32757", "iif", DEVICE, "lookup", BRIDGE_TABLE),
     ("pref", "32761", "lookup", ROUTE_TABLE),
     ("pref", "32762", "unreachable"),
+    *(("pref", str(priority), "iif", "lo", "ipproto", protocol, "dport", str(port),
+       "lookup", ROUTE_TABLE) for priority, (protocol, port) in DNS_ROUTE_RULES.items()),
 )
+LEGACY_RULE = ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0")
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 TOKEN = re.compile(r"[0-9a-f]{32}")
 TAIL_NETWORKS = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
-PRIVATE_NETWORKS = tuple(map(ip_network, (
-    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
-    "fc00::/7", "fe80::/10",
-)))
 HOOKS = {
     "host_output": ("filter", "output", 100, "drop"),
     "host_input": ("filter", "input", 100, "accept"),
@@ -58,16 +69,10 @@ class Guard:
                    or ip_network(net).prefixlen < 8 for net in self.destinations)
             or not self.uplinks or not all(IFNAME.fullmatch(name) for name in self.uplinks)
             or type(self.tailscale) is not bool or type(self.ipv6) is not bool
-            or not all(IFNAME.fullmatch(device) and _private(network)
+            or not all(IFNAME.fullmatch(device) and main_network.private_lan(network)
                        for device, network in self.local)
         ):
             raise ValueError("Invalid main VPN guard")
-
-
-def _private(network: str) -> bool:
-    value = ip_network(network)
-    return any(value.version == local.version and value.subnet_of(local)
-               for local in PRIVATE_NETWORKS)
 
 
 def local_routes() -> tuple[tuple[str, str], ...]:
@@ -82,7 +87,7 @@ def local_routes() -> tuple[tuple[str, str], ...]:
                 isinstance(network, str) and network != "default"
                 and isinstance(device, str) and IFNAME.fullmatch(device)
                 and route.get("protocol") == "kernel" and "gateway" not in route
-                and _private(network)
+                and main_network.private_lan(network)
             ):
                 entries.append((device, str(ip_network(network))))
     return tuple(sorted(set(entries)))
@@ -363,7 +368,16 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
     protocol = row.get("protocol", "unspec")
     if priority == 32762:
         return fields == {"action": "unreachable"} and protocol == ROUTE_PROTOCOL
+    if priority in DNS_ROUTE_RULES:
+        protocol_name, port = DNS_ROUTE_RULES[priority]
+        return protocol == ROUTE_PROTOCOL and fields == {
+            "iif": "lo", "ipproto": protocol_name, "dport": port, "table": ROUTE_TABLE,
+        }
+    if fields.get("iif_detached", True) is None:
+        del fields["iif_detached"]
     expected = {
+        32756: {"iif": "lo", "table": LAN_TABLE},
+        32757: {"iif": DEVICE, "table": BRIDGE_TABLE},
         5100: {"table": "main", "fwmark": wireguard.TRANSPORT_MARK},
         32760: {"table": "main", "suppress_prefixlen": 0},
         32761: {"table": ROUTE_TABLE},
@@ -376,28 +390,113 @@ def _policy(*, remove: bool = False) -> None:
         rules = main_network.rows(["ip", "-j", "-d", family, "rule", "show"])
         if rules is None:
             raise VpnError("Main VPN policy routing could not be inspected.")
-        for rule in ROUTE_RULES:
+        for rule in (*ROUTE_RULES, LEGACY_RULE):
             candidates = [row for row in rules if row.get("priority") == int(rule[1])]
             owned = [row for row in candidates if _owned_rule(row, rule)]
-            if remove and not owned:
+            removing = remove or rule == LEGACY_RULE
+            if removing and not owned:
                 continue
             if candidates and (len(candidates) != 1 or len(owned) != 1):
                 raise VpnError("Main VPN routing priority is occupied.")
-            if remove:
+            if removing:
                 args = ["protocol", ROUTE_PROTOCOL] if owned[0].get("protocol") == ROUTE_PROTOCOL else []
                 run(["ip", family, "rule", "del", *rule, *args])
             elif not owned:
                 run(["ip", family, "rule", "add", *rule, "protocol", ROUTE_PROTOCOL])
 
 
-def _selectors(guard: Guard) -> set[tuple[str, str]]:
-    selectors = {("lo", net) for net in guard.destinations}
+def _route_rows(family: str, table: str) -> list[dict[str, Any]]:
+    rows = main_network.rows(["ip", "-j", family, "route", "show", "table", "all"])
+    if rows is None:
+        raise VpnError("Cannot inspect main VPN routes.")
+    return [row for row in rows if str(row.get("table")) == table]
+
+
+def _link_routes(
+    family: str, table: str, known: set[tuple[str, str]], desired: set[tuple[str, str]],
+) -> None:
+    installed = set()
+    for row in _route_rows(family, table):
+        try:
+            pair = str(ip_network(row["dst"])), row.get("dev")
+        except (KeyError, TypeError, ValueError):
+            raise VpnError("Main VPN local route table is occupied.") from None
+        if (
+            pair not in known or row.get("protocol") != ROUTE_PROTOCOL
+            or row.get("type", "unicast") != "unicast"
+            or row.get("metric") != APP_ROUTE_METRIC
+            or row.keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
+        ):
+            raise VpnError("Main VPN local route table is occupied.")
+        installed.add(pair)
+    for action, changes in (("del", installed - desired), ("add", desired - installed)):
+        for network, device in sorted(changes):
+            run(["ip", family, "route", action, network, "dev", device, "scope", "link",
+                 "table", table, "proto", ROUTE_PROTOCOL, "metric", str(APP_ROUTE_METRIC)])
+
+
+def _local_policy(before: Guard, after: Guard, *, remove: bool = False) -> None:
+    # A later change in the host's main table must not redirect a LAN exception.
+    links = main_network.host_links()
+    if links is None:
+        raise VpnError("Cannot inspect main VPN local interfaces.")
+    for family in FAMILIES:
+        known = {(net, dev) for dev, net in before.local if ip_network(net).version == int(family[-1])}
+        lan = set(known)
+        if family == "-4":
+            if before.app:
+                known.add((direct.PEER + "/32", before.app))
+            if after.app:
+                peer = (direct.PEER + "/32", after.app)
+                known.add(peer)
+                lan.add(peer)
+        bridges = {pair for pair in lan if links.get(pair[1]) == "bridge"}
+        # Multiple links may have the same IPv6 link-local prefix. An unbound
+        # lookup cannot select a trusted link in that case.
+        available = {pair for pair in lan if pair[1] in links}
+        local = {pair for pair in available if sum(item[0] == pair[0] for item in available) == 1}
+        _link_routes(family, LAN_TABLE, known, local if not remove else set())
+        _link_routes(family, BRIDGE_TABLE, known, bridges if not remove else set())
+
+
+def _discard_device(token: str, *, remove: bool = False) -> None:
+    # Loose reverse-path validation still needs a unicast route to the remote
+    # peer when the tunnel is down. The dummy device discards outbound traffic.
+    device = "vps" + _ownership(token)[-12:]
+    links = main_network.host_links()
+    if links is None or (device in links and links[device] != "dummy"):
+        raise VpnError("Main VPN discard interface could not be verified.")
+    if remove:
+        if device in links:
+            run(["ip", "link", "delete", "dev", device])
+        return
+    if device not in links:
+        run(["ip", "link", "add", "name", device, "type", "dummy"])
+    run(["ip", "link", "set", "dev", device, "addrgenmode", "none", "up"])
+    for family in FAMILIES:
+        existing = [
+            row for row in _route_rows(family, ROUTE_TABLE)
+            if row.get("dst") == "default" and row.get("metric") == DISCARD_METRIC
+        ]
+        if not existing:
+            run(["ip", family, "route", "add", "default", "dev", device, "table", ROUTE_TABLE,
+                 "proto", ROUTE_PROTOCOL, "metric", str(DISCARD_METRIC)])
+        elif len(existing) != 1 or (
+            existing[0].get("dev") != device or existing[0].get("protocol") != ROUTE_PROTOCOL
+            or existing[0].keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
+        ):
+            raise VpnError("Main VPN discard route is occupied.")
+
+
+def _selectors(guard: Guard) -> set[tuple[str, str, str]]:
+    selectors = {("lo", net, "main") for net in guard.destinations}
     if guard.app:
-        selectors.add((guard.app, "all"))
+        selectors.add((guard.app, "all", "main"))
+        selectors.update((dev, direct.PEER + "/32", LAN_TABLE) for dev in guard.uplinks)
     return selectors
 
 
-def _installed() -> dict[tuple[str, str], str]:
+def _installed() -> dict[tuple[str, str, str], str]:
     rows = main_network.rows(["ip", "-j", "-d", "-4", "rule", "show"])
     if rows is None:
         raise VpnError("Cannot inspect Direct routing.")
@@ -406,7 +505,7 @@ def _installed() -> dict[tuple[str, str], str]:
         if row.get("priority") != 32759:
             continue
         protocol = str(row.get("protocol"))
-        if (row.get("src") != "all" or row.get("table") != "main"
+        if (row.get("src") != "all" or row.get("table") not in ("main", LAN_TABLE)
                 or protocol not in (ROUTE_PROTOCOL, "242") or "iif" not in row
                 or row.keys() - {"src", "priority", "table", "protocol", "iif", "dst", "dstlen"}):
             raise VpnError("Direct routing priority is occupied.")
@@ -417,7 +516,7 @@ def _installed() -> dict[tuple[str, str], str]:
                 target = str(ip_network(destination))
             except (TypeError, ValueError):
                 raise VpnError("Invalid Direct policy route.") from None
-        pair = row["iif"], target
+        pair = row["iif"], target, row["table"]
         if pair in result:
             raise VpnError("Duplicate Direct route.")
         result[pair] = protocol
@@ -433,11 +532,13 @@ def direct_routes(before: Guard, after: Guard) -> None:
     if not installed.keys() <= known:
         raise VpnError("Unexpected Direct routing policy.")
     desired = _selectors(after)
+    if before.app != after.app:
+        _local_policy(before, after)
     for action, changes in (("del", installed.keys() - desired), ("add", desired - installed.keys())):
-        for device, target in sorted(changes):
-            protocol = installed[(device, target)] if action == "del" else ROUTE_PROTOCOL
+        for device, target, table in sorted(changes):
+            protocol = installed[(device, target, table)] if action == "del" else ROUTE_PROTOCOL
             run(["ip", "-4", "rule", action, "pref", "32759", "iif", device,
-                 "to", target, "lookup", "main", "protocol", protocol])
+                 "to", target, "lookup", table, "protocol", protocol])
     if _installed().keys() != desired:
         raise VpnError("Direct routing verification failed.")
 
@@ -454,6 +555,8 @@ def routes_match(guard: Guard) -> bool:
 def arm(guard: Guard, token: str, index: int | None = None) -> None:
     """Install the guard and prevent a fall-through to the physical default route."""
     firewall(guard, token, index)
+    _local_policy(guard, guard)
+    _discard_device(token)
     _policy()
     direct_routes(guard, guard)
 
@@ -496,7 +599,7 @@ def disconnect(guard: Guard, token: str) -> None:
     _delete_devices(token)
 
 
-def release(token: str) -> None:
+def release(guard: Guard, token: str) -> None:
     present = _present()
     if present:
         current = _table()
@@ -504,5 +607,7 @@ def release(token: str) -> None:
             raise VpnError("The main VPN firewall table is owned by another configuration.")
     _delete_devices(token)
     _policy(remove=True)
+    _local_policy(guard, guard, remove=True)
+    _discard_device(token, remove=True)
     if present:
         run(["nft", "delete", "table", "inet", TABLE])

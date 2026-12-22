@@ -200,22 +200,28 @@ class DirectTests(unittest.TestCase):
 
 
 class NetworkTests(unittest.TestCase):
+    @patch.object(main_guard, "_local_policy")
     @patch.object(main_network, "rows")
     @patch.object(main_guard, "run")
-    def test_only_local_and_dedicated_interface_get_routes(self, run, rows):
+    def test_only_local_and_dedicated_interface_get_routes(self, run, rows, local):
         old = main_guard.Guard(("eth0",), (), False, False)
         new = replace(old, app=NAME, destinations=("192.168.1.0/24",))
         rule = {"priority": 32759, "protocol": "kernel", "table": "main", "src": "all"}
         rows.side_effect = [
             [],
-            [dict(rule, iif="lo", dst="192.168.1.0", dstlen=24), dict(rule, iif=NAME)],
+            [
+                dict(rule, iif="lo", dst="192.168.1.0", dstlen=24),
+                dict(rule, iif=NAME),
+                dict(rule, iif="eth0", dst=direct.PEER, table=main_guard.LAN_TABLE),
+            ],
         ]
         main_guard.direct_routes(old, new)
-        self.assertEqual([args.args[0][7] for args in run.call_args_list], ["lo", NAME])
+        self.assertEqual([args.args[0][7] for args in run.call_args_list], ["eth0", "lo", NAME])
+        local.assert_called_once_with(old, new)
         rows.side_effect = [[dict(rule, iif="docker0")]]
         with self.assertRaises(VpnError):
             main_guard.direct_routes(new, old)
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 3)
         rows.side_effect = [[dict(rule, iif=NAME, protocol="242")], []]
         main_guard.direct_routes(new, old)
         self.assertEqual(run.call_args.args[0][-2:], ["protocol", "242"])

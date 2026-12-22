@@ -170,3 +170,11 @@ ketiga restart Docker, probe lama dan baru, serta kegagalan boot dengan konsol l
 Uji penghapusan tabel menemukan bahwa networkd membersihkan aturan routing cadangan
 saat mulai. Aturan cadangan dan Direct sekarang memakai protokol yang dipertahankan
 networkd. Pelepasan tetap mencocokkan selector dan prioritas milik VPN Manager.
+
+#### Tindak lanjut review independen
+
+- **R1** · Installer terisolasi menguji upgrade konfigurasi lama dengan unit nftables disabled/inactive dan dengan mask permanen. Tes memeriksa isi file lama dan memastikan penolakan terjadi sebelum reload unit.
+- **R2** · Mock menguji penolakan rute publik non-default dan pelepasan aturan lama. VM menambah rute publik via uplink setelah proteksi aktif, menghapus tabel guard saat tunnel turun, lalu menguji host dan Docker. Rute lab harus tetap ada setelah pelepasan. Jalur LAN dipatok ke antarmuka yang disetujui. Kueri DNS aplikasi host tetap diarahkan ke tunnel atau dibuang saat tunnel turun.
+- **R3** · Kontainer khusus mengirim probe boot dengan ID terpisah. Penghitung paket pada VM harus bertambah sebelum pemeriksaan lewat SSH. TAP memantau kebocoran sejak reboot.
+
+Hasil untuk commit terbaru tersedia di [Checks PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks).

@@ -15,6 +15,15 @@ TAIL_RULES = {5210: ("table", "main"), 5230: ("table", "default"),
               5250: ("action", "unreachable"), 5270: ("table", "52")}
 ADMIN_PROCESSES = re.compile(r'"(?:sshd(?:-[a-z]+)?|xrdp(?:-sesman)?)"')
 STANDARD_RULES = {("local", 0), ("main", 32766), ("default", 32767)}
+LAN_NETWORKS = tuple(map(ip_network, (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+    "fc00::/7", "fe80::/10",
+)))
+
+
+def private_lan(network: str) -> bool:
+    value = ip_network(network)
+    return any(value.version == local.version and value.subnet_of(local) for local in LAN_NETWORKS)
 
 
 def rows(arguments: list[str]) -> list[dict[str, Any]] | None:
@@ -102,6 +111,11 @@ def routing(
             return "unknown", None
         if table == "52" and (
             route.get("dev") != "tailscale0" or not network.subnet_of(TAIL_ROUTES[version == 6])
+        ):
+            return "conflict", None
+        if table == "main" and (
+            route.keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
+            and not private_lan(destination)
         ):
             return "conflict", None
         if network.prefixlen <= 1 or any(network.overlaps(tunnel) for tunnel in tunnel_networks):

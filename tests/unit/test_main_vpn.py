@@ -86,7 +86,7 @@ class MainVPNTests(unittest.TestCase):
         self.connect.side_effect = VpnError("link failed")
         with self.assertRaisesRegex(VpnError, "link failed"):
             self.apply()
-        self.release.assert_called_once_with(self.arm.call_args.args[0])
+        self.release.assert_called_once_with(self.guard, self.arm.call_args.args[0])
         self.cancel.assert_called_once()
         self.assertFalse(self.state.exists())
         self.assertFalse(self.journal.exists())
@@ -123,7 +123,7 @@ class MainVPNTests(unittest.TestCase):
         with self.assertRaises(BusyError):
             main_vpn.profile_action("down", self.profile)
         self.assertTrue(recovery.restore_pending(token))
-        self.release.assert_called_once_with(token)
+        self.release.assert_called_once_with(self.guard, token)
         self.release.reset_mock()
         confirmed = self.apply()
         recovery.finish(confirmed, confirm=True)
@@ -133,7 +133,7 @@ class MainVPNTests(unittest.TestCase):
         self.assertTrue(self.state.exists())
         self.assertTrue(main_vpn.boot())
         main_vpn.release()
-        self.release.assert_called_once_with(confirmed)
+        self.release.assert_called_once_with(self.guard, confirmed)
 
     def test_timer_failure_refuses_all_network_mutation(self):
         self.arm.side_effect = VpnError("timer failed")

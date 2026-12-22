@@ -675,7 +675,8 @@ def run_main_test(scratch: Path) -> None:
         report, code = run_cli(store, "down", MAIN_PROFILE)
         assert code == 0 and report["main_vpn"]["protection"] == "active", report
         # A simulated boot starts with no app table or interface. State recreates only protection.
-        main_guard.release(main_vpn.current().token)
+        state = main_vpn.require()
+        main_guard.release(state.guard, state.token)
         assert main_vpn.boot()
         _assert_guarded(ports)
         report, code = run_cli(store, "recovery", "release", "--allow-direct")

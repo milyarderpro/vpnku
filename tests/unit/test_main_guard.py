@@ -75,11 +75,17 @@ class GuardTests(unittest.TestCase):
     @patch.object(main_guard, "_delete_devices")
     @patch.object(main_guard, "_present", return_value=False)
     @patch.object(main_guard, "_policy")
-    def test_release_removes_owned_policy_when_firewall_is_absent(self, policy, _present, delete):
+    @patch.object(main_guard, "_local_policy")
+    @patch.object(main_guard, "_discard_device")
+    def test_release_removes_owned_policy_when_firewall_is_absent(
+        self, discard, local, policy, _present, delete,
+    ):
         self.run.reset_mock()
-        main_guard.release(self.token)
+        main_guard.release(self.guard, self.token)
         policy.assert_called_once_with(remove=True)
         delete.assert_called_once_with(self.token)
+        local.assert_called_once_with(self.guard, self.guard, remove=True)
+        discard.assert_called_once_with(self.token, remove=True)
         self.run.assert_not_called()
 
     @patch.object(main_guard.main_network, "rows")
@@ -101,9 +107,34 @@ class GuardTests(unittest.TestCase):
     @patch.object(main_guard.main_network, "rows", return_value=[])
     def test_boot_policy_uses_protocol_preserved_by_networkd(self, _rows):
         main_guard._policy()
-        self.assertEqual(self.run.call_count, 8)
+        self.assertEqual(self.run.call_count, 24)
         self.assertTrue(all(call.args[0][-2:] == ["protocol", "kernel"]
                             for call in self.run.call_args_list))
+
+    @patch.object(main_guard.main_network, "rows")
+    def test_legacy_unrestricted_rule_is_removed_without_reinstalling_it(self, rows):
+        rows.return_value = [
+            {"priority": 32760, "src": "all", "table": "main", "protocol": "kernel",
+             "suppress_prefixlen": 0},
+        ]
+        main_guard._policy()
+        changes = [call.args[0] for call in self.run.call_args_list if "32760" in call.args[0]]
+        self.assertEqual(len(changes), 2)
+        self.assertTrue(all(command[3] == "del" for command in changes))
+
+    @patch.object(main_guard, "_route_rows", return_value=[])
+    @patch.object(main_guard.main_network, "host_links", return_value={"eth0": "ether", "br0": "bridge"})
+    def test_copies_only_saved_lan_and_pins_bridge_return_routes(self, _links, _routes):
+        guard = main_guard.Guard(
+            ("eth0",), (("eth0", "10.0.0.0/24"), ("br0", "172.17.0.0/16")), False, False,
+        )
+        main_guard._local_policy(guard, guard)
+        self.assertEqual([(call.args[0][4], call.args[0][6], call.args[0][10])
+                          for call in self.run.call_args_list], [
+            ("10.0.0.0/24", "eth0", main_guard.LAN_TABLE),
+            ("172.17.0.0/16", "br0", main_guard.LAN_TABLE),
+            ("172.17.0.0/16", "br0", main_guard.BRIDGE_TABLE),
+        ])
 
     def test_equal_count_does_not_hide_rule_changes(self):
         for chain, pos in (("host_output", 3), ("host_input", 1),

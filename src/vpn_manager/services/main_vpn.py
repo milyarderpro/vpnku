@@ -190,7 +190,7 @@ def restore(token: str) -> None:
         exclusions.stop_app(state)
         state = require(token)
     main_guard.direct_routes(state.guard, replace(state.guard, destinations=()))
-    main_guard.release(state.token)
+    main_guard.release(state.guard, state.token)
     _path().unlink(missing_ok=True)
     config.sync_directory(_path().parent)
 

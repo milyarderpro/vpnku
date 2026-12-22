@@ -253,6 +253,14 @@ class MainPreviewTests(unittest.TestCase):
         self.responses[ENDPOINT] = [{**DEFAULT_ROUTE, "dev": "different-uplink"}]
         self.assertEqual(self.run_cli(code=1)["checks"]["endpoint"], "conflict")
 
+    def test_public_nondefault_uplink_route_blocks_preview_and_apply(self):
+        self.responses[ROUTES4].append({**DEFAULT_ROUTE, "dst": "93.184.215.0/24"})
+        preview = self.run_cli(code=1)
+        self.assertEqual(preview["checks"]["host_routes"], "conflict")
+        applied, code = self.call_admin(["main", "primary", "--apply", "--json"], None)
+        self.assertEqual(code, 1)
+        self.assertEqual(applied["message"], preview["reasons"][0]["message"])
+
     def test_nftables_service_blocks_preview_and_apply(self):
         for active, unit_file in (("active", "enabled"), ("inactive", "disabled"),
                                   ("inactive", "masked-runtime")):
