@@ -72,6 +72,10 @@ def require_main_boot_guard() -> None:
         raise VpnError("The main VPN boot guard must be enabled before activation.")
 
 
+def queue_main_lan() -> None:
+    run(["systemctl", "start", "--no-block", "vpn-manager-recovery-lan.service"])
+
+
 def arm_recovery_timer(transaction_id: str) -> None:
     unit = f"vpn-manager-recovery@{transaction_id}.timer"
     try:

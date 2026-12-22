@@ -24,21 +24,18 @@ FAMILIES = ("-4", "-6")
 # networkd discards other rule protocols on startup. Keep the app's specific
 # selectors and reserved priorities without changing networkd's global policy.
 ROUTE_PROTOCOL = "kernel"
-DNS_ROUTE_RULES = {
-    priority: (protocol, port)
-    for priority, (protocol, port) in enumerate(
-        (("udp", 53), ("udp", 853), ("udp", 5353), ("udp", 5355),
-         ("tcp", 53), ("tcp", 853), ("tcp", 5355)), start=5111,
-    )
-}
+DNS_ROUTE_RULES = dict(enumerate(
+    ((17, 53), (17, 853), (17, 5353), (17, 5355), (6, 53), (6, 853), (6, 5355)), start=5111,
+))
+IP_PROTOCOL_NAMES = {6: "tcp", 17: "udp"}
 ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
     ("pref", "32756", "iif", "lo", "lookup", LAN_TABLE),
     ("pref", "32757", "iif", DEVICE, "lookup", BRIDGE_TABLE),
     ("pref", "32761", "lookup", ROUTE_TABLE),
     ("pref", "32762", "unreachable"),
-    *(("pref", str(priority), "iif", "lo", "ipproto", protocol, "dport", str(port),
-       "lookup", ROUTE_TABLE) for priority, (protocol, port) in DNS_ROUTE_RULES.items()),
+    *(("pref", str(priority), "iif", "lo", "ipproto", str(number), "dport", str(port),
+       "lookup", ROUTE_TABLE) for priority, (number, port) in DNS_ROUTE_RULES.items()),
 )
 LEGACY_RULE = ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0")
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
@@ -369,9 +366,10 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
     if priority == 32762:
         return fields == {"action": "unreachable"} and protocol == ROUTE_PROTOCOL
     if priority in DNS_ROUTE_RULES:
-        protocol_name, port = DNS_ROUTE_RULES[priority]
-        return protocol == ROUTE_PROTOCOL and fields == {
-            "iif": "lo", "ipproto": protocol_name, "dport": port, "table": ROUTE_TABLE,
+        number, port = DNS_ROUTE_RULES[priority]
+        ipproto = str(fields.pop("ipproto", ""))
+        return protocol == ROUTE_PROTOCOL and ipproto in (IP_PROTOCOL_NAMES[number], str(number)) and fields == {
+            "iif": "lo", "dport": port, "table": ROUTE_TABLE,
         }
     if fields.get("iif_detached", True) is None:
         del fields["iif_detached"]
@@ -552,10 +550,18 @@ def routes_match(guard: Guard) -> bool:
         return False
 
 
-def arm(guard: Guard, token: str, index: int | None = None) -> None:
+def local_policy(guard: Guard) -> None:
+    """Pin LAN and bridge routes after their links are available."""
+    _local_policy(guard, guard)
+
+
+def arm(
+    guard: Guard, token: str, index: int | None = None, *, before_network: bool = False,
+) -> None:
     """Install the guard and prevent a fall-through to the physical default route."""
     firewall(guard, token, index)
-    _local_policy(guard, guard)
+    if not before_network:
+        local_policy(guard)
     _discard_device(token)
     _policy()
     direct_routes(guard, guard)

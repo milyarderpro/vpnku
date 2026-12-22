@@ -36,7 +36,7 @@ def login(vm: pexpect.spawn) -> None:
     vm.expect_exact("SERIAL_READY", timeout=10)
 
 
-def reboot(vm: pexpect.spawn) -> None:
+def reboot(vm: pexpect.spawn, *, expect_lan: bool = True) -> None:
     vm.sendline("sudo systemctl reboot")
     # Wait past the previous shell prompt, then demand a new login.
     vm.expect("Ubuntu 24.04", timeout=150)
@@ -45,6 +45,9 @@ def reboot(vm: pexpect.spawn) -> None:
     vm.sendline(f"{SCRIPT} boot-probe && printf 'DOCKER_BOOT_%s\\n' SEEN")
     vm.expect_exact("DOCKER_BOOT_SEEN", timeout=40)
     print("PASS Docker sent its boot probe before SSH checks", flush=True)
+    if expect_lan:
+        vm.sendline(f"{SCRIPT} boot-lan && printf 'BOOT_LAN_%s\\n' READY")
+        vm.expect_exact("BOOT_LAN_READY", timeout=40)
 
 
 def packets(tap: socket.socket) -> set[int]:
@@ -123,7 +126,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} protected")
     no_leak(tap, "confirmed guard before networkd after reboot")
     ssh(f"{SCRIPT} firewall-fail-next")
-    reboot(vm)
+    reboot(vm, expect_lan=False)
     vm.sendline(f"{SCRIPT} firewall-failed && printf 'FIREWALL_%s\\n' BLOCKED")
     vm.expect_exact("FIREWALL_BLOCKED", timeout=40)
     no_leak(tap, "incompatible firewall at boot, local shell and no networkd")
@@ -131,7 +134,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} protected")
     no_leak(tap, "compatible boot after firewall test")
     ssh(f"{SCRIPT} fail-next")
-    reboot(vm)
+    reboot(vm, expect_lan=False)
     vm.sendline(f"{SCRIPT} failed && printf 'GUARD_%s\\n' BLOCKED")
     vm.expect_exact("GUARD_BLOCKED", timeout=40)
     no_leak(tap, "boot failure, local serial shell and blocked host/bridge")

@@ -41,6 +41,9 @@ def _recovery(action: str, arguments: list[str]) -> int:
     if os.geteuid() != 0 or len(arguments) != expected:
         return 2
     try:
+        if action == "recover-lan":
+            main_vpn.boot_lan()
+            return 0
         if recovery.restore_pending(arguments[0] if arguments else None):
             print("VPN Manager: recovery completed.")
         if action == "recover-boot" and main_vpn.boot():
@@ -52,7 +55,7 @@ def _recovery(action: str, arguments: list[str]) -> int:
 
 
 def main() -> int:
-    if len(sys.argv) > 1 and sys.argv[1] in {"recover-boot", "recover-timer"}:
+    if len(sys.argv) > 1 and sys.argv[1] in {"recover-boot", "recover-lan", "recover-timer"}:
         return _recovery(sys.argv[1], sys.argv[2:])
     if len(sys.argv) < 3:
         return 2

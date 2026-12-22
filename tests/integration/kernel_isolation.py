@@ -583,7 +583,7 @@ def run_main_test(scratch: Path) -> None:
     with contextlib.ExitStack() as stack:
         for target, stub in (
             (systemd, "arm_recovery_timer"), (systemd, "cancel_recovery_timer"),
-            (systemd, "require_main_boot_guard"),
+            (systemd, "require_main_boot_guard"), (systemd, "queue_main_lan"),
         ):
             stack.enter_context(patch.object(target, stub))
         stack.enter_context(patch.object(main_network, "LEGACY_TABLES", (scratch / "legacy",)))
@@ -685,6 +685,7 @@ def run_main_test(scratch: Path) -> None:
         state = main_vpn.require()
         main_guard.release(state.guard, state.token)
         assert main_vpn.boot()
+        main_vpn.boot_lan()
         _assert_guarded(ports)
         report, code = run_cli(store, "recovery", "release", "--allow-direct")
         assert code == 0 and report["main_vpn"]["protection"] == "released", report

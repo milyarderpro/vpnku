@@ -259,6 +259,21 @@ UNIT
         echo "No Docker boot probe reached the host" >&2
         exit 1
         ;;
+    boot-lan)
+        for (( attempt=0; attempt<30; attempt++ )); do
+            if systemctl is-active --quiet vpn-manager-recovery-lan.service; then
+                ip -4 route get 10.0.2.2 | grep -q 'table 51843'
+                exit 0
+            fi
+            if systemctl is-failed --quiet "$guard" vpn-manager-recovery-lan.service; then
+                break
+            fi
+            sleep 1
+        done
+        journalctl -b -u "$guard" -u vpn-manager-recovery-lan.service --no-pager >&2
+        ip -4 route show table all >&2
+        exit 1
+        ;;
     protected)
         systemctl is-active --quiet "$guard"
         systemctl is-active --quiet lab-probe

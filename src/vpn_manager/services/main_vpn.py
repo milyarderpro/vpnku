@@ -212,5 +212,13 @@ def boot() -> bool:
         firewall = main_network.nftables_service_state()
         if reasons := main_preview.blockers({"firewall": firewall}):
             raise VpnError(reasons[0]["message"])
-        main_guard.arm(state.guard, state.token, main_guard.index(state.token))
+        main_guard.arm(state.guard, state.token, before_network=True)
+        systemd.queue_main_lan()
         return True
+
+
+def boot_lan() -> None:
+    with recovery.main_operation():
+        state = current()
+        if state is not None:
+            main_guard.local_policy(state.guard)

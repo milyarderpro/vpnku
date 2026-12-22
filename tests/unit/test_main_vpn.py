@@ -34,6 +34,7 @@ class MainVPNTests(unittest.TestCase):
             {}, ("eth-test", None), {"lo": "loopback", "eth-test": "ether"}, False,
         )))
         self.enterContext(patch.object(systemd, "require_main_boot_guard"))
+        self.queue_lan = self.enterContext(patch.object(systemd, "queue_main_lan"))
         self.enterContext(patch.object(
             main_vpn.main_network, "nftables_service_state", return_value="compatible",
         ))
@@ -132,6 +133,11 @@ class MainVPNTests(unittest.TestCase):
         self.release.assert_not_called()
         self.assertTrue(self.state.exists())
         self.assertTrue(main_vpn.boot())
+        self.firewall.assert_called_with(self.guard, confirmed, before_network=True)
+        self.queue_lan.assert_called_once()
+        with patch.object(main_guard, "local_policy") as local:
+            main_vpn.boot_lan()
+        local.assert_called_once_with(self.guard)
         main_vpn.release()
         self.release.assert_called_once_with(self.guard, confirmed)
 

@@ -178,3 +178,6 @@ networkd. Pelepasan tetap mencocokkan selector dan prioritas milik VPN Manager.
 - **R3** · Kontainer khusus mengirim probe boot dengan ID terpisah. Penghitung paket pada VM harus bertambah sebelum pemeriksaan lewat SSH. TAP memantau kebocoran sejak reboot.
 
 Hasil untuk commit terbaru tersedia di [Checks PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks).
+
+Rute LAN terikat antarmuka dipasang setelah jaringan siap. Guard firewall dan rute
+pembuangan sudah berlaku lebih awal, sebelum pengelola jaringan dimulai.

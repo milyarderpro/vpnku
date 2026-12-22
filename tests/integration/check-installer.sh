@@ -88,7 +88,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         grep -qx fixture /etc/vpn-manager/profiles/preserved
         test "$(stat -c %a /etc/vpn-manager/profiles)" = 700
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
-        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 5
+        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 6
         test -f /etc/systemd/system/vpn-manager-recovery@.timer
         test ! -L /etc/systemd/system/multi-user.target.wants/vpn-manager-recovery-boot.service
         test "$(ls -A /etc/sudoers.d)" = vpn-manager
