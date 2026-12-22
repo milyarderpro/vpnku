@@ -373,7 +373,7 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
 
 def _policy(*, remove: bool = False) -> None:
     for family in FAMILIES:
-        rules = main_network.rows(["ip", "-j", family, "rule", "show"])
+        rules = main_network.rows(["ip", "-j", "-d", family, "rule", "show"])
         if rules is None:
             raise VpnError("Main VPN policy routing could not be inspected.")
         for rule in ROUTE_RULES:
@@ -398,7 +398,7 @@ def _selectors(guard: Guard) -> set[tuple[str, str]]:
 
 
 def _installed() -> dict[tuple[str, str], str]:
-    rows = main_network.rows(["ip", "-j", "-4", "rule", "show"])
+    rows = main_network.rows(["ip", "-j", "-d", "-4", "rule", "show"])
     if rows is None:
         raise VpnError("Cannot inspect Direct routing.")
     result = {}

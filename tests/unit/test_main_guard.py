@@ -90,6 +90,9 @@ class GuardTests(unittest.TestCase):
             {"priority": 32766, "src": "all", "table": "main", "protocol": "kernel"},
         ]
         main_guard._policy(remove=True)
+        self.assertEqual([call.args[0] for call in rows.call_args_list], [
+            ["ip", "-j", "-d", family, "rule", "show"] for family in ("-4", "-6")
+        ])
         self.assertEqual([call.args[0] for call in self.run.call_args_list], [
             ["ip", family, "rule", "del", "pref", "32762", "unreachable", "protocol", "kernel"]
             for family in ("-4", "-6")
