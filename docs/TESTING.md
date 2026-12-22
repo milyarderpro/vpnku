@@ -157,10 +157,16 @@ Bukti lab belum mencakup desktop nyata. Aktivasi di mesin kerja masih menunggu v
 
 Workflow yang sama menguji PR #5 dengan base stack saat ini. Pemicu PR juga menerima pasangan branch ini dengan base `main` setelah peninjauan. Lihat [Checks pada PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks) untuk hasil kandidat terbaru.
 
-121 tes unit lulus secara lokal. Regresi F2 gagal sebelum perbaikan dengan kode keluar 0. [Percobaan VM awal di `97ab183`](https://github.com/milyarderpro/vpnku/actions/runs/51082080913) lulus sampai penolakan nftables, lalu berhenti karena Docker 29 menghapus kolom IP lama. Fixture sekarang membaca IP dari jaringan bridge dan mempertahankan batas bawaan tiga kali start per menit.
+122 tes unit lulus secara lokal. Regresi F2 gagal sebelum perbaikan dengan kode keluar 0. [Percobaan VM awal di `97ab183`](https://github.com/milyarderpro/vpnku/actions/runs/51082080913) lulus sampai penolakan nftables, lalu berhenti karena Docker 29 menghapus kolom IP lama. Fixture sekarang membaca IP dari jaringan bridge dan mempertahankan batas bawaan tiga kali start per menit.
 
 Di [VM pada `a957e52`](https://github.com/milyarderpro/vpnku/actions/runs/51082849549),
 probe ke ID lama gagal menerima balasan dan kernel menghapus mapping MASQUERADE fisik.
 Uji berikutnya menuntut probe lama terblokir saat masih memakai mapping fisik.
 Jika mapping telah hilang, probe harus berhasil memakai alamat tunnel. TAP tetap harus
 mendeteksi nol paket uji langsung pada kedua kondisi.
+
+Di [VM pada `e57a392`](https://github.com/milyarderpro/vpnku/actions/runs/51084053940),
+ketiga restart Docker, probe lama dan baru, serta kegagalan boot dengan konsol lokal lulus.
+Uji penghapusan tabel menemukan bahwa networkd membersihkan aturan routing cadangan
+saat mulai. Aturan cadangan dan Direct sekarang memakai protokol yang dipertahankan
+networkd. Pelepasan tetap mencocokkan selector dan prioritas milik VPN Manager.

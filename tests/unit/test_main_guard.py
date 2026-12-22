@@ -86,14 +86,21 @@ class GuardTests(unittest.TestCase):
     def test_release_policy_keeps_foreign_rules(self, rows):
         rows.return_value = [
             {"priority": 32761, "src": "all", "table": "main"},
-            {"priority": 32762, "src": "all", "action": "unreachable", "protocol": "242"},
+            {"priority": 32762, "src": "all", "action": "unreachable", "protocol": "kernel"},
             {"priority": 32766, "src": "all", "table": "main", "protocol": "kernel"},
         ]
         main_guard._policy(remove=True)
         self.assertEqual([call.args[0] for call in self.run.call_args_list], [
-            ["ip", family, "rule", "del", "pref", "32762", "unreachable", "protocol", "242"]
+            ["ip", family, "rule", "del", "pref", "32762", "unreachable", "protocol", "kernel"]
             for family in ("-4", "-6")
         ])
+
+    @patch.object(main_guard.main_network, "rows", return_value=[])
+    def test_boot_policy_uses_protocol_preserved_by_networkd(self, _rows):
+        main_guard._policy()
+        self.assertEqual(self.run.call_count, 8)
+        self.assertTrue(all(call.args[0][-2:] == ["protocol", "kernel"]
+                            for call in self.run.call_args_list))
 
     def test_equal_count_does_not_hide_rule_changes(self):
         for chain, pos in (("host_output", 3), ("host_input", 1),

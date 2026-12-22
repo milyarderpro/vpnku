@@ -205,7 +205,7 @@ class NetworkTests(unittest.TestCase):
     def test_only_local_and_dedicated_interface_get_routes(self, run, rows):
         old = main_guard.Guard(("eth0",), (), False, False)
         new = replace(old, app=NAME, destinations=("192.168.1.0/24",))
-        rule = {"priority": 32759, "protocol": "242", "table": "main", "src": "all"}
+        rule = {"priority": 32759, "protocol": "kernel", "table": "main", "src": "all"}
         rows.side_effect = [
             [],
             [dict(rule, iif="lo", dst="192.168.1.0", dstlen=24), dict(rule, iif=NAME)],
@@ -216,6 +216,9 @@ class NetworkTests(unittest.TestCase):
         with self.assertRaises(VpnError):
             main_guard.direct_routes(new, old)
         self.assertEqual(run.call_count, 2)
+        rows.side_effect = [[dict(rule, iif=NAME, protocol="242")], []]
+        main_guard.direct_routes(new, old)
+        self.assertEqual(run.call_args.args[0][-2:], ["protocol", "242"])
 
     def test_direct_does_not_claim_lan_ssh_or_bypass_dns_block(self):
         lan = "192.168.1.0/24"

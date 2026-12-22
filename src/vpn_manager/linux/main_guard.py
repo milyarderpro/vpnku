@@ -17,11 +17,14 @@ DEVICE = "vpmmain0"
 TABLE = "vpn_manager_main"
 ROUTE_TABLE = "51842"
 FAMILIES = ("-4", "-6")
+# networkd discards other rule protocols on startup. Keep the app's specific
+# selectors and reserved priorities without changing networkd's global policy.
+ROUTE_PROTOCOL = "kernel"
 ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
     ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0"),
     ("pref", "32761", "lookup", ROUTE_TABLE),
-    ("pref", "32762", "unreachable", "protocol", "242"),
+    ("pref", "32762", "unreachable"),
 )
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 TOKEN = re.compile(r"[0-9a-f]{32}")
@@ -357,14 +360,15 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
         return False
     fields = {key: value for key, value in row.items()
               if key not in {"priority", "src", "protocol"}}
+    protocol = row.get("protocol", "unspec")
     if priority == 32762:
-        return fields == {"action": "unreachable"} and str(row.get("protocol")) == "242"
+        return fields == {"action": "unreachable"} and protocol == ROUTE_PROTOCOL
     expected = {
         5100: {"table": "main", "fwmark": wireguard.TRANSPORT_MARK},
         32760: {"table": "main", "suppress_prefixlen": 0},
         32761: {"table": ROUTE_TABLE},
     }
-    return row.get("protocol", "unspec") == "unspec" and fields == expected[priority]
+    return protocol in (ROUTE_PROTOCOL, "unspec") and fields == expected[priority]
 
 
 def _policy(*, remove: bool = False) -> None:
@@ -379,8 +383,11 @@ def _policy(*, remove: bool = False) -> None:
                 continue
             if candidates and (len(candidates) != 1 or len(owned) != 1):
                 raise VpnError("Main VPN routing priority is occupied.")
-            if bool(owned) == remove:
-                run(["ip", family, "rule", "del" if remove else "add", *rule])
+            if remove:
+                args = ["protocol", ROUTE_PROTOCOL] if owned[0].get("protocol") == ROUTE_PROTOCOL else []
+                run(["ip", family, "rule", "del", *rule, *args])
+            elif not owned:
+                run(["ip", family, "rule", "add", *rule, "protocol", ROUTE_PROTOCOL])
 
 
 def _selectors(guard: Guard) -> set[tuple[str, str]]:
@@ -390,16 +397,17 @@ def _selectors(guard: Guard) -> set[tuple[str, str]]:
     return selectors
 
 
-def _installed() -> set[tuple[str, str]]:
+def _installed() -> dict[tuple[str, str], str]:
     rows = main_network.rows(["ip", "-j", "-4", "rule", "show"])
     if rows is None:
         raise VpnError("Cannot inspect Direct routing.")
-    result = set()
+    result = {}
     for row in rows:
         if row.get("priority") != 32759:
             continue
+        protocol = str(row.get("protocol"))
         if (row.get("src") != "all" or row.get("table") != "main"
-                or str(row.get("protocol")) != "242" or "iif" not in row
+                or protocol not in (ROUTE_PROTOCOL, "242") or "iif" not in row
                 or row.keys() - {"src", "priority", "table", "protocol", "iif", "dst", "dstlen"}):
             raise VpnError("Direct routing priority is occupied.")
         target = "all"
@@ -412,7 +420,7 @@ def _installed() -> set[tuple[str, str]]:
         pair = row["iif"], target
         if pair in result:
             raise VpnError("Duplicate Direct route.")
-        result.add(pair)
+        result[pair] = protocol
     return result
 
 
@@ -422,14 +430,15 @@ def direct_routes(before: Guard, after: Guard) -> None:
     if not known:
         return
     installed = _installed()
-    if not installed <= known:
+    if not installed.keys() <= known:
         raise VpnError("Unexpected Direct routing policy.")
     desired = _selectors(after)
-    for action, changes in (("del", installed - desired), ("add", desired - installed)):
+    for action, changes in (("del", installed.keys() - desired), ("add", desired - installed.keys())):
         for device, target in sorted(changes):
+            protocol = installed[(device, target)] if action == "del" else ROUTE_PROTOCOL
             run(["ip", "-4", "rule", action, "pref", "32759", "iif", device,
-                 "to", target, "lookup", "main", "protocol", "242"])
-    if _installed() != desired:
+                 "to", target, "lookup", "main", "protocol", protocol])
+    if _installed().keys() != desired:
         raise VpnError("Direct routing verification failed.")
 
 
@@ -437,7 +446,7 @@ def routes_match(guard: Guard) -> bool:
     if not _selectors(guard) and not guard.track_direct:
         return True
     try:
-        return _installed() == _selectors(guard)
+        return _installed().keys() == _selectors(guard)
     except (VpnError, ValueError):
         return False
 
