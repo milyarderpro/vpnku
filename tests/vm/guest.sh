@@ -10,11 +10,18 @@ state=/var/lib/vpn-manager/main.json
 target=93.184.215.14
 
 probe() {
-    local expected=$1 rc=0 required=0
+    local expected=$1 rc=0 required=0 output
     shift
     # Preserve ping diagnostics. An exec error or timeout is not proof of a block.
-    "$@" || rc=$?
-    if [[ $expected == blocked ]]; then required=1; fi
+    output=$("$@" 2>&1) || rc=$?
+    printf '%s\n' "$output" >&2
+    if [[ $expected == blocked ]]; then
+        required=1
+        # An unreachable policy route may fail before the host sends a packet.
+        if [[ $1 == ping && $rc == 2 && $output == 'ping: connect: Network is unreachable' ]]; then
+            return 0
+        fi
+    fi
     if (( rc != required )); then
         echo "$phase $1 probe expected $expected, got exit $rc" >&2
         return 1
@@ -34,6 +41,48 @@ paths() {
 }
 
 case "$1" in
+    firewall-conflict)
+        systemctl is-active --quiet nftables.service
+        systemctl reload nftables.service
+        nft list table inet vpn_lab_external >/dev/null
+        ;;
+    firewall-compatible)
+        systemctl is-active --quiet nftables.service
+        nft list table inet vpn_lab_external >/dev/null
+        test ! -e "$state"
+        nft list tables | if grep -F 'table inet vpn_manager_main'; then exit 1; fi
+        # Changes here are only for the disposable guest.
+        systemctl disable --now nftables.service
+        systemctl mask nftables.service
+        systemctl enable --now docker.service
+        ;;
+    lose-guard)
+        nft add table inet vpn_lab_external
+        nft delete table inet vpn_manager_main
+        ip -4 rule show | grep '^32762:.*unreachable'
+        ip -6 rule show | grep '^32762:.*unreachable'
+        paths blocked "missing firewall table" 51009
+        ;;
+    release-without-guard)
+        nft list table inet vpn_lab_external >/dev/null
+        nft delete table inet vpn_manager_main
+        ;;
+    firewall-fail-next)
+        systemctl unmask nftables.service
+        systemctl enable nftables.service
+        ;;
+    firewall-failed)
+        systemctl is-active --quiet nftables.service
+        nft list table inet vpn_lab_external >/dev/null
+        nft list tables | if grep -F 'table inet vpn_manager_main'; then exit 1; fi
+        systemctl is-failed --quiet "$guard"
+        systemctl is-active --quiet serial-getty@ttyS0
+        ! systemctl is-active --quiet systemd-networkd || exit 1
+        test -z "$(ip -4 route show default)"
+        test -z "$(ip -6 route show default)"
+        systemctl disable --now nftables.service
+        systemctl mask nftables.service
+        ;;
     baseline)
         systemctl is-active --quiet "$guard"
         systemctl is-active --quiet systemd-resolved
@@ -128,7 +177,9 @@ UNIT
         test ! -e "$state"
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
-        test -z "$(ip rule show | grep 51842 || true)"
+        for family in -4 -6; do
+            if ip "$family" rule show | grep -E '^(5100|32760|32761|32762):'; then exit 1; fi
+        done
         paths open "$1" 51008
         ;;
     *) exit 2 ;;

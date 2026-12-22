@@ -581,6 +581,9 @@ def run_main_test(scratch: Path) -> None:
             stack.enter_context(patch.object(target, stub))
         stack.enter_context(patch.object(main_network, "LEGACY_TABLES", (scratch / "legacy",)))
         stack.enter_context(patch.object(main_network, "host_links", side_effect=simulated_tailscale))
+        stack.enter_context(patch.object(
+            main_network, "nftables_service_state", return_value="compatible",
+        ))
         stack.enter_context(patch.object(main_vpn, "_resolved_ready", return_value=True))
         stack.enter_context(patch.object(main_guard, "run", side_effect=simulated_resolved))
         stack.enter_context(patch.object(probes, "run", side_effect=simulated_dns_query))

@@ -17,14 +17,14 @@ SCRIPT = "sudo /bin/bash /opt/vpn-lab/tests/vm/guest.sh"
 LAB = Path.cwd()
 
 
-def ssh(command: str, data: bytes | None = None) -> str:
+def ssh(command: str, data: bytes | None = None, *, code: int = 0) -> str:
     result = subprocess.run(
         ["ssh", "-i", "owner", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
          "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={LAB}/hosts",
          GUEST, command], check=False, input=data, stdout=subprocess.PIPE, timeout=70,
     )
     output = result.stdout.decode().strip()
-    if result.returncode:
+    if result.returncode != code:
         print(output[-1200:])
         raise RuntimeError(f"Guest command failed: {command}")
     return output
@@ -70,10 +70,19 @@ def no_leak(tap: socket.socket, stage: str) -> None:
 
 def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     login(vm)
+    ssh(f"{SCRIPT} firewall-conflict")
+    ssh("umask 077; cat >primary.conf && vpn import primary.conf primary && rm primary.conf", config)
+    preview = json.loads(ssh("vpn main primary --dry-run --json", code=1))
+    refused = json.loads(ssh("vpn main primary --apply --json", code=1))
+    assert any(
+        reason["check"] == "firewall" and reason["message"] == refused["message"]
+        and "nftables.service" in reason["message"] for reason in preview["reasons"]
+    ), (preview, refused)
+    ssh(f"{SCRIPT} firewall-compatible")
+    print("PASS nftables.service reload and matching preview/apply refusal", flush=True)
     ssh(f"{SCRIPT} baseline")
     assert {68, 92} <= packets(tap), "Missing host or Docker positive control"
     print("PASS serial login, SSH and physical host/bridge paths", flush=True)
-    ssh("umask 077; cat >primary.conf && vpn import primary.conf primary && rm primary.conf", config)
     print(ssh("vpn main primary --dry-run --verbose"))
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
@@ -96,6 +105,14 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     reboot(vm)
     ssh(f"{SCRIPT} protected")
     no_leak(tap, "confirmed guard before networkd after reboot")
+    ssh(f"{SCRIPT} firewall-fail-next")
+    reboot(vm)
+    vm.sendline(f"{SCRIPT} firewall-failed && printf 'FIREWALL_%s\\n' BLOCKED")
+    vm.expect_exact("FIREWALL_BLOCKED", timeout=40)
+    no_leak(tap, "incompatible firewall at boot, local shell and no networkd")
+    reboot(vm)
+    ssh(f"{SCRIPT} protected")
+    no_leak(tap, "compatible boot after firewall test")
     ssh(f"{SCRIPT} fail-next")
     reboot(vm)
     vm.sendline(f"{SCRIPT} failed && printf 'GUARD_%s\\n' BLOCKED")
@@ -104,7 +121,15 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     reboot(vm)
     ssh(f"{SCRIPT} protected")
     no_leak(tap, "guard restored after failure")
+    ssh(f"{SCRIPT} lose-guard")
+    no_leak(tap, "host and Docker blocked by routing fallback after guard loss")
+    missing = json.loads(ssh("vpn status --json"))
+    assert missing["main_vpn"]["protection"] == "unverified", missing
+    restored = json.loads(ssh("vpn down primary --json"))
+    assert restored["main_vpn"]["protection"] == "active", restored
+    ssh(f"{SCRIPT} release-without-guard")
     ssh("vpn recovery release --allow-direct")
+    ssh("sudo nft list table inet vpn_lab_external")
     ssh(f"{SCRIPT} recovered")
     assert {68, 92} <= packets(tap)
     start = time.monotonic()

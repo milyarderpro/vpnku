@@ -170,7 +170,26 @@ def nft_objects(arguments: list[str]) -> list[dict[str, Any]] | None:
     return entries
 
 
+def nftables_service_state() -> str:
+    """Reject a startable unit that can replace the global ruleset."""
+    lines = read_lines([
+        "systemctl", "show", "--property=LoadState,ActiveState,UnitFileState", "nftables.service",
+    ])
+    fields = dict(line.split("=", 1) for line in (lines or ()) if "=" in line)
+    load, active = fields.get("LoadState"), fields.get("ActiveState")
+    if not load or not active:
+        return "unknown"
+    if active == "inactive" and (
+        load == "not-found" or (load == "masked" and fields.get("UnitFileState") == "masked")
+    ):
+        return "compatible"
+    return "service_unsupported"
+
+
 def firewall_state() -> str:
+    service = nftables_service_state()
+    if service != "compatible":
+        return service
     entries = nft_objects(["list", "ruleset"])
     if entries is None:
         return "unknown"

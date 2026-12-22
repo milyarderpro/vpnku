@@ -21,6 +21,7 @@ ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
     ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0"),
     ("pref", "32761", "lookup", ROUTE_TABLE),
+    ("pref", "32762", "unreachable", "protocol", "242"),
 )
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 TOKEN = re.compile(r"[0-9a-f]{32}")
@@ -351,13 +352,19 @@ def _delete_devices(token: str) -> None:
 
 
 def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
-    if row.get("priority") != int(rule[1]) or row.get("table") != rule[rule.index("lookup") + 1]:
+    priority = int(rule[1])
+    if row.get("priority") != priority or row.get("src") != "all":
         return False
-    selectors = {key: value for key, value in row.items()
-                 if key not in {"priority", "table", "src", "protocol"}}
-    expected = {5100: {"fwmark": wireguard.TRANSPORT_MARK},
-                32760: {"suppress_prefixlen": 0}, 32761: {}}
-    return row.get("src") == "all" and selectors == expected[int(rule[1])]
+    fields = {key: value for key, value in row.items()
+              if key not in {"priority", "src", "protocol"}}
+    if priority == 32762:
+        return fields == {"action": "unreachable"} and str(row.get("protocol")) == "242"
+    expected = {
+        5100: {"table": "main", "fwmark": wireguard.TRANSPORT_MARK},
+        32760: {"table": "main", "suppress_prefixlen": 0},
+        32761: {"table": ROUTE_TABLE},
+    }
+    return row.get("protocol", "unspec") == "unspec" and fields == expected[priority]
 
 
 def _policy(*, remove: bool = False) -> None:
@@ -366,8 +373,12 @@ def _policy(*, remove: bool = False) -> None:
         if rules is None:
             raise VpnError("Main VPN policy routing could not be inspected.")
         for rule in ROUTE_RULES:
-            exists = any(_owned_rule(row, rule) for row in rules)
-            if exists == remove:
+            candidates = [row for row in rules if row.get("priority") == int(rule[1])]
+            owned = [row for row in candidates if _owned_rule(row, rule)]
+            if candidates and (len(owned) != 1 or len(candidates) != 1):
+                if not remove or owned:
+                    raise VpnError("Main VPN routing priority is occupied.")
+            if bool(owned) == remove:
                 run(["ip", family, "rule", "del" if remove else "add", *rule])
 
 
@@ -404,7 +415,7 @@ def _installed() -> set[tuple[str, str]]:
     return result
 
 
-def direct_routes(before: Guard, after: Guard, *, connected: bool) -> None:
+def direct_routes(before: Guard, after: Guard) -> None:
     """Use iif lo for local sockets only. Never divert forwarded Docker traffic."""
     known = _selectors(before) | _selectors(after)
     if not known:
@@ -412,7 +423,7 @@ def direct_routes(before: Guard, after: Guard, *, connected: bool) -> None:
     installed = _installed()
     if not installed <= known:
         raise VpnError("Unexpected Direct routing policy.")
-    desired = _selectors(after) if connected else set()
+    desired = _selectors(after)
     for action, changes in (("del", installed - desired), ("add", desired - installed)):
         for device, target in sorted(changes):
             run(["ip", "-4", "rule", action, "pref", "32759", "iif", device,
@@ -421,19 +432,26 @@ def direct_routes(before: Guard, after: Guard, *, connected: bool) -> None:
         raise VpnError("Direct routing verification failed.")
 
 
-def routes_match(guard: Guard, index: int | None) -> bool:
+def routes_match(guard: Guard) -> bool:
     if not _selectors(guard) and not guard.track_direct:
         return True
     try:
-        return _installed() == (_selectors(guard) if index is not None else set())
+        return _installed() == _selectors(guard)
     except (VpnError, ValueError):
         return False
+
+
+def arm(guard: Guard, token: str, index: int | None = None) -> None:
+    """Install the guard and prevent a fall-through to the physical default route."""
+    firewall(guard, token, index)
+    _policy()
+    direct_routes(guard, guard)
 
 
 def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) -> None:
     if any(_devices(token)):
         raise VpnError("The main VPN interface is already configured.")
-    if not protected(guard, token, None) or not routes_match(guard, None):
+    if not protected(guard, token, None):
         raise VpnError("Main VPN firewall must be in place before opening the tunnel.")
     # ip link add does not reliably apply aliases. The token also identifies an interrupted link.
     temporary = "vpm" + token[-12:]
@@ -454,9 +472,7 @@ def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) 
     # Only the app-owned interface is touched. Strict filtering would reject inner VPN traffic.
     run(["sysctl", "-q", "-w", f"net.ipv4.conf.{DEVICE}.rp_filter=2"])
     run(["ip", "link", "set", "dev", DEVICE, "up"])
-    firewall(guard, token, link["ifindex"])
-    direct_routes(guard, guard, connected=True)
-    _policy()
+    arm(guard, token, link["ifindex"])
     for family in FAMILIES if settings.has_ipv6 else ("-4",):
         run(["ip", family, "route", "add", "default", "dev", DEVICE, "table", ROUTE_TABLE])
     run(["resolvectl", "dns", DEVICE, *settings.nameservers])
@@ -465,18 +481,18 @@ def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) 
 
 
 def disconnect(guard: Guard, token: str) -> None:
-    # Deleting the link removes only its routes and per-link resolver state.
+    # Restore the closed policy before removing the tunnel, even if its table vanished.
+    arm(guard, token)
     _delete_devices(token)
-    firewall(guard, token)
-    direct_routes(guard, guard, connected=False)
-    _policy(remove=True)
 
 
 def release(token: str) -> None:
-    _delete_devices(token)
-    if _present():
+    present = _present()
+    if present:
         current = _table()
         if current is None or not _owned(current, token):
             raise VpnError("The main VPN firewall table is owned by another configuration.")
-        _policy(remove=True)
+    _delete_devices(token)
+    _policy(remove=True)
+    if present:
         run(["nft", "delete", "table", "inet", TABLE])

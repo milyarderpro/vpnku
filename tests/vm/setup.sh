@@ -9,7 +9,10 @@ apt-get install -y --no-install-recommends docker.io conntrack busybox-static ip
     nftables wireguard-tools openssh-server curl
 update-ca-certificates
 SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
-systemctl enable vpn-manager-recovery-boot.service docker.service ssh.service
+# The first isolated boot exercises the Ubuntu service with a global flush.
+printf 'flush ruleset\ntable inet vpn_lab_external {}\n' >/etc/nftables.conf
+systemctl enable vpn-manager-recovery-boot.service nftables.service ssh.service
+systemctl disable docker.service docker.socket
 # Use a fixed address on the independent TAP after provisioning.
 touch /etc/cloud/cloud-init.disabled
 cat >/etc/systemd/network/01-lab.network <<'NETWORK'

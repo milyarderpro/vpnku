@@ -89,6 +89,11 @@ Pemulihan jaringan di versi mendatang dapat mengembalikan IP asli. Pada 2A yang 
 
 ## 6. Lihat pratinjau VPN utama
 
+VPN utama memerlukan `nftables.service` yang absen atau sudah di-mask permanen dan berhenti.
+Unit yang masih bisa dijalankan dapat menghapus seluruh aturan firewall saat start, reload,
+atau stop. Jika mesin mengandalkan unit tersebut, biarkan firewall berjalan dan gunakan
+profil VPN terisolasi. Hindari perintah yang mengganti seluruh ruleset saat guard aktif.
+
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 
 ```bash

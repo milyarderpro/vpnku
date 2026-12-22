@@ -144,7 +144,7 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(main_vpn.current().guard.destinations, ())
         self.assertTrue(main_vpn.current().guard.track_direct)
         token = self.call("exclude enable 1")["transaction_id"]
-        self.assertFalse(self.routes.call_args.kwargs["connected"])
+        self.assertEqual(self.routes.call_args.args[1].destinations, (IP + "/32",))
         self.assertTrue(recovery.restore_pending(token))
         self.assertFalse(exclusions.load().rules[0].enabled)
         self.assertEqual(self.firewall.call_args.args[0].destinations, ())
@@ -210,11 +210,11 @@ class NetworkTests(unittest.TestCase):
             [],
             [dict(rule, iif="lo", dst="192.168.1.0", dstlen=24), dict(rule, iif=NAME)],
         ]
-        main_guard.direct_routes(old, new, connected=True)
+        main_guard.direct_routes(old, new)
         self.assertEqual([args.args[0][7] for args in run.call_args_list], ["lo", NAME])
         rows.side_effect = [[dict(rule, iif="docker0")]]
         with self.assertRaises(VpnError):
-            main_guard.direct_routes(new, old, connected=False)
+            main_guard.direct_routes(new, old)
         self.assertEqual(run.call_count, 2)
 
     def test_direct_does_not_claim_lan_ssh_or_bypass_dns_block(self):

@@ -22,7 +22,8 @@ BLOCKERS = {
         "unconfigured": "Host DNS has no configured resolver.",
     },
     "firewall": {
-        "unknown": "Host firewall tables could not be checked.",
+        "unknown": "Host firewall tables or service could not be checked.",
+        "service_unsupported": "A startable or active nftables.service is unsupported.",
         "conflict": "A VPN Manager table already exists in the host firewall.",
         "unverified": "Compatibility with existing host firewall tables is unknown.",
     },

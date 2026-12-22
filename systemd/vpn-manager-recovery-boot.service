@@ -2,7 +2,7 @@
 Description=VPN Manager recovery before networking
 DefaultDependencies=no
 RequiresMountsFor=/var/lib/vpn-manager /usr/local/lib/vpn-manager
-After=local-fs.target
+After=local-fs.target nftables.service
 Wants=network-pre.target
 Before=network-pre.target NetworkManager.service systemd-networkd.service shutdown.target
 Conflicts=shutdown.target

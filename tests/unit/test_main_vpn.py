@@ -34,6 +34,9 @@ class MainVPNTests(unittest.TestCase):
             {}, ("eth-test", None), {"lo": "loopback", "eth-test": "ether"}, False,
         )))
         self.enterContext(patch.object(systemd, "require_main_boot_guard"))
+        self.enterContext(patch.object(
+            main_vpn.main_network, "nftables_service_state", return_value="compatible",
+        ))
         self.enterContext(patch.object(main_vpn, "_resolved_ready", return_value=True))
         self.enterContext(patch.object(main_vpn, "_verify_proxy_transport"))
         self.guard = main_guard.Guard(("eth-test",), (), False, False)
@@ -44,7 +47,7 @@ class MainVPNTests(unittest.TestCase):
         self.enterContext(patch("vpn_manager.linux.main_network.endpoint_state", return_value="uplink"))
         self.arm = self.enterContext(patch.object(systemd, "arm_recovery_timer"))
         self.cancel = self.enterContext(patch.object(systemd, "cancel_recovery_timer"))
-        self.firewall = self.enterContext(patch.object(main_guard, "firewall"))
+        self.firewall = self.enterContext(patch.object(main_guard, "arm"))
         self.connect = self.enterContext(patch.object(main_guard, "connect"))
         self.disconnect = self.enterContext(patch.object(main_guard, "disconnect"))
         self.release = self.enterContext(patch.object(main_guard, "release"))

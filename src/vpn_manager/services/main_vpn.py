@@ -1,6 +1,6 @@
 """Lifecycle of the one host VPN and its independent kill switch."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from ipaddress import ip_address
 from pathlib import Path
@@ -74,7 +74,7 @@ def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
     interface = main_guard.index(state.token)
     binding = interface if interface is not None else main_guard.index(state.token, up_only=False)
     protected = main_guard.protected(state.guard, state.token, binding)
-    protected = protected and main_guard.routes_match(state.guard, binding)
+    protected = protected and main_guard.routes_match(state.guard)
     dns, public_ip = "not_checked", None
     if protected and interface is not None and check_ip:
         address = probes.lookup_main_probe(main_guard.DEVICE)
@@ -153,7 +153,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         def activate(token: str) -> dict[str, Any]:
             state = MainVPN(profile.name, token, endpoint, guard)
             config.write_json(_path(), asdict(state))
-            main_guard.firewall(guard, token)
+            main_guard.arm(guard, token)
             _use_profile(state, profile)
             report = _health(state, check_ip=True)
             if report["connection"] != "verified":
@@ -189,7 +189,7 @@ def restore(token: str) -> None:
     if state.guard.app:
         exclusions.stop_app(state)
         state = require(token)
-    main_guard.direct_routes(state.guard, state.guard, connected=False)
+    main_guard.direct_routes(state.guard, replace(state.guard, destinations=()))
     main_guard.release(state.token)
     _path().unlink(missing_ok=True)
     config.sync_directory(_path().parent)
@@ -209,5 +209,8 @@ def boot() -> bool:
         state = current()
         if state is None:
             return False
-        main_guard.firewall(state.guard, state.token, main_guard.index(state.token))
+        firewall = main_network.nftables_service_state()
+        if reasons := main_preview.blockers({"firewall": firewall}):
+            raise VpnError(reasons[0]["message"])
+        main_guard.arm(state.guard, state.token, main_guard.index(state.token))
         return True

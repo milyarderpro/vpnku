@@ -176,7 +176,7 @@ def _verified(state: "MainVPN") -> int | None:
     index = main_guard.index(state.token, up_only=False)
     if not (
         main_guard.protected(state.guard, state.token, index)
-        and main_guard.routes_match(replace(state.guard, track_direct=True), index)
+        and main_guard.routes_match(replace(state.guard, track_direct=True))
     ):
         raise VpnError("Main protection is unverified. Check local recovery.")
     return index
@@ -188,7 +188,7 @@ def _save(rules: Rules) -> None:
 
 def _install(state: "MainVPN", guard: main_guard.Guard, index: int | None) -> None:
     main_guard.firewall(guard, state.token, index)
-    main_guard.direct_routes(state.guard, guard, connected=index is not None)
+    main_guard.direct_routes(state.guard, guard)
 
 
 def stop_app(state: "MainVPN") -> None:

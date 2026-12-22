@@ -15,6 +15,7 @@ class BootTests(unittest.TestCase):
     def test_boot_failure_blocks_network_managers_without_isolating_desktop(self):
         unit = ConfigParser()
         unit.read(Path(__file__).resolve().parents[2] / "systemd" / systemd.RECOVERY_BOOT_UNIT)
+        self.assertIn("nftables.service", unit["Unit"]["After"].split())
         self.assertNotIn("OnFailure", unit["Unit"])
         self.assertNotIn("OnFailureJobMode", unit["Unit"])
         self.assertEqual(unit["Install"]["WantedBy"], "multi-user.target")
@@ -70,6 +71,29 @@ class GuardTests(unittest.TestCase):
 
     def protected(self):
         return main_guard.protected(self.guard, self.token, 7)
+
+    @patch.object(main_guard, "_delete_devices")
+    @patch.object(main_guard, "_present", return_value=False)
+    @patch.object(main_guard, "_policy")
+    def test_release_removes_owned_policy_when_firewall_is_absent(self, policy, _present, delete):
+        self.run.reset_mock()
+        main_guard.release(self.token)
+        policy.assert_called_once_with(remove=True)
+        delete.assert_called_once_with(self.token)
+        self.run.assert_not_called()
+
+    @patch.object(main_guard.main_network, "rows")
+    def test_release_policy_keeps_foreign_rules(self, rows):
+        rows.return_value = [
+            {"priority": 32761, "src": "all", "table": "main"},
+            {"priority": 32762, "src": "all", "action": "unreachable", "protocol": "242"},
+            {"priority": 32766, "src": "all", "table": "main", "protocol": "kernel"},
+        ]
+        main_guard._policy(remove=True)
+        self.assertEqual([call.args[0] for call in self.run.call_args_list], [
+            ["ip", family, "rule", "del", "pref", "32762", "unreachable", "protocol", "242"]
+            for family in ("-4", "-6")
+        ])
 
     def test_equal_count_does_not_hide_rule_changes(self):
         for chain, pos in (("host_output", 3), ("host_input", 1),

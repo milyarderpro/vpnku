@@ -27,6 +27,9 @@ SOCKETS = ("ss", "-H", "-n", "-t", "-a", "-p")
 TAILSCALE = (
     "systemctl", "list-units", "--all", "--plain", "--no-legend", "tailscaled.service",
 )
+NFTABLES_SERVICE = (
+    "systemctl", "show", "--property=LoadState,ActiveState,UnitFileState", "nftables.service",
+)
 ENDPOINT = ("ip", "-j", "-4", "route", "get", "fibmatch", "198.51.100.10")
 DEFAULT_ROUTE = {"dst": "default", "dev": "test-eth", "gateway": "192.0.2.1"}
 HOST_LINKS = [{"ifname": "lo", "link_type": "loopback"}, {"ifname": "test-eth"}]
@@ -76,6 +79,7 @@ class MainPreviewTests(unittest.TestCase):
             FIREWALL: {"nftables": [{"metainfo": {"json_schema_version": 1}}]},
             SOCKETS: "",
             TAILSCALE: "",
+            NFTABLES_SERVICE: "LoadState=not-found\nActiveState=inactive",
             ENDPOINT: [DEFAULT_ROUTE],
         }
 
@@ -248,6 +252,26 @@ class MainPreviewTests(unittest.TestCase):
             self.assertIn("already in use", self.run_cli(code=1)["message"])
         self.responses[ENDPOINT] = [{**DEFAULT_ROUTE, "dev": "different-uplink"}]
         self.assertEqual(self.run_cli(code=1)["checks"]["endpoint"], "conflict")
+
+    def test_nftables_service_blocks_preview_and_apply(self):
+        for active, unit_file in (("active", "enabled"), ("inactive", "disabled"),
+                                  ("inactive", "masked-runtime")):
+            with self.subTest(active=active, unit_file=unit_file):
+                load = "masked" if unit_file == "masked-runtime" else "loaded"
+                self.responses[NFTABLES_SERVICE] = (
+                    f"LoadState={load}\nActiveState={active}\nUnitFileState={unit_file}"
+                )
+                report = self.run_cli(code=1)
+                self.assertIn("nftables.service", report["reasons"][0]["message"])
+                apply, code = self.call_admin(["main", "primary", "--apply", "--json"], None)
+                self.assertEqual(code, 1)
+                self.assertEqual(apply["message"], report["reasons"][0]["message"])
+
+    def test_persistently_masked_nftables_service_allows_preview(self):
+        self.responses[NFTABLES_SERVICE] = (
+            "LoadState=masked\nActiveState=inactive\nUnitFileState=masked"
+        )
+        self.assertEqual(self.run_cli()["checks"]["firewall"], "compatible")
 
     def test_missing_and_malformed_observations_are_blockers(self):
         self.resolver.unlink()
