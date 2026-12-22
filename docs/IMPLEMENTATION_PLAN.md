@@ -10,6 +10,7 @@ Target pertama adalah dua profil 1Browser dengan dua IP keluar berbeda di PC. Be
 | Urutan | Hasil yang dapat dipakai | Syarat sebelum lanjut |
 |---|---|---|
 | 1A–1D | Dua profil WireGuard dan SOCKS5 di PC | Semua uji teknis lulus. Kelayakan integrasi 1Browser dicatat dari uji manual pengguna. |
+| 1E | Tampilan CLI dan log | Tes tampilan serta kompatibilitas JSON |
 | 2A–2C | VPN sistem dan Direct di PC | Pemulihan, blokir saat putus dan pengecualian lulus |
 | 3A–3C | Penggunaan harian dan agen | Status akurat, izin terbatas, reboot aman |
 | 4A–4C | Kandidat rilis VPS dan paket v1.0 | Akses admin teruji, hasil uji lengkap dan pencopotan aman |
@@ -91,6 +92,13 @@ Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji pemulihan A1 dan p
 - [ ] Catat versi 1Browser, pengaturan dan hasil. Tahan klaim isolasi browser bila trafik langsung masih terlihat.
 
 **Penutupan teknis** ditentukan oleh checklist implementer. Pengujian browser dijalankan pengguna dengan mengikuti [panduan manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna). Kelayakan integrasi browser menunggu hasil manual tersebut.
+
+## Tahap 1E — Tampilan CLI dan log · F13, F14
+
+- [x] Ringkas perintah harian dan tampilkan alamat SOCKS5 yang mudah disalin.
+- [x] Urutkan log tersaring menurut waktu lokal dan bedakan tingkat pesan.
+- [x] Uji keluaran ringkas, detail, JSON, warna dan terminal sempit.
+- [ ] Verifikasi tampilan CLI setelah pembaruan instalasi di PC.
 
 ## Tahap 2 — VPN utama dan pengecualian di PC
 

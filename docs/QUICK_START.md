@@ -6,12 +6,26 @@ Gunakan akun pemilik yang punya akses sudo. Jalankan dari folder proyek.
 
 ```bash
 sudo apt update
-sudo apt install python3 iproute2 wireguard-tools nftables microsocks curl
+sudo apt install python3 python3-rich iproute2 wireguard-tools nftables microsocks curl
 bash scripts/install.sh
 vpn doctor
 ```
 
 Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
+
+### Membaca tampilan terminal
+
+| Perintah | Yang ditampilkan |
+|---|---|
+| `vpn status` | Ringkasan kesehatan dan IP tiap profil |
+| `vpn status --host-ip` | Ringkasan ditambah IPv4 komputer saat ini |
+| `vpn list` | Profil tersimpan dan status layanan tunnel |
+| `vpn proxy list` | Alamat SOCKS5 siap salin dan status layanan proxy |
+| `vpn info vpn01` atau `vpn status --verbose` | Detail koneksi, waktu lokal dan alasan bila belum siap |
+| `vpn logs vpn01` | Hingga 12 kejadian terbaru menurut waktu lokal |
+| `vpn logs vpn01 --verbose` | Semua kejadian tersaring dari 100 catatan terakhir tiap layanan, termasuk tanggal |
+
+`Active` hanya menunjukkan layanan berjalan. Periksa `vpn status` untuk kesehatan koneksi atau `vpn ready vpn01 --unique` untuk kesiapan dengan IP unik. Gunakan `--no-color` untuk mematikan warna. Keluaran yang dialihkan ke berkas otomatis tanpa warna. Agen tetap memakai `--json`.
 
 ## 2. Impor konfigurasi dan sambungkan
 

@@ -48,6 +48,8 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
         test "$(find /etc/systemd/system -name "vpn-manager*.service" | wc -l)" = 3
         test "$(ls -A /etc/sudoers.d)" = vpn-manager
+        /usr/local/bin/vpn doctor --no-color > "$2/doctor.txt"
+        grep -q WireGuard "$2/doctor.txt"
         /usr/local/bin/vpn --json --help > "$2/cli-help.json"
         python3 -c "import json,sys; assert json.load(sys.stdin)[\"schema_version\"] == 1" \
             < "$2/cli-help.json"

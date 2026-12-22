@@ -11,6 +11,7 @@ vpn-manager/
 ├── pyproject.toml                  # Paket Python dan perintah vpn
 ├── src/vpn_manager/
 │   ├── cli.py, arguments.py        # Perintah, teks dan JSON
+│   ├── output.py, messages.py      # Tampilan Rich dan pesan terminal
 │   ├── admin.py, worker.py         # Operasi admin dan proses layanan
 │   ├── config.py, wg_config.py     # Penyimpanan dan validasi WireGuard
 │   ├── services/                   # Doctor, profil, koneksi, proxy dan kesehatan

@@ -70,11 +70,11 @@ def _safe_event(record: dict, unit: str) -> str | None:
     return None
 
 
-def read_journal(unit: str) -> list[str]:
+def _events(unit: str) -> list[tuple[int, str]]:
     """Return fixed messages and structured systemd failures without exposing raw entries."""
     result = run([
         "journalctl", "--unit", unit, "--lines", "100", "--output", "json", "--no-pager",
-        "--output-fields=MESSAGE,UNIT,UNIT_RESULT,_PID,_SYSTEMD_UNIT",
+        "--output-fields=__REALTIME_TIMESTAMP,MESSAGE,UNIT,UNIT_RESULT,_PID,_SYSTEMD_UNIT",
     ])
     events = []
     for line in result.stdout.decode(errors="replace").splitlines():
@@ -83,5 +83,20 @@ def read_journal(unit: str) -> list[str]:
         except ValueError:
             continue
         if isinstance(record, dict) and (event := _safe_event(record, unit)):
-            events.append(event)
+            stamp = record.get("__REALTIME_TIMESTAMP", "0")
+            micros = int(stamp) if isinstance(stamp, str) and stamp.isdigit() else 0
+            events.append((micros, event))
     return events
+
+
+def read_journal(unit: str) -> list[str]:
+    return [message for _, message in _events(unit)]
+
+
+def timeline(units: tuple[str, ...]) -> list[tuple[int, str, str]]:
+    """Merge only approved journal messages, preserving the original event time."""
+    entries = []
+    for unit, source in zip(units, ("Tunnel", "Proxy", "SOCKS"), strict=True):
+        for stamp, message in _events(unit):
+            entries.append((stamp, source, message.removeprefix(f"{unit} — ")))
+    return sorted(entries, key=lambda entry: entry[0])

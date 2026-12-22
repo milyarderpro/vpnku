@@ -3,14 +3,17 @@ import argparse
 from vpn_manager.errors import InputError
 
 PROFILE_COMMANDS = {
-    "info": "Lihat detail profil.",
-    "delete": "Hapus profil.",
-    "up": "Sambungkan profil.",
-    "down": "Putuskan profil.",
-    "restart": "Sambungkan ulang profil.",
-    "logs": "Lihat catatan aman untuk profil.",
-    "label": "Ubah label profil.",
+    "info": "Show profile details",
+    "delete": "Delete a profile",
+    "up": "Connect",
+    "down": "Disconnect",
+    "restart": "Reconnect",
+    "logs": "Show recent events",
+    "label": "Rename a label",
 }
+
+
+DISPLAY_FLAGS = {"--verbose", "--no-color"}
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -19,38 +22,40 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def parser() -> ArgumentParser:
-    main = ArgumentParser(prog="vpn", description="Kelola profil WireGuard di Ubuntu.")
-    main.add_argument("--json", action="store_true", help="Keluarkan satu objek JSON.")
-    commands = main.add_subparsers(dest="command")
-    commands.add_parser("doctor", help="Periksa mesin tanpa mengubah jaringan.")
-    commands.add_parser("list", help="Lihat profil yang tersimpan.")
-    status = commands.add_parser("status", help="Periksa keadaan koneksi.")
+    main = ArgumentParser(prog="vpn", description="VPN Manager · WireGuard and SOCKS5")
+    main.add_argument("--json", action="store_true", help="Print JSON")
+    main.add_argument("--verbose", action="store_true", help="Show details")
+    main.add_argument("--no-color", action="store_true", help="Disable colors")
+    commands = main.add_subparsers(dest="command", metavar="COMMAND")
+    commands.add_parser("doctor", help="Check system requirements")
+    commands.add_parser("list", help="List profiles")
+    status = commands.add_parser("status", help="Check connection health")
     status.add_argument(
         "--host-ip", action="store_true",
-        help="Hubungi api.ipify.org lewat HTTPS untuk mengukur IPv4 publik host.",
+        help="Check host IPv4 via api.ipify.org",
     )
     for name, help_text in PROFILE_COMMANDS.items():
         command = commands.add_parser(name, help=help_text)
         command.add_argument("profile")
         if name == "label":
             command.add_argument("label")
-    import_config = commands.add_parser("import", help="Impor berkas konfigurasi WireGuard.")
+    import_config = commands.add_parser("import", help="Import a WireGuard file")
     import_config.add_argument("file")
     import_config.add_argument("profile")
     import_config.add_argument("--label", default="")
     import_config.add_argument("--port")
-    replace_config = commands.add_parser("replace", help="Ganti konfigurasi dengan nama tetap.")
+    replace_config = commands.add_parser("replace", help="Replace a configuration")
     replace_config.add_argument("profile")
     replace_config.add_argument("file")
-    for action, text in (("ip", "Periksa IP publik profil."),
-                         ("ready", "Periksa kesiapan profil.")):
+    for action, text in (("ip", "Show public IP"),
+                         ("ready", "Check readiness")):
         check_profile = commands.add_parser(action, help=text)
         check_profile.add_argument("profile")
         if action == "ready":
             check_profile.add_argument("--unique", action="store_true")
-    check = commands.add_parser("check", help="Periksa IP dan duplikat antarprofil.")
+    check = commands.add_parser("check", help="Check for duplicate IPs")
     check.add_argument("--duplicates", action="store_true")
-    proxy = commands.add_parser("proxy", help="Kelola SOCKS5 lokal.")
+    proxy = commands.add_parser("proxy", help="Manage SOCKS5 proxies")
     proxy_commands = proxy.add_subparsers(dest="proxy_action", required=True)
     proxy_commands.add_parser("list")
     for action in ("add", "start", "stop"):
@@ -62,7 +67,9 @@ def parser() -> ArgumentParser:
 
 
 def parse_arguments(arguments: list[str]) -> argparse.Namespace:
-    json_output = "--json" in arguments
-    options = parser().parse_args([arg for arg in arguments if arg != "--json"])
-    options.json = json_output
+    flags = DISPLAY_FLAGS | {"--json"}
+    options = parser().parse_args([arg for arg in arguments if arg not in flags])
+    options.json = "--json" in arguments
+    options.verbose = "--verbose" in arguments
+    options.no_color = "--no-color" in arguments
     return options

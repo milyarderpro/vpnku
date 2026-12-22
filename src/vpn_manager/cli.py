@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from vpn_manager.arguments import parse_arguments, parser
+from vpn_manager.arguments import DISPLAY_FLAGS, parse_arguments, parser
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux.commands import run
 from vpn_manager.services.doctor import diagnose
@@ -17,84 +17,13 @@ ADMIN_EXECUTABLE = "/usr/local/libexec/vpn-manager-admin"
 ADMIN_TIMEOUT_SECONDS = 420
 
 
-def _format_value(value: Any) -> str:
-    if isinstance(value, bool):
-        return "ya" if value else "tidak"
-    if value is None:
-        return "belum diketahui"
-    if isinstance(value, list):
-        return ", ".join(map(str, value)) or "—"
-    return str(value)
-
-
-def _show_details(payload: dict[str, Any]) -> None:
-    labels = {
-        "profile": "Profil", "profiles": "Daftar profil", "label": "Label",
-        "proxy_port": "Port SOCKS5", "desired_up": "Diminta tersambung",
-        "tunnel_unit": "Layanan tunnel", "tunnel_link": "Antarmuka tunnel",
-        "host_network": "Mode jaringan host", "host_network_status": "Verifikasi jalur host",
-        "os": "Sistem operasi", "replacement_pending": "Pemulihan konfigurasi tertunda",
-        "wireguard": "WireGuard", "network_namespace": "Network namespace",
-        "missing_packages": "Paket yang perlu dipasang", "dns": "DNS host",
-        "firewall_tables": "Jumlah tabel firewall", "occupied_ports": "Port terpakai",
-        "admin_services": "Layanan administrasi", "admin_ports": "Port administrasi",
-        "hints": "Langkah perbaikan", "events": "Catatan layanan",
-        "state": "Status", "ready": "Siap", "reasons": "Alasan",
-        "route_protected": "Rute terlindungi", "public_ip": "IP publik",
-        "tunnel_public_ip": "IP dari tunnel", "proxy_public_ip": "IP dari proxy",
-        "proxy": "Alamat SOCKS5", "proxy_unit": "Layanan proxy",
-        "proxy_listening": "Proxy merespons", "dns_check": "Cek DNS tunnel",
-        "proxy_dns_check": "Cek DNS proxy", "verified_at": "Waktu verifikasi",
-        "duplicates": "Profil dengan IP sama", "uniqueness": "Keunikan IP",
-        "last_handshake": "Handshake terakhir (detik Unix)",
-        "checked_at": "Waktu pemeriksaan", "is_connected": "Terbukti tersambung",
-    }
-    if "message" in payload:
-        print(payload["message"])
-    for key, value in payload.items():
-        if key == "message":
-            continue
-        if key == "host_network_status" and value == "unverified":
-            value = "belum terverifikasi"
-        if key == "host_ip_check":
-            state = {
-                "not_checked": "belum diperiksa",
-                "failed": "pengukuran gagal",
-                "verified": value["public_ip"],
-            }.get(value["state"], "belum diketahui")
-            print(f"IPv4 publik host → {state}")
-            if value["checked_at"]:
-                print(f"Waktu cek IP host → {value['checked_at']}")
-            continue
-        if key == "duplicate_check":
-            state = {
-                "not_checked": "belum diperiksa", "verified": "berbeda",
-                "duplicate": "ada IP duplikat", "unverified": "ada IP belum terverifikasi",
-                "no_active_profiles": "belum ada profil aktif",
-            }.get(value["state"], "belum diketahui")
-            print(f"Pemeriksaan IP unik → {state}")
-            continue
-        if key == "profiles":
-            if not value:
-                print("Belum ada profil VPN.")
-            for profile in value:
-                print()
-                _show_details(profile)
-            continue
-        if key in {"hints", "events"}:
-            for line in value:
-                print(f"- {line}")
-            continue
-        print(f"{labels.get(key, key)} → {_format_value(value)}")
-
-
-def emit(payload: dict[str, Any], json_output: bool, exit_code: int) -> int:
+def emit(payload: dict[str, Any], json_output: bool, exit_code: int, *,
+         action: str = "", verbose: bool = False, no_color: bool = False) -> int:
     if json_output:
         print(json.dumps({"schema_version": 1, **payload}, ensure_ascii=False))
-    elif "message" in payload and exit_code:
-        print(payload["message"], file=sys.stderr)
     else:
-        _show_details(payload)
+        from vpn_manager.output import display
+        display(action, payload, exit_code, verbose=verbose, no_color=no_color)
     return exit_code
 
 
@@ -140,6 +69,7 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
         return report, int(bool(report["missing_packages"]))
     if options.command is None:
         return {"help": parser().format_help()}, 0
+    arguments = [arg for arg in arguments if arg not in DISPLAY_FLAGS]
     data = None
     if options.command == "import":
         data = _read_import(options.file)
@@ -149,7 +79,9 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     elif options.command == "replace":
         data = _read_import(options.file)
         arguments = ["replace", options.profile, "-"]
-    return _call_admin([arg for arg in arguments if arg != "--json"], data)
+    if options.command not in {"logs", "list"}:
+        arguments = [arg for arg in arguments if arg != "--json"]
+    return _call_admin(arguments, data)
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -169,9 +101,14 @@ def main(arguments: list[str] | None = None) -> int:
                 parser().print_help()
                 return 0
         payload, code = _route(options, arguments)
-        return emit(payload, json_output, code)
+        action = options.command
+        if action == "proxy":
+            action = f"proxy-{options.proxy_action}"
+        return emit(payload, json_output, code, action=action, verbose=options.verbose,
+                    no_color=options.no_color)
     except VpnError as error:
-        return emit({"message": str(error)}, json_output, error.exit_code)
+        return emit({"message": str(error)}, json_output, error.exit_code,
+                    no_color="--no-color" in arguments)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,11 @@ if [[ ! "$owner_name" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]; then
     exit 2
 fi
 
+if ! /usr/bin/python3 -I -c 'import rich' 2>/dev/null; then
+    echo "Missing Rich. Run sudo apt install python3-rich" >&2
+    exit 1
+fi
+
 umask 022
 app_dir=/usr/local/lib/vpn-manager
 settings_file=/etc/vpn-manager/settings.json

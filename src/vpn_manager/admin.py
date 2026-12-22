@@ -32,7 +32,12 @@ def _read_action(
     action: str, options: argparse.Namespace, store: ProfileStore
 ) -> tuple[dict[str, Any], int]:
     if action == "list":
-        return {"profiles": [profile.public() for profile in store.list()]}, 0
+        profiles = [profile.public() for profile in store.list()]
+        if not options.json:
+            for item in profiles:
+                unit = connections.network_unit(item["profile"])
+                item["tunnel_unit"] = systemd.service_state(unit)
+        return {"profiles": profiles}, 0
     if action == "proxy-list":
         profiles = [
             {**profile.public(), "proxy": proxy.url(profile),
@@ -52,6 +57,8 @@ def _read_action(
     profile = store.get(options.profile)
     if action == "logs":
         units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name))
+        if not options.json:
+            return {**profile.public(), "entries": systemd.timeline(units)}, 0
         return {**profile.public(),
                 "events": [event for unit in units for event in systemd.read_journal(unit)]}, 0
     if action == "ready" and options.unique:

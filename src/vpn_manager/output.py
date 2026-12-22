@@ -1,0 +1,305 @@
+"""Terminal presentation only. JSON stays independent of Rich."""
+
+import os
+import sys
+from datetime import datetime
+from typing import Any
+
+from rich import box
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
+from vpn_manager.messages import EVENTS, error_text
+
+Report = dict[str, Any]
+EMPTY = "—"
+STATES = {
+    "healthy": ("Online", "green"),
+    "active": ("Active", "green"),
+    "inactive": ("Offline", "dim"),
+    "blocked": ("Blocked", "red"),
+    "failed": ("Failed", "red"),
+    "connecting": ("Connecting", "yellow"),
+    "degraded": ("Degraded", "yellow"),
+    "pending": ("Recovery", "yellow"),
+}
+
+
+def _state(row: Report, field: str) -> Text:
+    key = "pending" if row.get("replacement_pending") else row.get(field) or "unknown"
+    label, style = STATES.get(key, (key.capitalize(), "yellow"))
+    return Text(label, style=style)
+
+
+def _dns(row: Report) -> str:
+    checks = [row.get("dns_check")]
+    if row.get("proxy_port"):
+        checks.append(row.get("proxy_dns_check"))
+    if "failed" in checks:
+        return "Fail"
+    return "OK" if all(value == "passed" for value in checks) else EMPTY
+
+
+def _time(value: str | int | None) -> str:
+    if not value:
+        return EMPTY
+    dt = datetime.fromisoformat(value) if isinstance(value, str) else datetime.fromtimestamp(value)
+    return dt.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _fields(console: Console, values: Report) -> None:
+    for key, value in values.items():
+        if isinstance(value, bool):
+            value = "Yes" if value else "No"
+        elif value is None or value == "":
+            value = EMPTY
+        console.print(Text.assemble((f"{key:<13}", "dim"), str(value)))
+
+
+def _details(console: Console, row: Report) -> None:
+    console.print(
+        Text.assemble(
+            (row["profile"], "bold"), "  ", _state(row, "state"), "  ", row.get("label", "")
+        )
+    )
+    _fields(
+        console,
+        {
+            "Public IP": row.get("public_ip"),
+            "SOCKS5": row.get("proxy"),
+            "Tunnel": row.get("tunnel_unit"),
+            "Link": row.get("tunnel_link"),
+            "Proxy": row.get("proxy_unit"),
+            "Listening": row.get("proxy_listening"),
+            "Tunnel IP": row.get("tunnel_public_ip"),
+            "Proxy IP": row.get("proxy_public_ip"),
+            "Tunnel DNS": row.get("dns_check"),
+            "Proxy DNS": row.get("proxy_dns_check"),
+            "Protected": row.get("route_protected"),
+            "Unique IP": row.get("uniqueness"),
+            "Duplicates": ", ".join(row.get("duplicates", [])),
+            "Handshake": _time(row.get("last_handshake")),
+            "Checked": _time(row.get("checked_at")),
+            "Ready": row.get("ready"),
+            "Reason": _reasons(row),
+        },
+    )
+
+
+def _reasons(row: Report) -> str:
+    return ", ".join(reason.replace("_", " ") for reason in row.get("reasons", []))
+
+
+def _profiles(console: Console, action: str, payload: Report, verbose: bool) -> None:
+    rows = payload["profiles"]
+    if action == "status":
+        host = payload["host_ip_check"]
+        ip = host.get("public_ip") or (
+            "Check failed" if host["state"] == "failed" else "Not checked"
+        )
+        prefix = "Host  Default network  ·  IPv4" if console.width >= 48 else "Host IPv4"
+        console.print(f"{prefix}  {ip}")
+        if verbose:
+            _fields(
+                console,
+                {
+                    "Host route": payload["host_network_status"],
+                    "IP checked": _time(host.get("checked_at")),
+                },
+            )
+    if not rows:
+        console.print("No proxies" if action == "proxy-list" else "No profiles")
+        return
+    if action == "check" and not verbose:
+        summary = payload["duplicate_check"]
+        if summary["state"] == "verified":
+            console.print("✓ All active IPs are unique", style="green")
+        elif summary["state"] == "no_active_profiles":
+            console.print("No active profiles")
+        for row in rows:
+            if row["profile"] in summary["duplicate_profiles"]:
+                console.print(f"! {row['profile']}  {row['public_ip']}  Duplicate", style="yellow")
+        if summary["unverified_profiles"]:
+            console.print("! Unverified  " + ", ".join(summary["unverified_profiles"]), style="red")
+        return
+    if verbose and action in {"status", "check"}:
+        for row in rows:
+            console.print()
+            _details(console, row)
+        return
+    unit = {"list": "tunnel_unit", "proxy-list": "proxy_unit"}.get(action, "state")
+    columns = {
+        "list": ["Profile", "Label", "Port", "Tunnel"],
+        "proxy-list": ["Profile", "SOCKS5", "Service"],
+        "status": ["Profile", "Label", "Status", "Public IP", "Port", "DNS"],
+    }[action]
+    if console.width < 68 and action == "status":
+        columns.remove("Label")
+    table = Table(
+        box=box.SIMPLE_HEAD, show_edge=False, padding=(0, 1), pad_edge=False, header_style="bold"
+    )
+    for col in columns:
+        table.add_column(
+            col.upper(),
+            no_wrap=True,
+            max_width=min(24, console.width - (58 if action == "status" else 34))
+            if col == "Label"
+            else None,
+        )
+    narrow = console.width < (44 if action == "list" else 56)
+    for row in rows:
+        values = {
+            "Profile": row["profile"],
+            "Label": row.get("label") or EMPTY,
+            "Port": str(row.get("proxy_port") or EMPTY),
+            "SOCKS5": row.get("proxy") or EMPTY,
+            "Public IP": row.get("public_ip") or EMPTY,
+            "DNS": _dns(row),
+        }
+        state = _state(row, unit)
+        if narrow:
+            console.print(Text.assemble(row["profile"], "  ", state))
+            if action == "proxy-list":
+                console.print(values["SOCKS5"])
+            elif action == "status":
+                console.print(f"{values['Public IP']}  :{values['Port']}  DNS {values['DNS']}")
+            else:
+                console.print(f"{values['Label']}  :{values['Port']}")
+        else:
+            table.add_row(*(values.get(col, state) for col in columns))
+    if not narrow:
+        console.print(table)
+    if action == "status":
+        online = sum(row["state"] == "healthy" for row in rows)
+        summary = f"{online}/{len(rows)} online"
+        if all(row.get("uniqueness") in {"verified", "not_applicable"} for row in rows) and online:
+            summary += "  ·  No duplicates"
+        console.print(summary, style="dim")
+        for row in rows:
+            if row.get("duplicates"):
+                console.print(
+                    f"! {row['profile']} shares IP with " + ", ".join(row["duplicates"]),
+                    style="yellow",
+                )
+            elif row["state"] not in {"healthy", "inactive"}:
+                console.print(f"! {row['profile']}  {_reasons(row)}", style="yellow")
+
+
+def _logs(console: Console, payload: Report, verbose: bool) -> None:
+    entries = payload["entries"]
+    if not entries:
+        console.print("No events")
+    for stamp, source, message in entries if verbose else entries[-12:]:
+        level, detail = EVENTS.get(message, ("WARN", "Unknown event"))
+        color = {"INFO": "cyan", "WARN": "yellow", "ERROR": "red"}[level]
+        when = _time(stamp / 1_000_000 if stamp else None)
+        console.print(
+            Text.assemble(
+                (when if verbose else when[-8:], "dim"),
+                (f"  {level:<5}", color),
+                f"  {payload['profile']}  ",
+                (f"{source:<6}  ", "dim"),
+                detail,
+            )
+        )
+
+
+def _doctor(console: Console, row: Report, verbose: bool) -> None:
+    _fields(
+        console,
+        {
+            "OS": row["os"],
+            "WireGuard": row["wireguard"],
+            "Namespaces": row["network_namespace"],
+            "DNS": row["dns"].replace("_", " "),
+            "Docker": row["docker"],
+            "Tailscale": row["tailscale"],
+        },
+    )
+    if row["wireguard"] == "unknown":
+        console.print("Check WireGuard kernel support", style="yellow")
+    if row["network_namespace"] == "unknown":
+        console.print("Check network namespace support", style="yellow")
+    if row["missing_packages"]:
+        console.print("Install  sudo apt install " + " ".join(row["missing_packages"]), style="red")
+    if verbose:
+        for family in ("ipv4", "ipv6"):
+            stats = row[family]
+            _fields(
+                console,
+                {
+                    family.upper(): None
+                    if not stats
+                    else f"{stats['routes']} routes, {stats['default_routes']} default"
+                },
+            )
+        _fields(
+            console,
+            {
+                "Firewall": row["firewall_tables"],
+                **row["admin_services"],
+                "Admin ports": ", ".join(map(str, row["admin_ports"] or [])),
+                "Used ports": ", ".join(map(str, row["occupied_ports"] or [])),
+            },
+        )
+        if row["firewall_tables"] is None:
+            console.print("Firewall details  sudo vpn doctor --verbose")
+
+
+def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
+    error = code != 0 and "message" in payload
+    stream = sys.stderr if error else sys.stdout
+    color = stream.isatty() and not no_color and "NO_COLOR" not in os.environ
+    console = Console(
+        file=stream,
+        color_system="auto" if color else None,
+        highlight=False,
+        markup=False,
+        emoji=False,
+        force_terminal=color,
+    )
+    name = payload.get("profile", "")
+    if error:
+        message = payload["message"]
+        console.print("✗ " + error_text(message), style="red")
+    elif action == "doctor":
+        _doctor(console, payload, verbose)
+    elif action == "logs":
+        _logs(console, payload, verbose)
+    elif "profiles" in payload:
+        _profiles(console, action, payload, verbose)
+    elif action == "info" or (verbose and "state" in payload):
+        _details(console, payload)
+    elif action in {"down", "proxy-stop"} and payload.get("proxy_unit") == "failed":
+        console.print(f"! {name} proxy failed to stop cleanly. Run vpn logs {name}", style="red")
+    elif action == "down" and payload.get("state") == "inactive":
+        console.print(f"✓ {name} disconnected", style="green")
+    elif action == "proxy-stop" and payload.get("proxy_unit") == "inactive":
+        console.print(f"✓ {name} proxy stopped", style="green")
+    elif "state" in payload:
+        if not payload["ready"]:
+            console.print(f"! {name}  {_reasons(payload) or 'Not ready'}", style="yellow")
+        elif action == "ip":
+            console.print(payload["public_ip"])
+        elif action == "ready":
+            console.print(f"✓ {name} ready  {payload['public_ip']}", style="green")
+        else:
+            console.print(f"✓ {name} connected", style="green")
+            console.print(
+                "  ".join(
+                    filter(
+                        None, [payload["public_ip"], payload.get("proxy"), "DNS " + _dns(payload)]
+                    )
+                )
+            )
+    else:
+        verb = {
+            "import": "imported",
+            "replace": "updated",
+            "delete": "deleted",
+            "label": "renamed",
+            "proxy-add": "proxy configured",
+        }[action]
+        detail = payload.get("proxy") or payload.get("label") or ""
+        console.print(f"✓ {name} {verb}  {detail}".rstrip(), style="green")

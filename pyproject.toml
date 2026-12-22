@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Isolated WireGuard profiles for Ubuntu"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["rich>=13"]
 
 [project.scripts]
 vpn = "vpn_manager.cli:main"

@@ -81,3 +81,9 @@ Pakai dua konfigurasi Surfshark nyata dengan pasangan kunci berbeda dan dua prof
 | Dari perangkat lain di LAN yang kamu kelola, coba sambung ke IP LAN komputer pada kedua port proxy. Ulangi lewat Tailscale bila dipakai. | Kedua koneksi ditolak atau tidak dapat tersambung. Browser di komputer yang menjalankan VPN Manager dapat memakai alamat loopback. |
 
 Catat tanggal, versi 1Browser, pengaturan proxy, tahap yang lulus, dan ringkasan paket yang terlihat. Jika muncul trafik browser langsung, tandai integrasi browser belum lulus dan simpan bukti yang sudah disamarkan. Gunakan hasil uji browser ini sebagai syarat sebelum mulai memakai profil untuk pekerjaan yang memerlukan isolasi.
+
+## Tahap 1E · Tampilan terminal
+
+54 tes unit lulus, termasuk delapan tes tampilan. Uji mencakup lebar 32–120 kolom, alamat proxy lengkap, warna, keluaran JSON, peringatan, detail dan urutan waktu log. Uji installer menjalankan `vpn doctor --no-color` dari pemasangan sementara. Tes WireGuard terisolasi, Ruff dan sintaks Bash lulus. Log vpn01 diperiksa dari journal PC tanpa memutus layanan.
+
+Setelah memasang pembaruan di PC, bandingkan `vpn status`, `vpn proxy list`, `vpn logs vpn01` dan `vpn status --verbose`. Pastikan alamat dapat disalin lengkap dan `vpn status --json` tetap menghasilkan satu objek.
