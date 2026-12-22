@@ -1,76 +1,32 @@
-# Panduan implementer VPN Manager
+# Aturan implementer VPN Manager
 
-Berlaku untuk seluruh repositori. Gunakan bahasa Indonesia sehari-hari yang mudah dipahami pengguna nonteknis saat mengobrol, menjelaskan hasil, dan menulis panduan pengguna. Pertahankan nama perintah, jalur berkas, dan istilah teknis yang perlu dicocokkan dengan kode.
+Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahasa Inggris singkat untuk kode, tampilan terminal dan log teknis.
 
-## 1. Sebelum mengubah kode
+## Cara kerja hemat waktu
 
-1. Baca [README.md](README.md) untuk struktur, [PRD.md](docs/PRD.md) untuk perilaku produk, dan bagian terkait di [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) untuk urutan serta syarat lulus.
-2. Periksa perubahan lokal dan kode yang sudah ada. Pertahankan pekerjaan pengguna. Jangan merapikan berkas yang tidak terkait dengan tugas.
-3. Tentukan tahap, ID kebutuhan dan contoh hasil yang bisa diuji. Jika diminta melanjutkan tanpa tahap khusus, ambil pekerjaan pertama yang belum selesai dan prasyaratnya sudah terpenuhi.
-4. Kerjakan satu perubahan yang bisa diperiksa sampai tuntas. Buat modul saat dibutuhkan. Hindari kerangka kosong, fitur yang ditunda dan dependensi baru tanpa kebutuhan nyata.
-5. Jika dokumen berbeda, gunakan PRD untuk perilaku, README untuk lokasi kode dan rencana untuk urutan kerja. Ikuti keputusan terbaru pengguna. Sampaikan bila ada konflik yang memengaruhi keamanan atau hasil yang akan diterima pengguna.
+1. Periksa status Git. Pertahankan pekerjaan pengguna. Ikuti instruksi terbaru pengguna, lalu bagian aktif [plan](docs/IMPLEMENTATION_PLAN.md), ID terkait di [PRD](docs/PRD.md) dan modul yang terdampak. Baca [README](README.md) bila perlu memeriksa struktur. Buka audit lama hanya untuk masalah yang terkait.
+2. Jika diminta melanjutkan tanpa cakupan khusus, kerjakan satu subtahap teknis berikutnya sampai selesai. Jangan mengambil pengujian pengguna sebagai tugas AI. Jika pengguna meminta beberapa tahap, ikuti cakupan tersebut.
+3. Langsung implementasikan dan uji. Hindari rencana kedua, prompt panjang, fitur tambahan, refaktor di luar tugas dan audit ulang menyeluruh. Lanjutkan pekerjaan independen bila satu uji nyata terhalang.
+4. Centang hanya yang terbukti. Catat hasil singkat di plan atau tautkan bukti di [TESTING.md](docs/TESTING.md) tanpa menduplikasi. Perbarui panduan bila cara pakai berubah, README bila struktur berubah dan PRD bila keputusan produk berubah.
+5. Periksa diff, berkas baru dan rahasia. Kelompokkan perubahan yang sudah diuji dalam satu commit lokal per subtahap implementasi, kecuali diminta lain. Jangan push tanpa instruksi. Laporkan hasil, tes, sisa risiko dan tindakan pengguna bila diperlukan. Hindari daftar panjang dan log mentah.
 
-## 2. Tempatkan kode sesuai tugasnya
+## Pembagian tugas
 
-| Lokasi | Tanggung jawab |
-|---|---|
-| `cli.py`, `menu.py` | Baca pilihan dan tampilkan hasil. Panggil operasi yang sama dari kedua antarmuka. |
-| `admin.py` | Periksa identitas, izin tindakan dan profil di sisi yang memiliki hak admin. |
-| `config.py` | Baca, validasi dan simpan pengaturan. Pusatkan nilai bawaan di satu tempat. |
-| `services/` | Putuskan perilaku fitur, urutan tindakan dan penanganan kegagalan. Kembalikan hasil terstruktur tanpa mencetak tampilan. |
-| `linux/` | Jalankan tindakan khusus Ubuntu. Jangan mengimpor menu, CLI atau layanan fitur dari sini. |
-| `scripts/`, `systemd/` | Instalasi, pencopotan dan definisi layanan. Panggil logika Python yang sama. |
-| `tests/` | Pisahkan tes logika, tes integrasi dan data tiruan sesuai README. |
+- **AI** menguji CLI, JSON, WireGuard, DNS, SOCKS5 dan isolasi melalui tes teknis. Berikan alamat proxy lengkap dan hasil pemeriksaan secukupnya.
+- **Pengguna** menangani seluruh pengujian 1Browser di PC dan VPS. AI tidak boleh membuka, menjalankan, mengotomasi, membaca data atau mengubah konfigurasi 1Browser. Jangan meminta hasil browser untuk melanjutkan pekerjaan teknis yang tidak bergantung padanya.
+- Bedakan kode selesai, terpasang, dan terverifikasi di mesin nyata. Jangan menganggap simulasi sebagai bukti nyata. Gunakan bukti yang sudah tersedia. Jika akses admin dibatasi, berikan satu langkah terminal yang diperlukan dan minta hanya hasil yang relevan.
 
-Contoh saat menambah aturan IP duplikat, tulis keputusan di `services/health.py`. Menu, CLI dan agen membaca hasil yang sama. Jangan menghitung ulang duplikat di setiap antarmuka.
+## Kode
 
-Gunakan satu paket untuk PC dan VPS. Bedakan kemampuan mesin melalui pemeriksaan dan konfigurasi. Jangan membuat salinan kode khusus mesin atau menanam nama pengguna, lokasi proyek, port contoh dan nama profil contoh di logika aplikasi.
+- CLI dan Gum membaca pilihan serta menampilkan hasil. Gunakan ulang logika di `services/`. Tindakan Ubuntu ada di `linux/` tanpa impor UI. Simpan pengaturan melalui `config.py`, validasi izin di sisi admin. Bash untuk instalasi dan pencopotan. PC dan VPS memakai satu paket.
+- Ikuti PEP 8, empat spasi, impor eksplisit dan tipe pada fungsi publik. Satu fungsi punya satu tujuan. Pisahkan keputusan dari efek samping. Komentar menjelaskan alasan yang sulit terlihat. Jangan menjalankan operasi sistem saat impor.
+- Nama modul, fungsi dan variabel memakai `snake_case`, kelas `PascalCase`, konstanta `UPPER_SNAKE_CASE`. Contoh yang jelas adalah `validate_profile_name`, `is_ready`, `timeout_seconds` dan `test_import_rejects_duplicate_port`. Hindari nama samar, berkas serbaguna dan salinan kode berversi.
+- Gunakan modul yang ada sebelum menambah dependensi atau lapisan baru. Hindari duplikasi, nilai khusus mesin dan kerangka kosong. Tangani kegagalan secara eksplisit. Pertahankan CLI ringkas, detail opsional, JSON versi 1 satu objek tanpa dialog, dan kode keluar 0–4.
 
-## 3. Penamaan yang jelas
+## Keamanan dan tes
 
-Gunakan bahasa Inggris yang konsisten untuk nama kode. Ikuti kosakata PRD dan periksa istilah yang sudah dipakai sebelum membuat nama baru.
-
-| Jenis | Gunakan | Hindari |
-|---|---|---|
-| Modul Python | `profiles.py`, `routing.py` | `misc.py`, `utils2.py`, `final_fix.py` |
-| Fungsi dengan kata kerja | `validate_profile_name()`, `stop_proxy()` | `process()`, `do_it()` |
-| Variabel sesuai isinya | `profile_name`, `proxy_port` | `data1`, `p`, `tmp2` |
-| Kondisi benar atau salah | `is_connected`, `has_duplicate_ip` | `flag`, `status2` |
-| Nilai dengan satuan | `timeout_seconds`, `retry_delay_ms` | `time1`, `delay` tanpa satuan yang jelas |
-| Kelas dan kesalahan | `ProfileConfig`, `ProxyPortInUseError` | `Manager2`, `MyError` |
-| Konstanta | `DEFAULT_PROXY_PORT` | Angka yang sama tersebar di banyak fungsi |
-| Tes perilaku | `test_import_rejects_duplicate_port` | `test_import_2` |
-
-- Pakai `snake_case` untuk modul, fungsi dan variabel, `PascalCase` untuk kelas, serta `UPPER_SNAKE_CASE` untuk konstanta. Singkatan umum seperti IP, DNS dan VPN boleh dipakai.
-- Bedakan konsep yang berbeda. `is_connected` berarti koneksi tersambung. `is_ready` berarti seluruh syarat pekerjaan terpenuhi. Jangan menjadikan keduanya sinonim.
-- Hindari versi berkas seperti `proxy_new.py` dan `proxy_old.py`. Simpan riwayat perubahan melalui Git.
-
-## 4. Tulis kode yang mudah ditelusuri
-
-- Ikuti PEP 8, empat spasi per tingkat, dan konfigurasi format di `pyproject.toml` saat tersedia. Gunakan impor eksplisit. Jangan memformat ulang seluruh proyek untuk perubahan kecil.
-- Beri anotasi tipe pada parameter dan hasil fungsi publik. Gunakan tipe data sederhana. Buat kelas bila ada data atau perilaku yang memang perlu dikelompokkan.
-- Beri setiap fungsi satu tujuan yang bisa dijelaskan singkat. Periksa masukan dan kondisi gagal di awal. Pisahkan bagian yang memiliki aturan, efek samping atau kebutuhan tes sendiri.
-- Pisahkan keputusan dari tindakan sistem agar aturan bisa diuji tanpa akses admin. Mengimpor modul tidak boleh menjalankan perintah, membuka koneksi atau menulis berkas.
-- Jelaskan alasan keputusan yang tidak terlihat dari kode, terutama urutan firewall dan pemulihan. Tulis docstring untuk kontrak yang perlu menjelaskan efek samping, izin atau kegagalan. Hindari komentar yang sekadar mengulang baris kode.
-- Gunakan pustaka standar bila sudah mencukupi. Tambahkan dependensi hanya jika manfaatnya jelas, lalu catat cara memasang dan mengujinya. Hindari lapisan tambahan untuk kebutuhan yang belum ada.
-- Tangkap kesalahan yang bisa ditangani. Jangan memakai `except: pass` atau mengembalikan sukses saat operasi gagal. Pesan harus menjelaskan tindakan yang gagal, dampak dan langkah perbaikan tanpa membocorkan rahasia.
-- Pertahankan kontrak perintah, kode keluar dan JSON sesuai PRD. Dalam mode `--json`, keluarkan satu objek ke stdout termasuk saat gagal. Jangan tampilkan dialog, warna atau log di stdout.
-
-## 5. Lindungi jaringan dan data pengguna
-
-- Jalankan program sistem lewat `linux/commands.py` dengan daftar argumen, batas waktu dan pemeriksaan hasil. Jangan menyisipkan input ke perintah shell atau mengeksekusi instruksi dari berkas impor.
-- Batasi hak admin pada operasi yang diizinkan. Jalankan aplikasi pengguna dengan identitas pengguna asal. Jangan memberikan akses sudo bebas kepada agen.
-- Jangan simpan kunci asli, konfigurasi VPN pengguna, log mentah atau data pemulihan di repositori. Gunakan data tiruan untuk tes. Periksa juga pesan kesalahan dan argumen proses agar bebas rahasia.
-- Validasi sebelum mengubah keadaan. Kunci perubahan bersamaan, simpan konfigurasi secara atomik dan pastikan operasi aman diulang. Bila gagal di tengah proses, bersihkan hanya sumber daya milik operasi tersebut.
-- Saat jalur terlindungi gagal, pertahankan blokir. Jangan beralih ke IP asli atau VPN lain tanpa aturan yang mengizinkan. Jangan menonaktifkan perlindungan agar tes lulus.
-- Jangan mengubah jaringan aktif hanya untuk menguji kode. Gunakan lingkungan uji yang disiapkan. Sebelum mengubah jalur utama, pastikan pemulihan independen sudah diuji. Di VPS, pastikan ada akses pemulihan dan uji login baru sebelum konfirmasi.
-
-## 6. Uji dan tutup pekerjaan
-
-- Untuk perilaku baru, uji jalur berhasil dan kegagalan yang relevan. Saat memperbaiki bug, buat tes yang menunjukkan masalah lalu pastikan tes lulus setelah perbaikan.
-- Tes unit harus bisa berjalan tanpa root, internet, kunci asli atau perubahan jaringan. Tes integrasi berizin tinggi dijalankan terpisah dan wajib membersihkan sumber daya uji meskipun gagal.
-- Untuk perubahan koneksi, periksa efek pada profil lain, kondisi putus dan pemulihan. Simulasi tidak menggantikan bukti browser, Docker, reboot atau login VPS yang diwajibkan rencana.
-- Jalankan tes terkait serta pemeriksaan format dan kualitas kode yang tersedia. Gunakan perintah yang benar-benar dikonfigurasi proyek. Jika belum tersedia, jelaskan pemeriksaan pengganti dan apa yang belum terbukti.
-- Tinjau perubahan akhir, termasuk berkas baru. Periksa nama, duplikasi, kebocoran rahasia, perubahan di luar tugas dan kesesuaian dokumentasi.
-- Perbarui README jika struktur atau cara pakai berubah. Ubah PRD hanya untuk keputusan produk yang disepakati. Centang pekerjaan di rencana setelah ada bukti. Biarkan pengujian yang belum dilakukan tetap terbuka.
-- Sampaikan hasil dengan ringkas kepada pengguna. Sebutkan apa yang berubah, pemeriksaan yang berhasil atau gagal, dan pekerjaan atau risiko yang masih tersisa.
+- Jalankan program melalui `linux/commands.py` dengan daftar argumen dan batas waktu. Batasi tindakan admin. Aplikasi tetap berjalan sebagai pengguna asal. Jangan jalankan hook impor atau beri agen sudo bebas. Jaga kunci dan data pribadi dari log, JSON, argumen dan Git.
+- Validasi sebelum mengubah keadaan, kunci transaksi dan simpan secara atomik. Pastikan operasi aman diulang. Bersihkan hanya milik aplikasi. Jangan membuka jalur cadangan saat perlindungan gagal.
+- Tes biasa tanpa root, internet, kunci asli atau perubahan jaringan. Pakai lingkungan terisolasi untuk tes jaringan dan bersihkan setelah selesai. Jangan memutus profil aktif, reboot, memasang ulang atau mengubah rute mesin pengguna untuk tes tanpa persetujuan. Buktikan pemulihan independen sebelum mengubah rute utama. Di VPS verifikasi akses cadangan dan login baru.
+- Untuk bug, buktikan kegagalan lalu tambahkan tes regresi. Untuk fitur, uji jalur berhasil dan gagal yang berdampak. Jalankan tes terkait selama bekerja. Jalankan suite unit satu kali pada akhir perubahan kode dan integrasi yang terdampak. Untuk jaringan, uji juga kondisi putus, pemulihan dan profil sebelah. Sebelum rilis jalankan seluruh tes relevan. Jangan mengulang tes yang sama tanpa perubahan atau alasan baru.
+- Untuk perubahan dokumen saja, periksa tautan, konsistensi dan `git diff --check`. Jangan menjalankan tes jaringan. Jangan menghapus pengujian keamanan demi mempercepat rilis.
