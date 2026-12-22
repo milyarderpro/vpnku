@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
@@ -29,11 +29,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             iproute2 iputils-ping nftables wireguard-tools microsocks python3-rich
           sudo modprobe wireguard
+          # Mapped root cannot traverse the runner's private home directory.
+          lab=$(sudo mktemp -d /tmp/vpn-lab.XXXXXXXX)
+          git archive HEAD | sudo tar -x -C "$lab"
+          echo "lab=$lab" >> "$GITHUB_OUTPUT"
 
       # Both scripts require private mount and network namespaces before making changes.
       - name: Installer and recovery units
-        run: sudo bash tests/integration/check-installer.sh
+        run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/check-installer.sh
 
       - name: Main VPN, kill switch and network rollback
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        run: sudo bash tests/integration/run-isolated.sh main
+        run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/run-isolated.sh main
