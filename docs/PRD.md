@@ -2,7 +2,7 @@
 
 **Tujuan** · Satu PC Ubuntu 24.04 bisa memakai dua atau lebih proxy SOCKS5 independen, satu VPN utama untuk sistem, serta pengecualian aplikasi, IP dan subnet. Rilis PC lebih dulu. VPS Ubuntu 24.04 memakai kode yang sama setelah akses jarak jauh terbukti aman.
 
-**Sudah tersedia** · Profil WireGuard, SOCKS5, CLI ringkas dan JSON. **Belum tersedia** · VPN utama, kill switch sistem dan Direct. Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START.md) untuk perintah yang sudah ada.
+**Sudah tersedia** · Profil WireGuard, SOCKS5, CLI ringkas dan JSON. **Dalam kode 2A** · Simulasi pemulihan berkas penanda. **Belum tersedia** · VPN utama, kill switch sistem dan Direct. Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START.md) untuk perintah yang sudah ada.
 
 ## Perilaku yang wajib dipertahankan
 
@@ -10,10 +10,16 @@
 |---|---|---|---|---|
 | Sebelum aktivasi utama | Jaringan bawaan | VPN 1 | VPN 2 | Sesuai konfigurasi |
 | Utama aktif | VPN utama | VPN 1 | VPN 2 | Sesuai izin |
-| Utama putus atau dimatikan | Diblokir | VPN 1 | VPN 2 | Tetap tersedia |
+| Utama putus atau dihentikan dengan `vpn down` | Diblokir | VPN 1 | VPN 2 | Tetap tersedia |
 | VPN 1 atau proksinya mati | Tetap di jalurnya | Gagal tanpa jalur cadangan | VPN 2 | Tetap tersedia |
 
 Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal seperti Hermes ke 9Router tetap lokal. Prioritas jalur adalah kebutuhan lokal, admin dan transport VPN yang terbatas, isolasi profil, aplikasi Direct, tujuan Direct, lalu VPN utama. Aturan global tidak boleh membebaskan trafik profil.
+
+## Kendali pemilik untuk VPN utama
+
+- **Pratinjau** hanya membaca kondisi dan menunjukkan dampak serta alasan bila aktivasi tidak aman. Tidak ada perubahan jaringan, timer, berkas atau layanan.
+- **Aktivasi** terpisah dari instalasi. Pemilik memilih profil khusus tanpa port proxy. Selama menunggu konfirmasi, timer memulihkan kondisi sebelumnya jika waktu habis. Beri tahu pemilik bila kondisi sebelumnya memakai IP asli.
+- **Setelah konfirmasi**, putus biasa tetap memblokir trafik umum. Untuk kembali ke internet bawaan, pemilik harus memilih secara eksplisit untuk melepas perlindungan setelah melihat peringatan IP asli. Harus bisa dilakukan dari terminal lokal tanpa internet. Pertahankan proxy dan aturan pihak lain.
 
 ## Kriteria penerimaan
 
@@ -24,7 +30,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | F01–F02 | Instalasi ulang menjaga data dan tidak mengaktifkan VPN utama. Impor WireGuard tervalidasi, tanpa perintah tambahan. Tolak konflik port dan kunci. Penggantian gagal bisa dipulihkan. |
 | F03–F04 | Dua profil dan satu utama bisa aktif bersamaan. Port tetap di 127.0.0.1 setelah ganti lokasi, tutup terminal dan reboot. Tidak terbuka ke jaringan luar. |
 | F05 | AI menyerahkan alamat SOCKS5 dan hasil cek teknis. Hanya pengguna menguji 1Browser. Proxy sehat tidak membuktikan semua trafik browser terisolasi. |
-| F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Setelah perlindungan aktif, cegah akses langsung untuk koneksi lama dan baru saat putus, restart dan boot, termasuk Docker bridge. Tolak aktivasi jika perlindungan tidak bisa dipastikan. |
+| F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Setelah perlindungan aktif, cegah akses langsung untuk koneksi lama dan baru saat putus, restart dan boot, termasuk Docker bridge. Tolak aktivasi jika perlindungan tidak bisa dipastikan. Laporkan status perlindungan terpisah dari koneksi dan IP. |
 | F08 | Izinkan IP atau subnet tertentu dan aplikasi yang dibuka lewat peluncur terkelola atau sekali jalan. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
 | F09–F10 | Pertahankan akses admin yang digunakan tanpa membuka port baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
 | F11 | Periksa DNS dan IP saat tersambung, tersambung ulang atau diminta. IP boleh berubah. Cocokkan IP tunnel dan proxy. Jika IP aktif belum diketahui atau sama, syarat IP unik gagal. |
@@ -37,6 +43,6 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 - Satu pemilik tepercaya per mesin. Aplikasi lokal dapat memakai loopback. Operasi jaringan berizin tinggi memeriksa pemanggil dan tindakan. Perubahan utama, Direct, hapus dan pemulihan khusus pemilik. Jangan memberikan sudo bebas atau kunci ke agen. JSON bukan pembatas izin.
 - Simpan kunci di direktori root 0700, berkas 0600. Jangan tampilkan rahasia di log, argumen, JSON atau Git. Kunci transaksi dan simpan secara atomik. Pertahankan Netplan, gateway dan aturan pihak lain.
 - Instalasi biasa tidak mengaktifkan layanan boot baru atau mengubah jalur jaringan. Rilis PC mensyaratkan bukti di VM Ubuntu yang mewakili PC untuk jalur utama, isolasi, Direct, boot dan pemulihan. VPS punya syarat terpisah. Kebocoran, kehilangan akses admin, rahasia terlihat atau status siap yang salah menghalangi rilis terkait.
-- Pengujian browser tidak menghambat pengerjaan VPN. Klaim keamanan 1Browser menunggu [uji pengguna](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
+- Pengembangan dan rilis terpisah. Bukti VM diperlukan sebelum aktivasi nyata, bukan untuk memulai penulisan kode. Pengujian browser tidak menghambat pengerjaan VPN. Klaim keamanan 1Browser menunggu [uji pengguna](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
 
 **Di luar MVP** · Penguncian dan persetujuan IP, pemantauan IP berkala, rotasi, pengecualian domain, peluncuran aplikasi lewat profil VPN tambahan, aturan per kontainer, dashboard baru, SDK browser, sinkronisasi, backup umum dan pembaruan otomatis. Salinan pemulihan transaksi tetap wajib.
