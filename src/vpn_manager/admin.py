@@ -59,23 +59,20 @@ def _read_action(
         main = main_vpn.status()
         profiles = [profile for profile in store.list() if not main or profile.name != main["profile"]]
         reports = health.measure_all(profiles)
+        requested = action == "status" and options.host_ip
+        # The profile scan can outlive the rollback deadline. Only serialize
+        # the final state check and optional unbound host probe with recovery.
+        with recovery.observation():
+            latest = main_vpn.status(check_ip=False)
+            fields = ("profile", "protection", "link_up")
+            if any((main or {}).get(key) != (latest or {}).get(key) for key in fields):
+                raise BusyError("VPN state changed. Retry the status check.")
+            safe = not latest or (latest["protection"] == "active" and latest["link_up"])
+            host = health.inspect_host(check_ip=requested and safe)
         if main:
             reports.append(_main_health(store.get(main["profile"]), main))
             reports.sort(key=lambda item: item["profile"])
         health.annotate_duplicates(reports, unique=action == "check")
-        requested = action == "status" and options.host_ip
-        if requested:
-            # Profile checks may outlive the rollback deadline. Recheck under
-            # the worker's lock without holding it during the slow profile scan.
-            with recovery.observation():
-                latest = main_vpn.status(check_ip=False)
-                fields = ("profile", "protection", "link_up")
-                if any((main or {}).get(k) != (latest or {}).get(k) for k in fields):
-                    raise BusyError("VPN state changed. Retry the host IP check.")
-                safe = not latest or (latest["protection"] == "active" and latest["link_up"])
-                host = health.inspect_host(check_ip=safe)
-        else:
-            host = health.inspect_host(check_ip=False)
         check = host["host_ip_check"]
         result = {**host, "profiles": reports}
         if main:

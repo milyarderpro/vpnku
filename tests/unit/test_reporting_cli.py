@@ -73,6 +73,40 @@ class ReportingCLITests(unittest.TestCase):
         self.assertEqual(code, 4)
         self.assertNotIn("main_vpn", result)
 
+    @patch.object(admin.main_vpn, "status")
+    def test_status_and_check_reject_main_report_after_rollback_during_scan(self, status):
+        self.store.directory = self.runtime / "profiles"
+        self.store.directory.mkdir()
+        self.profile("primary", 1, "8.8.8.8")
+        self.profile("other", 2, "9.9.9.9")
+        main = {
+            "profile": "primary", "connection": "verified", "protection": "active",
+            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+        }
+
+        def measure(profile):
+            self.assertEqual(profile.name, "other")
+            self.assertTrue(admin.recovery.restore_pending())
+            return self.measure(profile)
+
+        def restore_main(_token):
+            status.return_value = None
+
+        for arguments in (("status",), ("check", "--duplicates")):
+            with (
+                self.subTest(arguments=arguments),
+                patch.object(admin.recovery.systemd, "arm_recovery_timer"),
+                patch.object(admin.main_vpn, "restore", side_effect=restore_main) as restore,
+                patch.object(health, "measure", side_effect=measure),
+            ):
+                status.return_value = main
+                admin.recovery.start_main(lambda _: {})
+                result, code = self.run_cli(*arguments)
+                restore.assert_called_once()
+                self.assertEqual(code, 4)
+                self.assertNotIn("main_vpn", result)
+                self.assertNotIn("profiles", result)
+
     def test_host_probe_holds_shared_recovery_lock(self):
         def probe():
             with self.assertRaises(admin.recovery.BusyError):
