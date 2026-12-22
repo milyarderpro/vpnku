@@ -49,8 +49,9 @@ class Resolver(socketserver.BaseRequestHandler):
 
 class Echo(socketserver.BaseRequestHandler):
     def handle(self) -> None:
-        while data := self.request.recv(4096):
-            self.request.sendall(self.server.marker + b":" + data)
+        with contextlib.suppress(ConnectionError):
+            while data := self.request.recv(4096):
+                self.request.sendall(self.server.marker + b":" + data)
 
 
 class PublicIP(http.server.BaseHTTPRequestHandler):
@@ -97,7 +98,7 @@ def start_child(*arguments: str, device: str | None = None) -> subprocess.Popen:
     )
 
 
-def stop_child(child: subprocess.Popen) -> None:
+def cleanup_child(child: subprocess.Popen) -> None:
     if child.poll() is None:
         child.terminate()
     try:
@@ -105,6 +106,28 @@ def stop_child(child: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         child.kill()
         child.wait()
+
+
+def assert_graceful_shutdown(child: subprocess.Popen) -> None:
+    assert child.poll() is None, "Proses proxy sudah berhenti sebelum SIGTERM"
+    child.terminate()
+    try:
+        status = child.wait(timeout=4)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Proxy tidak selesai dalam 4 detik setelah SIGTERM") from None
+    assert status == 0, f"Proxy keluar dengan status {status}, bukan exit 0"
+
+
+def assert_peer_closed(client: socket.socket) -> None:
+    deadline = time.monotonic() + 1
+    try:
+        while (remaining := deadline - time.monotonic()) > 0:
+            client.settimeout(remaining)
+            if not client.recv(65536):
+                return
+    except ConnectionResetError:
+        return
+    raise AssertionError("Proxy berhenti tetapi sesi lama belum ditutup")
 
 
 def wait_for_proxy(port: int, child: subprocess.Popen) -> None:
@@ -254,6 +277,7 @@ def run_test(scratch: Path) -> None:
     store = ProfileStore(config.RUNTIME_DIR / "profiles")
     store.directory.mkdir()
     with contextlib.ExitStack() as cleanup:
+        inners = []
         for index, profile in enumerate(PROFILES):
             store.add(profile, make_client(index), profile, str(ports[index]))
             (config.RUNTIME_DIR / f"{profile}.wanted").touch()
@@ -264,14 +288,15 @@ def run_test(scratch: Path) -> None:
             cleanup.callback(relay_dir.rmdir)
             cleanup.callback(socks.relay_socket(profile).unlink, missing_ok=True)
             peer = start_child("peer", profile, str(scratch), device=f"test-peer-{index}")
-            cleanup.callback(stop_child, peer)
+            cleanup.callback(cleanup_child, peer)
             inner = start_child("inner", profile, str(socks.RELAY_DIRECTORY), device=resource)
-            cleanup.callback(stop_child, inner)
+            cleanup.callback(cleanup_child, inner)
+            inners.append(inner)
         hosts = []
         for index, profile in enumerate(PROFILES):
             host = start_child("host", profile, str(ports[index]), str(socks.RELAY_DIRECTORY))
             hosts.append(host)
-            cleanup.callback(stop_child, host)
+            cleanup.callback(cleanup_child, host)
             wait_for_proxy(ports[index], host)
         for profile in PROFILES:
             report, code = run_cli(store, "ready", profile, "--unique")
@@ -281,7 +306,7 @@ def run_test(scratch: Path) -> None:
             expected = TEST_PUBLIC_IPS[profile]
             assert report["tunnel_public_ip"] == report["proxy_public_ip"] == expected
         occupied = start_child("host", PROFILES[0], str(ports[0]), str(socks.RELAY_DIRECTORY))
-        cleanup.callback(stop_child, occupied)
+        cleanup.callback(cleanup_child, occupied)
         assert occupied.wait(timeout=5) != 0, "Proxy kedua berhasil mengambil port yang sama"
         for index, profile in enumerate(PROFILES):
             port, other = ports[index], 1 - index
@@ -307,23 +332,46 @@ def run_test(scratch: Path) -> None:
                 # Linux removes the route when the interface is administratively down.
                 ip("-n", resource, "-4", "route", "replace", "default", "dev", resource)
             assert_echo(port, profile)
-            with connect(port) as old:
-                stop_child(hosts[index])
+            for session_count, sending in ((0, False), (1, False), (1, True), (6, True)):
+                with contextlib.ExitStack() as clients:
+                    sessions = [clients.enter_context(connect(port)) for _ in range(session_count)]
+                    if sending:
+                        for client in sessions:
+                            client.sendall(b"traffic" * 4096)
+                    assert_graceful_shutdown(hosts[index])
+                    for client in sessions:
+                        assert_peer_closed(client)
                 report, code = run_cli(store, "ready", profile)
                 assert code == 1 and "proxy_unavailable" in report["reasons"]
                 assert report["tunnel_public_ip"] == TEST_PUBLIC_IPS[profile]
-                assert_old_session_closed(old, must_close=True)
                 assert_unavailable(partial(connect, port))
                 assert_echo(ports[other], PROFILES[other])
-            assert namespace.link_is_up(resource)
-            hosts[index] = start_child("host", profile, str(port), str(socks.RELAY_DIRECTORY))
-            cleanup.callback(stop_child, hosts[index])
+                assert namespace.link_is_up(resource)
+                hosts[index] = start_child("host", profile, str(port), str(socks.RELAY_DIRECTORY))
+                cleanup.callback(cleanup_child, hosts[index])
+                wait_for_proxy(port, hosts[index])
+                assert_echo(port, profile)
+
+            inner = inners[index]
+            children_path = Path(f"/proc/{inner.pid}/task/{inner.pid}/children")
+            microsocks_pids = children_path.read_text().split()
+            assert len(microsocks_pids) == 1, "Proses anak microsocks belum ditemukan"
+            with connect(port) as old, connect(port) as second:
+                assert_graceful_shutdown(inner)
+                assert_peer_closed(old)
+                assert_peer_closed(second)
+            assert all(not Path(f"/proc/{pid}").exists() for pid in microsocks_pids)
+            assert not socks.relay_socket(profile).exists()
+            assert_unavailable(partial(connect, port))
+            assert_echo(ports[other], PROFILES[other])
+            inners[index] = start_child("inner", profile, str(socks.RELAY_DIRECTORY), device=resource)
+            cleanup.callback(cleanup_child, inners[index])
             wait_for_proxy(port, hosts[index])
             assert_echo(port, profile)
         assert before == network_snapshot(), "Rute, DNS atau firewall ruang luar berubah"
     assert before == network_snapshot(), "Keadaan jaringan berubah setelah pembersihan"
     print("Lulus: dua tunnel kernel, DNS, IP HTTPS dan kesiapan CLI, "
-          "putus terpisah, IPv6, UDP, serta loopback.")
+          "shutdown SIGTERM, putus terpisah, IPv6, UDP, serta loopback.")
 
 
 def main() -> None:

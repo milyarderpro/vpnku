@@ -53,7 +53,7 @@ def main() -> int:
             "network-down": "VPN Manager: pembersihan gagal.",
         }
         message = messages.get(action, "VPN Manager: proxy gagal.")
-        if str(error) == "VPN Manager: port proxy lokal sudah digunakan.":
+        if str(error) in socks.PROXY_FAILURE_MESSAGES:
             message = str(error)
         print(message, file=sys.stderr)
         return 1

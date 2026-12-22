@@ -3,6 +3,7 @@ import errno
 import os
 import signal
 import socket
+import sys
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
@@ -16,6 +17,12 @@ MAX_RELAY_SESSIONS = 128
 RELAY_DIRECTORY = Path("/run/vpn-manager-relays")
 SOCKS_GREETING = b"\x05\x01\x00"
 SOCKS_ACCEPTED = b"\x05\x00"
+CLOSE_TIMEOUT_SECONDS = 1
+PROXY_FAILURE_MESSAGES = {
+    "VPN Manager: port proxy lokal sudah digunakan.",
+    "VPN Manager: relay melewati batas waktu berhenti.",
+    "VPN Manager: microsocks melewati batas waktu berhenti.",
+}
 
 OpenStream = Callable[[], Awaitable[tuple[asyncio.StreamReader, asyncio.StreamWriter]]]
 
@@ -51,23 +58,47 @@ async def _copy_stream(reader: asyncio.StreamReader, writer: asyncio.StreamWrite
         writer.write_eof()
 
 
-async def _close_stream(writer: asyncio.StreamWriter) -> None:
-    writer.close()
+async def _close_streams(*writers: asyncio.StreamWriter, abort: bool) -> None:
     try:
-        await asyncio.wait_for(writer.wait_closed(), timeout=2)
-    except (OSError, TimeoutError):
-        writer.transport.abort()
+        for writer in writers:
+            if abort:
+                writer.transport.abort()
+            else:
+                writer.close()
+        with suppress(TimeoutError):
+            async with asyncio.timeout(CLOSE_TIMEOUT_SECONDS):
+                await asyncio.gather(*(writer.wait_closed() for writer in writers),
+                                     return_exceptions=True)
+    finally:
+        # Cancellation can arrive while a normal close is still flushing its buffer.
+        for writer in writers:
+            writer.transport.abort()
 
 
-def relay_handler(
-    connect: OpenStream, max_sessions: int = MAX_RELAY_SESSIONS
-) -> Callable[[asyncio.StreamReader, asyncio.StreamWriter], None]:
-    active: set[asyncio.Task[None]] = set()
+class Relay:
+    def __init__(self, connect: OpenStream) -> None:
+        self.connect = connect
+        self.sessions: dict[asyncio.Task[None], asyncio.StreamWriter] = {}
+        self.closing = False
 
-    async def relay(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    def accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self.closing or len(self.sessions) >= MAX_RELAY_SESSIONS:
+            writer.transport.abort()
+            return
+        task = asyncio.create_task(self._forward(reader, writer))
+        self.sessions[task] = writer
+        task.add_done_callback(self._session_done)
+
+    def _session_done(self, task: asyncio.Task[None]) -> None:
+        self.sessions.pop(task, None)
+        if not task.cancelled() and task.exception() is not None:
+            print("VPN Manager: penerusan sesi proxy gagal.", file=sys.stderr)
+
+    async def _forward(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = None
         try:
-            remote_reader, peer = await asyncio.wait_for(connect(), timeout=3)
+            async with asyncio.timeout(3):
+                remote_reader, peer = await self.connect()
             try:
                 async with asyncio.TaskGroup() as tasks:
                     tasks.create_task(_copy_stream(reader, peer))
@@ -77,30 +108,43 @@ def relay_handler(
         except (OSError, TimeoutError):
             writer.transport.abort()
         finally:
-            if peer is not None:
-                await _close_stream(peer)
-            await _close_stream(writer)
+            writers = (writer,) if peer is None else (writer, peer)
+            await _close_streams(*writers, abort=self.closing)
 
-    def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        if len(active) >= max_sessions:
-            writer.close()
-            return
-        task = asyncio.create_task(relay(reader, writer))
-        active.add(task)
-        task.add_done_callback(active.discard)
-
-    return accept
+    async def close(self, listener: asyncio.Server) -> None:
+        self.closing = True
+        listener.close()
+        # Closing the listener leaves established transports open on Python 3.12.
+        sessions = tuple(self.sessions.items())
+        for task, writer in sessions:
+            writer.transport.abort()
+            task.cancel()
+        try:
+            async with asyncio.timeout(CLOSE_TIMEOUT_SECONDS * 2):
+                await asyncio.gather(*(task for task, _ in sessions), return_exceptions=True)
+                await listener.wait_closed()
+        except TimeoutError:
+            raise VpnError("VPN Manager: relay melewati batas waktu berhenti.") from None
 
 
 async def run_until_stopped(server: Awaitable[None]) -> None:
     loop = asyncio.get_running_loop()
     task = asyncio.current_task()
     assert task is not None
-    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    stopping = False
+
+    def stop() -> None:
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            task.cancel()
+
+    loop.add_signal_handler(signal.SIGTERM, stop)
     try:
         await server
     except asyncio.CancelledError:
-        return
+        if not stopping:
+            raise
     finally:
         loop.remove_signal_handler(signal.SIGTERM)
 
@@ -109,17 +153,21 @@ async def serve_host(profile: str, port: int) -> None:
     async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         return await asyncio.open_unix_connection(relay_socket(profile))
 
+    relay = Relay(connect)
     try:
         listener = await asyncio.start_server(
-            relay_handler(connect), LOOPBACK, port, family=socket.AF_INET
+            relay.accept, LOOPBACK, port, family=socket.AF_INET
         )
     except OSError as error:
         if error.errno == errno.EADDRINUSE:
             raise VpnError("VPN Manager: port proxy lokal sudah digunakan.") from None
         raise
-    async with listener:
+    try:
         notify_ready()
-        await listener.serve_forever()
+        # serve_forever() waits for clients on cancellation before our cleanup can run.
+        await asyncio.get_running_loop().create_future()
+    finally:
+        await relay.close(listener)
 
 
 async def _await_microsocks(process: asyncio.subprocess.Process) -> None:
@@ -132,6 +180,17 @@ async def _await_microsocks(process: asyncio.subprocess.Process) -> None:
     raise VpnError("VPN Manager: proxy gagal.")
 
 
+async def _stop_microsocks(process: asyncio.subprocess.Process) -> None:
+    if process.returncode is None:
+        with suppress(ProcessLookupError):
+            process.terminate()
+        try:
+            async with asyncio.timeout(CLOSE_TIMEOUT_SECONDS):
+                await process.wait()
+        except TimeoutError:
+            raise VpnError("VPN Manager: microsocks melewati batas waktu berhenti.") from None
+
+
 async def serve_namespace(profile: str) -> None:
     async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         return await asyncio.open_connection(LOOPBACK, INTERNAL_SOCKS_PORT)
@@ -141,15 +200,17 @@ async def serve_namespace(profile: str) -> None:
     process = await start_process(["microsocks", "-i", LOOPBACK, "-p", str(INTERNAL_SOCKS_PORT)])
     try:
         await _await_microsocks(process)
-        listener = await asyncio.start_unix_server(relay_handler(connect), socket_path)
-        async with listener:
+        relay = Relay(connect)
+        listener = await asyncio.start_unix_server(relay.accept, socket_path)
+        try:
             socket_path.chmod(0o600)
             notify_ready()
             await process.wait()
             raise VpnError("VPN Manager: proxy gagal.")
+        finally:
+            await relay.close(listener)
     finally:
-        if process.returncode is None:
-            with suppress(ProcessLookupError):
-                process.terminate()
-            await process.wait()
-        socket_path.unlink(missing_ok=True)
+        try:
+            await _stop_microsocks(process)
+        finally:
+            socket_path.unlink(missing_ok=True)
