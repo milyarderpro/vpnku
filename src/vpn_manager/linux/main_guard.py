@@ -247,7 +247,7 @@ def _reference(guard: Guard, token: str, index: int | None) -> list[dict[str, An
         raise ValueError("Unexpected nft diagnostic")
     entries = json.loads(result.stdout)["nftables"]
     if not isinstance(entries, list):
-        raise ValueError("Invalid nft reference")
+        raise TypeError("Invalid nft reference")
     return entries
 
 
@@ -375,9 +375,10 @@ def _policy(*, remove: bool = False) -> None:
         for rule in ROUTE_RULES:
             candidates = [row for row in rules if row.get("priority") == int(rule[1])]
             owned = [row for row in candidates if _owned_rule(row, rule)]
-            if candidates and (len(owned) != 1 or len(candidates) != 1):
-                if not remove or owned:
-                    raise VpnError("Main VPN routing priority is occupied.")
+            if remove and not owned:
+                continue
+            if candidates and (len(candidates) != 1 or len(owned) != 1):
+                raise VpnError("Main VPN routing priority is occupied.")
             if bool(owned) == remove:
                 run(["ip", family, "rule", "del" if remove else "add", *rule])
 
