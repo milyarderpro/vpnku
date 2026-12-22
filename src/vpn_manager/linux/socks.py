@@ -1,8 +1,10 @@
 import asyncio
 import errno
 import os
+import signal
 import socket
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from pathlib import Path
 
 from vpn_manager.errors import VpnError
@@ -59,15 +61,10 @@ async def _close_stream(writer: asyncio.StreamWriter) -> None:
 
 def relay_handler(
     connect: OpenStream, max_sessions: int = MAX_RELAY_SESSIONS
-) -> Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]:
-    active = 0
+) -> Callable[[asyncio.StreamReader, asyncio.StreamWriter], None]:
+    active: set[asyncio.Task[None]] = set()
 
     async def relay(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        nonlocal active
-        if active >= max_sessions:
-            writer.close()
-            return
-        active += 1
         peer = None
         try:
             remote_reader, peer = await asyncio.wait_for(connect(), timeout=3)
@@ -80,12 +77,32 @@ def relay_handler(
         except (OSError, TimeoutError):
             writer.transport.abort()
         finally:
-            active -= 1
             if peer is not None:
                 await _close_stream(peer)
             await _close_stream(writer)
 
-    return relay
+    def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if len(active) >= max_sessions:
+            writer.close()
+            return
+        task = asyncio.create_task(relay(reader, writer))
+        active.add(task)
+        task.add_done_callback(active.discard)
+
+    return accept
+
+
+async def run_until_stopped(server: Awaitable[None]) -> None:
+    loop = asyncio.get_running_loop()
+    task = asyncio.current_task()
+    assert task is not None
+    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    try:
+        await server
+    except asyncio.CancelledError:
+        return
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
 
 
 async def serve_host(profile: str, port: int) -> None:
@@ -132,6 +149,7 @@ async def serve_namespace(profile: str) -> None:
             raise VpnError("VPN Manager: proxy gagal.")
     finally:
         if process.returncode is None:
-            process.terminate()
+            with suppress(ProcessLookupError):
+                process.terminate()
             await process.wait()
         socket_path.unlink(missing_ok=True)

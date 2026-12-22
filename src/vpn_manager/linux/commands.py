@@ -30,6 +30,7 @@ def run(
     try:
         result = subprocess.run(
             [path, *arguments[1:]],
+            check=False,
             capture_output=True,
             timeout=timeout_seconds,
             env=SYSTEM_ENV,

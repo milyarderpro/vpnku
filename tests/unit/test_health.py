@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from test_profiles import wireguard_fixture
+
 from vpn_manager.linux import probes
 from vpn_manager.services import health
 from vpn_manager.services.profiles import Profile
@@ -20,7 +21,8 @@ class HealthTests(unittest.TestCase):
     def test_duplicate_and_unknown_states_do_not_pass_unique_readiness(self):
         reports = [
             report("alpha", "8.8.8.8"), report("beta", "8.8.8.8"),
-            report("gamma", "1.1.1.1"), report("delta", None), report("stopped", None, active=False),
+            report("gamma", "1.1.1.1"), report("delta", None),
+            report("stopped", None, active=False),
         ]
         health.annotate_duplicates(reports, unique=True)
         self.assertEqual(reports[0]["duplicates"], ["beta"])

@@ -27,7 +27,7 @@ def _read_lines(arguments: list[str]) -> list[str] | None:
         result = run(arguments, check=False, timeout_seconds=3)
     except VpnError:
         return None
-    if result.returncode:
+    if result.returncode or result.stderr:
         return None
     return result.stdout.decode("utf-8", errors="replace").splitlines()
 

@@ -1,0 +1,61 @@
+# Mulai pakai VPN Manager
+
+## 1. Pasang di Ubuntu 24.04
+
+Gunakan akun pemilik yang punya akses sudo. Jalankan dari folder proyek.
+
+```bash
+sudo apt update
+sudo apt install python3 iproute2 wireguard-tools nftables microsocks curl
+bash scripts/install.sh
+vpn doctor
+```
+
+Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Perintah pemasangan dapat dijalankan lagi untuk memperbarui program. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
+
+## 2. Impor konfigurasi dan sambungkan
+
+Unduh dua konfigurasi WireGuard Surfshark dengan kunci berbeda. Pilih port bebas mulai dari 1024 sampai 65535. Nama profil memakai maksimal 11 huruf kecil, angka atau tanda hubung. Gunakan `vpn` dari akun pemilik tanpa menambahkan sudo.
+
+```bash
+vpn import ~/Downloads/new-york.conf vpn01 --label "New York" --port 1081
+vpn import ~/Downloads/miami.conf vpn02 --label "Miami" --port 1082
+vpn up vpn01
+vpn up vpn02
+vpn status
+vpn ready vpn01 --unique --json
+vpn ready vpn02 --unique --json
+```
+
+Nama dan port di atas adalah contoh. Kalau sudah impor tanpa port, atur lewat `vpn proxy add vpn01 1081`, lalu sambungkan dengan `vpn up vpn01` atau nyalakan proxy dengan `vpn proxy start vpn01` kalau tunnel sudah aktif.
+
+Gunakan informasi dari `vpn status` untuk melihat IP tunnel, IP lewat proxy, DNS, status perlindungan dan duplikat. Untuk pekerjaan yang membutuhkan dua IP berbeda, tunggu sampai kedua perintah `ready --unique` memberi `"ready": true`. Layanan cek IP HTTPS yang sedang bermasalah bisa membuat IP belum terverifikasi. Periksa `vpn logs vpn01` bila layanan gagal menyala.
+
+## 3. Atur dan verifikasi 1Browser secara manual
+
+Buka pengaturan proxy bawaan profil uji yang ingin kamu pakai. Pilih **SOCKS5** dan masukkan alamat serta port berikut sesuai profil. Kolom pengguna dan kata sandi proxy bisa dikosongkan.
+
+| Profil 1Browser | Alamat | Port contoh |
+|---|---|---|
+| M1 | `127.0.0.1` | `1081` |
+| M2 | `127.0.0.1` | `1082` |
+
+Selesaikan [uji manual 1Browser](TESTING.md#pengujian-manual-1browser-oleh-pengguna). Uji alamat IP saja belum memeriksa jalur WebRTC, IPv6, DNS atau UDP/QUIC. Perlindungan Tahap 1 berlaku pada trafik yang dikirim aplikasi lewat SOCKS5.
+
+## 4. Putuskan, pulihkan atau ganti konfigurasi
+
+| Kebutuhan | Perintah |
+|---|---|
+| Putuskan satu profil dan proxy | `vpn down vpn01` |
+| Putuskan proxy saja | `vpn proxy stop vpn01` |
+| Nyalakan kembali proxy | `vpn proxy start vpn01` |
+| Bangun ulang tunnel dan proxy | `vpn restart vpn01` |
+| Lihat IP dan DNS | `vpn ip vpn01` |
+| Cari IP duplikat | `vpn check --duplicates` |
+| Ubah label | `vpn label vpn01 "Lokasi baru"` |
+| Ganti berkas, pertahankan nama dan port | `vpn replace vpn01 ~/Downloads/lokasi-baru.conf` |
+| Lihat profil dan port | `vpn list`, `vpn info vpn01`, `vpn proxy list` |
+| Hapus satu profil | `vpn delete vpn01` |
+| Lihat bantuan | `vpn --help` |
+
+`vpn replace` pada profil aktif memeriksa koneksi pengganti dan mencoba memulihkan konfigurasi sebelumnya jika pemeriksaan gagal. Perintah `vpn down` menghentikan tunnel dan proxy. Jika koneksi hilang saat profil aktif, proxy hanya memiliki jalur tunnel profil tersebut.

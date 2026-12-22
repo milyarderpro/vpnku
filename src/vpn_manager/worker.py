@@ -27,9 +27,10 @@ def _proxy(action: str, profile: str, arguments: list[str]) -> None:
     if os.geteuid() == 0 or os.geteuid() != pwd.getpwnam("vpn-manager").pw_uid:
         raise VpnError("VPN Manager: proxy gagal.")
     if action == "socks-host" and len(arguments) == 1:
-        asyncio.run(socks.serve_host(profile, validate_proxy_port(arguments[0])))
+        port = validate_proxy_port(arguments[0])
+        asyncio.run(socks.run_until_stopped(socks.serve_host(profile, port)))
     elif action == "socks-namespace" and not arguments:
-        asyncio.run(socks.serve_namespace(profile))
+        asyncio.run(socks.run_until_stopped(socks.serve_namespace(profile)))
     else:
         raise VpnError("VPN Manager: proxy gagal.")
 

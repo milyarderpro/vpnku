@@ -1,0 +1,51 @@
+# Catatan pengujian Tahap 1
+
+## Pengujian teknis oleh implementer
+
+Pengujian memakai Ubuntu 24.04, Python 3.12 dan kernel WireGuard asli. Tes jaringan masuk ke namespace sementara sebelum mengubah antarmuka atau firewall. Dua peer WireGuard, DNS, dan layanan HTTPS cek IP berjalan secara lokal di lingkungan uji. Simpan kunci, alamat asli, tangkapan paket mentah dan data sesi di luar repositori.
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests/unit -v
+bash tests/integration/check-installer.sh
+bash tests/integration/run-isolated.sh
+```
+
+Tes kernel memerlukan dukungan `unshare` untuk user namespace, mount namespace dan network namespace. Siapkan `wg`, `microsocks`, `curl`, `openssl`, `ip` dan `nft` di lingkungan uji. Bila paket `wireguard-tools` dan `microsocks` diekstrak ke folder sementara, arahkan `VPN_MANAGER_TEST_BIN_DIR` ke folder yang berisi biner keduanya. Pengujian installer menjalankan skrip yang sama dua kali di filesystem sementara dengan `daemon-reload` tiruan, lalu memvalidasi tiga unit menggunakan `systemd-analyze verify`.
+
+| Skenario | Hasil |
+|---|---|
+| Masukan, izin, kode keluar JSON, simpan atomik, port dan kunci bentrok, pemulihan konfigurasi | Tes unit lulus memakai data tiruan. |
+| Instalasi ulang, izin berkas, satu aturan sudo, unit dan jaringan sebelum/sesudah | Lulus di lingkungan terisolasi dengan `daemon-reload` tiruan. |
+| Dua tunnel independen dengan alamat internal sama | Lulus memakai kernel WireGuard dan dua peer lokal yang aktif bersamaan. |
+| DNS melalui tunnel dan SOCKS5, IP HTTPS, kesiapan unik melalui CLI | Lulus dengan DNS dan sumber IP HTTPS lokal. Tes memakai jembatan admin serta laporan state systemd tiruan untuk mengakses CLI di lingkungan uji. |
+| Proxy mati, tunnel mati dengan proxy hidup, sesi lama dan permintaan baru | Lulus untuk kedua profil. Profil sebelah tetap merespons. |
+| IPv6, UDP SOCKS5, port selain loopback dan konflik port | Lulus di jaringan terisolasi. Permintaan IPv6 tanpa rute tunnel dan UDP ASSOCIATE ditolak. Port juga menolak koneksi ke alamat non-loopback serta bind kedua. |
+| Rute IPv4/IPv6, DNS dan firewall ruang jaringan luar | Snapshot sebelum dan sesudah cocok di uji installer dan uji kernel. |
+| Lifecycle unit systemd sungguhan dan tutup terminal | Belum teruji di sesi ini. systemd host tidak dapat diakses dan systemd dalam ruang uji tidak dapat menyelesaikan boot. |
+
+### Verifikasi lifecycle unit di Ubuntu uji
+
+Pada mesin Ubuntu uji yang menjalankan systemd, pasang VPN Manager dari akun pemilik. Gunakan dua konfigurasi WireGuard yang sudah disiapkan untuk lingkungan uji.
+
+1. Jalankan `vpn up` untuk dua profil. Pastikan tiga unit per profil terlihat aktif dengan `systemctl is-active vpn-manager@vpn01.service vpn-manager-socks@vpn01.service vpn-manager-proxy@vpn01.service`. Ganti `vpn01` sesuai nama profil.
+2. Tutup terminal yang menjalankan `vpn up`. Buka terminal baru, ulangi pemeriksaan unit dan jalankan `vpn ready <profil> --unique` pada kedua profil. Unit, port, DNS dan hasil IP diharapkan tetap berfungsi.
+3. Putuskan satu profil melalui `vpn down`, periksa layanan profil tersebut berhenti, lalu ulangi pemeriksaan untuk profil sebelah. Nyalakan ulang profil yang diputus dan periksa portnya masih sama.
+4. Di mesin uji, lakukan satu reboot dan pastikan port tiap profil masih tercatat. Sambungkan kembali secara manual dan periksa port aktual serta hasil IP.
+
+Bukti uji otomatis Tahap 1 memakai peer WireGuard lokal. IP publik Surfshark, perangkat LAN terpisah dan perilaku 1Browser punya checklist sendiri di bawah.
+
+## Pengujian manual 1Browser oleh pengguna
+
+Pakai dua konfigurasi Surfshark nyata dengan pasangan kunci berbeda dan dua profil browser khusus uji. Beri jeda agar koneksi baru benar-benar melewati jaringan. Periksa hasil setiap langkah dari kedua profil.
+
+| Langkah | Hasil yang diharapkan |
+|---|---|
+| Jalankan `vpn up` untuk dua profil dan cek `vpn ready <profil> --unique`. Catat perbandingan IP host dengan IP tunnel serta SOCKS5. Gunakan URL pemeriksa IP baru atau cache yang dinonaktifkan. | IP tunnel dan SOCKS5 cocok per profil. Kedua IP Surfshark berbeda. IP host tetap sama sebelum dan sesudah kedua profil tersambung. |
+| Atur M1 dan M2 lewat pengaturan SOCKS5 bawaan sesuai [panduan mulai](QUICK_START.md#3-atur-dan-verifikasi-1browser-secara-manual). Buka halaman cek IP seperti `https://api.ipify.org/` dari tiap profil. | M1 menunjukkan IP vpn01 dan M2 menunjukkan IP vpn02. Hasil keduanya berbeda. |
+| Dari tiap profil, gunakan halaman cek DNS dan WebRTC atau endpoint uji milikmu. Pakai nama domain baru agar DNS tidak diambil dari cache. Periksa juga tujuan IPv6 dan UDP/QUIC. Amati koneksi 1Browser pada antarmuka fisik selama uji. | DNS mengikuti resolver VPN, tanpa kueri browser langsung lewat host. IP internet asli tidak muncul lewat WebRTC atau IPv6. Trafik browser UDP/QUIC tidak keluar langsung. Halaman dapat memakai TCP jika QUIC tidak tersedia lewat SOCKS5. |
+| Hentikan proxy M1 dengan `vpn proxy stop vpn01` saat tunnelnya masih aktif. Coba halaman baru dan aliran lama. Pulihkan dengan `vpn proxy start vpn01`. Ulangi untuk M2. | Sesi yang terdampak berhenti dan halaman baru gagal. Profil sebelah tetap berjalan. Setelah pulih, IP masih cocok dengan profil yang dipakai. |
+| Di PC uji, turunkan antarmuka tunnel satu profil dengan proxy tetap menyala. Ganti nama antarmuka sesuai nama profil, misalnya `sudo ip -n vpm-vpn01 link set dev vpm-vpn01 down`. Uji halaman baru dan aliran lama. Pulihkan lewat `vpn restart vpn01`, lalu ulangi untuk M2. | SOCKS5 gagal meneruskan trafik profil yang putus. Permintaan tidak keluar lewat IP asli. Profil sebelah tetap berfungsi. |
+| Tutup terminal, mulai ulang browser, lalu uji kembali. Ganti konfigurasi satu profil dengan `vpn replace` dan bandingkan ulang IP. | Koneksi yang dikelola systemd bertahan saat terminal ditutup. Nama profil dan port tetap setelah ganti konfigurasi, dan profil lain tetap berjalan. |
+| Dari perangkat lain di LAN yang kamu kelola, coba sambung ke IP LAN komputer pada kedua port proxy. Ulangi lewat Tailscale bila dipakai. | Kedua koneksi ditolak atau tidak dapat tersambung. Browser di komputer yang menjalankan VPN Manager dapat memakai alamat loopback. |
+
+Catat tanggal, versi 1Browser, pengaturan proxy, tahap yang lulus, dan ringkasan paket yang terlihat. Jika muncul trafik browser langsung, tandai integrasi browser belum lulus dan simpan bukti yang sudah disamarkan. Gunakan hasil uji browser ini sebagai syarat sebelum mulai memakai profil untuk pekerjaan yang memerlukan isolasi.

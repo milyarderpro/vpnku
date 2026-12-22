@@ -76,5 +76,7 @@ def change_lock(path: Path = LOCK_FILE, *, shared: bool = False) -> Iterator[Non
             mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
             fcntl.flock(lock, mode | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise BusyError("Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi.") from None
+            raise BusyError(
+                "Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi."
+            ) from None
         yield

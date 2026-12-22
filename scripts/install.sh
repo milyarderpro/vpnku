@@ -27,7 +27,13 @@ exec 9>/run/vpn-manager/changes.lock
 flock -n 9 || { echo "Ada perubahan VPN yang masih berjalan. Coba lagi." >&2; exit 4; }
 
 if [[ -e "$settings_file" ]]; then
-    installed_uid="$(/usr/bin/python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["owner_uid"])' "$settings_file")"
+    installed_uid="$(/usr/bin/python3 -I -c '
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as settings:
+    print(json.load(settings)["owner_uid"])
+' "$settings_file")"
     if [[ "$installed_uid" != "$owner_uid" ]]; then
         echo "Jalankan installer dari akun pemilik VPN Manager yang terdaftar." >&2
         exit 3

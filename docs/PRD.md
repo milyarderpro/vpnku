@@ -8,7 +8,7 @@
 
 Pengguna bisa membuka beberapa profil 1Browser dengan jalur internet berbeda, memakai satu VPN utama untuk sistem, dan memilih aplikasi atau tujuan yang boleh memakai IP asli. Semua dikelola dari terminal dengan perintah yang sama di PC dan VPS. Setiap mesin memiliki pengaturan sendiri.
 
-Prioritas pertama adalah membuat dua profil browser bisa dipakai secara bersamaan di PC. Versi uji ini boleh dipakai setelah lulus pengujian browser. Perlindungan seluruh sistem baru tersedia setelah tahap VPN utama selesai. Rilis v1.0 mencakup kedua mesin, pengecualian, dan pemulihan akses jarak jauh.
+Prioritas pertama adalah membuat dua profil browser bisa dipakai secara bersamaan di PC. Implementer menguji fungsi WireGuard, namespace, SOCKS5, DNS, pemeriksaan IP dan isolasi melalui CLI serta pengujian terisolasi. Pengguna menjalankan uji manual 1Browser. Integrasi browser siap dipakai setelah pengujian manual lulus. Perlindungan seluruh sistem baru tersedia setelah tahap VPN utama selesai. Rilis v1.0 mencakup kedua mesin, pengecualian, dan pemulihan akses jarak jauh.
 
 ### Pengguna dan hak akses
 
@@ -46,7 +46,7 @@ Contoh berikut menunjukkan satu mesin. Nama, kota, dan port bisa diganti. Lokasi
 | F02 | Kelola profil | Bisa impor, lihat, ubah label, ganti konfigurasi, hubungkan, putuskan, sambungkan ulang dan hapus. Tolak nama, kunci aktif, berkas atau port yang bentrok. Penggantian gagal mempertahankan konfigurasi lama. |
 | F03 | VPN profil independen | Minimal dua profil dan satu VPN utama bisa aktif bersamaan. Mematikan satu koneksi tidak mengubah jalur koneksi lain. Menutup terminal tidak mematikan layanan. |
 | F04 | SOCKS5 lokal tetap | Satu port per profil tambahan. Port tetap setelah ganti lokasi atau reboot. Tidak bisa diakses dari LAN, Tailscale atau internet. Proxy tidak memiliki jalan keluar cadangan. |
-| F05 | Integrasi 1Browser | M1 dan M2 menunjukkan IP proxy masing-masing. Saat proxy atau VPN M1 mati, permintaan baru M1 gagal dan M2 tetap bekerja. Uji DNS, WebRTC, IPv6 dan UDP/QUIC wajib dicatat. |
+| F05 | Integrasi 1Browser | Pada uji manual pengguna, M1 dan M2 menunjukkan IP proxy masing-masing. Saat proxy atau VPN M1 mati, permintaan baru M1 gagal dan M2 tetap bekerja. Pengguna mencatat hasil DNS, WebRTC, IPv6 dan UDP/QUIC. |
 | F06 | VPN utama | Maksimal satu profil utama. Aplikasi umum dan internet Docker bridge melewatinya. Permintaan lokal tetap lokal. Profil yang sedang dipakai proxy tidak bisa langsung dijadikan utama. |
 | F07 | Blokir saat putus | Setelah perlindungan utama diaktifkan, putus manual, gangguan, restart layanan dan reboot tidak membuka internet langsung untuk trafik yang dilindungi. DNS mengikuti jalur terkait. Blokir IPv6 internet jika tidak didukung. |
 | F08 | Pengecualian | Bisa tambah, lihat, nonaktifkan, aktifkan dan hapus aturan aplikasi, IP dan subnet. Pengguna melihat peringatan IP asli. Aturan Direct tidak berlaku pada profil terisolasi. |
@@ -89,7 +89,7 @@ Dashboard membedakan profil nonaktif, sedang menyambung, sedang diperiksa, sehat
 - Bandingkan IP terverifikasi semua profil aktif di mesin yang sama, termasuk utama. Berkas atau kota berbeda tidak menjamin IP berbeda. Jika ada hasil yang belum diketahui, pemeriksaan keunikan belum lulus.
 - Mode **Normal** melanjutkan koneksi setelah perubahan IP. **Notify** juga menampilkan peringatan dan menjadi pilihan awal. **Strict** menahan trafik pengguna saat verifikasi dan saat IP berbeda dari IP yang disetujui. Pemilik menyetujui IP pertama dan setiap perubahan berikutnya. Simpan IP acuan melewati reboot. Hanya pemeriksaan terkontrol yang boleh berjalan selama blokir.
 - Strict tidak menjamin IP statis. Perubahan di tengah sesi bisa terjadi sebelum pemeriksaan berikutnya. Saat perubahan terdeteksi, blokir juga aliran pengguna yang sudah terbuka. Jangan menyetujui IP baru otomatis.
-- Status siap membutuhkan koneksi, DNS, perlindungan jalur dan hasil IP yang masih berlaku, ditambah proxy sehat bila dikonfigurasi. Mode Strict memerlukan persetujuan yang cocok. Tambahkan syarat IP unik hanya ketika diminta. Status ini tidak mencakup hasil pengujian manual browser.
+- Status siap membutuhkan koneksi, DNS, perlindungan jalur dan hasil IP yang masih berlaku, ditambah proxy sehat bila dikonfigurasi. Mode Strict memerlukan persetujuan yang cocok. Tambahkan syarat IP unik hanya ketika diminta. Kesiapan CLI dan hasil uji manual browser dicatat terpisah.
 
 ## 6. Antarmuka produk
 
@@ -143,7 +143,9 @@ Keluaran JSON berisi satu objek tanpa dekorasi. Gunakan kode keluar 0 untuk oper
 
 ## 8. Batas rilis
 
-**Versi uji browser** memerlukan dua profil nyata, IP berbeda, bukti tidak ada perpindahan jalur saat putus, port lokal tertutup dari luar dan jaringan host tetap seperti semula.
+**Implementasi teknis Tahap 1** dapat ditutup setelah checklist teknis lulus. Dua peer WireGuard sungguhan di namespace uji dapat memakai DNS dan pemeriksa IP HTTPS lokal sebagai bukti teknis. Implementer menyiapkan panduan dan tidak membuka, menjalankan, atau mengubah 1Browser.
+
+**Kelayakan integrasi browser** ditentukan oleh uji manual pengguna dengan dua profil Surfshark nyata, IP berbeda, bukti isolasi saat putus, port lokal tertutup dari luar dan jaringan host tetap seperti semula. Gunakan [panduan uji manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
 
 **Rilis v1.0** memerlukan seluruh F01–F15 lulus pada lingkungan yang sesuai, termasuk uji reboot, kegagalan jaringan, pemulihan otomatis dan login baru di VPS. Kegagalan isolasi, kebocoran kunci, IP asli keluar tanpa izin atau akses admin hilang menghalangi rilis.
 

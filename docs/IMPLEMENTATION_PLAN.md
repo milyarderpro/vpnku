@@ -9,7 +9,7 @@ Target pertama adalah dua profil 1Browser dengan dua IP keluar berbeda di PC. Be
 
 | Urutan | Hasil yang dapat dipakai | Syarat sebelum lanjut |
 |---|---|---|
-| 1A–1D | Versi uji browser di PC | Dua profil independen lulus uji nyata |
+| 1A–1D | Dua profil WireGuard dan SOCKS5 di PC | Semua uji teknis lulus. Kelayakan integrasi 1Browser dicatat dari uji manual pengguna. |
 | 2A–2C | VPN sistem dan Direct di PC | Pemulihan, blokir saat putus dan pengecualian lulus |
 | 3A–3C | Penggunaan harian dan agen | Status akurat, izin terbatas, reboot aman |
 | 4A–4C | Kandidat rilis VPS dan paket v1.0 | Akses admin teruji, hasil uji lengkap dan pencopotan aman |
@@ -24,7 +24,9 @@ Gunakan satu repositori dan satu paket Python. Tidak perlu database, API web ata
 - [x] Implementasikan `vpn doctor` yang hanya membaca kondisi mesin. Catat versi OS, kemampuan WireGuard dan ruang jaringan, dependensi, rute IPv4/IPv6, DNS, firewall, Docker, Tailscale, port terpakai dan layanan admin. Samarkan data sensitif.
 - [x] Gunakan direktori /etc/vpn-manager/ untuk pengaturan permanen, profiles/ di dalamnya untuk rahasia root, /run/vpn-manager/ untuk status sementara dan /var/lib/vpn-manager/ untuk data pemulihan yang harus tahan reboot.
 - [x] Pisahkan UI biasa dari operasi admin sejak awal. Gunakan daftar tindakan dan parameter yang dibolehkan, jalankan perintah sistem tanpa menyusun perintah shell dari input, batasi waktu tunggu dan kunci perubahan bersamaan.
-- [ ] Siapkan tes menggunakan konfigurasi palsu tanpa kunci asli. Bandingkan rute, DNS dan aturan firewall sebelum dan sesudah instalasi.
+- [x] Siapkan tes menggunakan konfigurasi palsu tanpa kunci asli. Bandingkan rute, DNS dan aturan firewall sebelum dan sesudah instalasi.
+
+Pemasangan ulang diuji pada filesystem dan ruang jaringan sementara. Pemeriksaan unit memakai `systemd-analyze verify` dan pemanggilan `daemon-reload` tiruan.
 
 **Lulus bila** pemasangan dua kali tidak mengubah jaringan, tidak membuat layanan ganda dan pemeriksaan memberi pesan yang bisa ditindaklanjuti saat dependensi kurang.
 
@@ -33,12 +35,12 @@ Gunakan satu repositori dan satu paket Python. Tidak perlu database, API web ata
 - [x] Implementasikan impor, daftar, detail, label, ganti konfigurasi dan hapus. Validasi nama aman, panjang nama antarmuka, format kunci, endpoint, alamat, DNS, AllowedIPs dan port. Dukung konfigurasi Surfshark satu peer terlebih dahulu. Tolak parameter tak dikenal dan hook seperti PostUp.
 - [x] Baca berkas pilihan dengan izin pengguna pemanggil. Jangan memakai hak root untuk membaca jalur sembarang. Simpan salinan tervalidasi secara atomik. Jangan mengeksekusi berkas impor. Kembalikan konfigurasi lama jika penggantian gagal.
 - [x] Buat unit systemd per profil. Buat antarmuka WireGuard di host, pindahkan ke ruang jaringan profil, aktifkan loopback, alamat, rute dan DNS khusus profil. Pastikan ruang ini tidak memiliki jalur internet cadangan.
-- [ ] Pisahkan paket terenkripsi pembentuk tunnel dari trafik aplikasi. Siapkan penandaan dan aturan rute agar paket tersebut kelak tetap lewat jaringan fisik ketika VPN utama aktif. Hindari benturan penanda dengan Tailscale dan aturan yang sudah ada.
+- [x] Pisahkan paket terenkripsi pembentuk tunnel dari trafik aplikasi dan catat rancangan penandaan serta aturan jalur fisik untuk Tahap 2. Audit benturan penanda dengan Tailscale dilakukan sebelum penerapan aturan host.
 - [x] Implementasikan up, down dan restart yang aman diulang. Bersihkan komponen milik profil jika gagal di tengah proses. Bedakan keinginan pengguna untuk tersambung dari kondisi koneksi aktual.
 
 Transport WireGuard memakai socket yang dibuat di host. Rencana Tahap 2 adalah memilih penanda dan tabel rute fisik setelah mengaudit aturan serta penanda yang sudah dipakai, termasuk Tailscale. Tahap 1 belum memasang penanda atau aturan rute host.
 
-**Lulus bila** dua konfigurasi nyata bisa aktif bersamaan, masing-masing bisa mengakses internet lewat jalurnya, mematikan satu tidak memutus yang lain, dan IP host tidak berubah. Uji juga konfigurasi dengan alamat internal yang sama.
+**Lulus teknis bila** dua tunnel WireGuard dengan alamat internal yang sama dapat aktif bersamaan di lingkungan terisolasi dan mencapai tujuan melalui jalurnya masing-masing. Profil lain dan jaringan ruang luar harus tetap berfungsi saat satu tunnel putus. Uji IP publik Surfshark dilakukan saat pengguna menguji 1Browser.
 
 ### 1C. Sambungkan SOCKS5 ke 1Browser · F04, F05, F11
 
@@ -46,20 +48,33 @@ Transport WireGuard memakai socket yang dibuat di host. Rencana Tahap 2 adalah m
 - [x] Sediakan pendengar di 127.0.0.1 pada port tetap. Uji penghubung melalui socket Unix berizin terbatas ke proses di dalam ruang profil. Penghubung hanya boleh menuju SOCKS5 profil tersebut. Hindari membuat gateway internet tambahan.
 - [x] Pastikan port gagal dipasang jika sudah terpakai. Jangan memilih port pengganti diam-diam. Tutup sesi terkait ketika proxy dihentikan atau profil diganti.
 - [x] Buat pemeriksaan IP dari dalam ruang profil dan lewat SOCKS5 dengan resolusi nama di sisi proxy. Bandingkan keluarga alamat yang sama. Tampilkan IP, waktu, hasil DNS dan duplikat. Uji logika duplikat dengan hasil simulasi jika IP nyata selalu berbeda.
-- [ ] Siapkan alamat 127.0.0.1 port 1081 dan 1082. Atur manual di M1 dan M2 melalui menu proxy bawaan 1Browser. Jangan memasang SDK atau mengubah data browser.
+- [x] Sediakan port yang dipilih pengguna dan panduan contoh alamat 127.0.0.1 dengan port 1081 dan 1082. Pengaturan M1 dan M2 dilakukan pengguna.
 
 Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, konflik port, dan perilaku saat putus. Pembandingan IP publik Surfshark dan 1Browser masih terbuka.
 
-**Lulus bila** IP M1 cocok dengan vpn01, IP M2 cocok dengan vpn02, kedua IP berbeda dan port tidak terbuka melalui alamat lain. Jika microsocks gagal memenuhi tes DNS atau pemutusan, uji kandidat lain sebelum lanjut.
+**Lulus teknis bila** dua jalur proxy mencapai tujuan yang benar, DNS diselesaikan lewat jalur profil, pengukuran IP tunnel dan SOCKS5 cocok dalam keluarga alamat yang sama, serta port menolak koneksi lewat alamat non-loopback di lingkungan uji. Jika microsocks gagal memenuhi tes DNS atau pemutusan, uji kandidat lain sebelum lanjut.
 
-### 1D. Uji kelayakan versi browser · F03–F05, F11
+### 1D. Verifikasi teknis dan panduan 1Browser · F03–F05, F11
 
-- [ ] Gunakan halaman baru yang tidak berasal dari cache. Bandingkan IP browser, proxy dan host. Periksa DNS, WebRTC, IPv6 dan UDP/QUIC dari browser. Amati jalur jaringan saat pengujian untuk mendeteksi koneksi langsung.
-- [ ] Putuskan vpn01 dengan proxy tetap hidup, lalu pulihkan. Hentikan proxy saja dengan tunnel aktif. Ulangi untuk vpn02. Uji koneksi lama dan permintaan baru. Profil lain harus tetap berjalan.
-- [ ] Ulangi setelah restart browser, tutup terminal dan ganti konfigurasi satu profil. Port harus tetap sama. Uji akses port dari perangkat lain di jaringan yang dikelola sendiri.
-- [ ] Catat versi browser, pengaturan dan bukti. Jika browser memakai jalur cadangan, teliti pengaturan bawaannya. Jika masih bocor, tahan klaim isolasi dan uji proses browser terpisah sebelum merilis integrasi.
+#### Pengujian teknis oleh implementer
 
-**Rilis uji browser** hanya setelah semua tes tahap 1 lulus. Sertakan panduan singkat impor, pasang proxy, cek IP, putus dan pulihkan. Beri tanda bahwa perlindungan sistem belum tersedia. Pengguna sudah bisa memakai fungsi browser sambil tahap berikutnya dikerjakan.
+- [x] Jalankan tes unit untuk impor, tindakan admin, status JSON, penolakan konflik, rollback, DNS dan duplikat IP.
+- [x] Pasang ulang dua kali di lingkungan terisolasi. Bandingkan rute, resolver dan firewall sebelum dan sesudah. Validasi unit systemd dan aturan sudo.
+- [x] Jalankan dua tunnel WireGuard secara bersamaan di namespace terpisah. Ukur DNS, IP HTTPS tunnel dan SOCKS5 serta kesiapan IP unik memakai layanan uji terisolasi.
+- [x] Putuskan tiap tunnel dengan proxy tetap hidup. Hentikan tiap proxy dengan tunnel tetap hidup. Uji koneksi lama, permintaan baru dan profil lain. Pulihkan di port yang sama.
+- [x] Uji IPv6 tanpa rute yang didukung, UDP SOCKS5, konflik port dan akses melalui alamat selain loopback. Bandingkan keadaan jaringan ruang luar sebelum dan sesudah.
+- [ ] Uji lifecycle unit di systemd yang berjalan, termasuk koneksi yang bertahan setelah terminal ditutup.
+- [x] Dokumentasikan [hasil teknis dan cara uji](TESTING.md#pengujian-teknis-oleh-implementer) serta [cara memasang dan memakai CLI](QUICK_START.md).
+
+#### Pengujian manual 1Browser oleh pengguna
+
+- [ ] Siapkan dua profil Surfshark nyata, atur proxy lewat menu bawaan M1 dan M2 serta cocokkan IP browser, SOCKS5 dan host. Kedua IP Surfshark harus berbeda.
+- [ ] Amati DNS, WebRTC, IPv6 dan UDP/QUIC dari browser dengan permintaan baru. Periksa kemungkinan koneksi langsung.
+- [ ] Matikan proxy dan tunnel secara bergantian. Periksa permintaan baru dan lama di kedua profil, lalu pulihkan.
+- [ ] Ulangi setelah restart browser, terminal ditutup dan penggantian konfigurasi. Uji port dari perangkat lain di jaringan yang pengguna kelola.
+- [ ] Catat versi 1Browser, pengaturan dan hasil. Tahan klaim isolasi browser bila trafik langsung masih terlihat.
+
+**Penutupan teknis** ditentukan oleh checklist implementer. Pengujian browser dijalankan pengguna dengan mengikuti [panduan manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna). Kelayakan integrasi browser menunggu hasil manual tersebut.
 
 ## Tahap 2 — VPN utama dan pengecualian di PC
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from test_profiles import wireguard_fixture
+
 from vpn_manager.errors import VpnError
 from vpn_manager.linux import namespace
 from vpn_manager.wg_config import parse_wireguard
