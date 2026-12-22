@@ -90,6 +90,39 @@ class ReplacementTests(unittest.TestCase):
         connections.recover_replacement(self.store, self.old.name)
         self.assertEqual(self.store.get(self.old.name), self.old)
 
+    def test_cleanup_failure_leaves_the_old_configuration_available(self):
+        original_unlink = Path.unlink
+
+        def fail_backup_unlink(path, *args, **kwargs):
+            if path.name == "profile-a.previous.json":
+                raise PermissionError("cannot remove backup")
+            return original_unlink(path, *args, **kwargs)
+
+        with (
+            patch.object(Path, "unlink", fail_backup_unlink),
+            self.assertRaisesRegex(VpnError, "penutupan catatan pemulihan gagal"),
+        ):
+            connections.replace_config(self.store, self.old, self.data, Mock(return_value=True))
+
+        saved = self.store.get(self.old.name)
+        self.assertTrue(saved.replacement_pending)
+        self.assertEqual(saved.wireguard, parse_wireguard(self.data))
+        self.assertEqual(self.store.restore_previous(self.old.name), self.old)
+
+    def test_backup_stays_available_when_disk_restore_and_service_stop_fail(self):
+        self.stop.side_effect = [None, VpnError("stop failed")]
+        verify = Mock(return_value=False)
+        with (
+            patch.object(self.store, "restore_previous", side_effect=VpnError("write failed")),
+            self.assertRaisesRegex(VpnError, "berkas profil belum pulih.*mungkin masih aktif"),
+        ):
+            connections.replace_config(self.store, self.old, self.data, verify)
+        self.start.assert_called_once()
+        self.stop.side_effect = None
+        reloaded = ProfileStore(self.directory)
+        connections.recover_replacement(reloaded, self.old.name)
+        self.assertEqual(reloaded.get(self.old.name), self.old)
+
     def test_check_stopped_rejects_lingering_namespace_or_unit(self):
         self.state.side_effect = ["inactive", "active"]
         with self.assertRaisesRegex(VpnError, "Unit profil masih berjalan"):

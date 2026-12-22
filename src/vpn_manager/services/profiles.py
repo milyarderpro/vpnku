@@ -122,8 +122,9 @@ class ProfileStore:
         return previous
 
     def finish_replacement(self, name: str) -> None:
+        # The active profile is already durable. Unlinking is the commit point:
+        # if interrupted, a backup that reappears can safely trigger recovery.
         self._backup_path(name).unlink()
-        config.sync_directory(self.directory)
 
     def relabel(self, name: str, label: str) -> Profile:
         profile = replace(self.get(name), label=validate_label(label))
