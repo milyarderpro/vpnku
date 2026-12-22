@@ -5,14 +5,9 @@ repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 
-cp "$(command -v systemctl)" "$scratch/systemctl-real"
 cat > "$scratch/systemctl" <<'SHIM'
 #!/bin/bash
-if [[ $# == 1 && "$1" == daemon-reload ]]; then
-    exit 0
-fi
-[[ "$*" == "--no-reload enable vpn-manager-recovery-boot.service" ]] || exit 1
-exec "$VPN_MANAGER_TEST_SYSTEMCTL" --root=/ "$@"
+[[ $# == 1 && "$1" == daemon-reload ]]
 SHIM
 chmod 0755 "$scratch/systemctl"
 
@@ -21,7 +16,6 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         for mountpoint in /etc /run /var/lib /usr/local; do
             mount -t tmpfs -o mode=755 tmpfs "$mountpoint"
         done
-        export VPN_MANAGER_TEST_SYSTEMCTL="$2/systemctl-real"
         mount --bind "$2/systemctl" /usr/bin/systemctl
         mkdir -p /etc/systemd/system /etc/sudoers.d
         printf "%s\n" \
@@ -54,7 +48,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
         test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 5
         test -f /etc/systemd/system/vpn-manager-recovery@.timer
-        test -L /etc/systemd/system/multi-user.target.wants/vpn-manager-recovery-boot.service
+        test ! -L /etc/systemd/system/multi-user.target.wants/vpn-manager-recovery-boot.service
         test "$(ls -A /etc/sudoers.d)" = vpn-manager
         /usr/local/bin/vpn doctor --no-color > "$2/doctor.txt"
         grep -q WireGuard "$2/doctor.txt"

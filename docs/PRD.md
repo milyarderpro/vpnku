@@ -36,7 +36,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 
 - Satu pemilik tepercaya per mesin. Aplikasi lokal dapat memakai loopback. Operasi jaringan berizin tinggi memeriksa pemanggil dan tindakan. Perubahan utama, Direct, hapus dan pemulihan khusus pemilik. Jangan memberikan sudo bebas atau kunci ke agen. JSON bukan pembatas izin.
 - Simpan kunci di direktori root 0700, berkas 0600. Jangan tampilkan rahasia di log, argumen, JSON atau Git. Kunci transaksi dan simpan secara atomik. Pertahankan Netplan, gateway dan aturan pihak lain.
-- Rilis PC mensyaratkan bukti pada PC untuk jalur utama, isolasi, Direct, boot dan pemulihan. VPS punya syarat terpisah. Kebocoran, kehilangan akses admin, rahasia terlihat atau status siap yang salah menghalangi rilis terkait.
+- Instalasi biasa tidak mengaktifkan layanan boot baru atau mengubah jalur jaringan. Rilis PC mensyaratkan bukti di VM Ubuntu yang mewakili PC untuk jalur utama, isolasi, Direct, boot dan pemulihan. VPS punya syarat terpisah. Kebocoran, kehilangan akses admin, rahasia terlihat atau status siap yang salah menghalangi rilis terkait.
 - Pengujian browser tidak menghambat pengerjaan VPN. Klaim keamanan 1Browser menunggu [uji pengguna](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
 
 **Di luar MVP** · Penguncian dan persetujuan IP, pemantauan IP berkala, rotasi, pengecualian domain, peluncuran aplikasi lewat profil VPN tambahan, aturan per kontainer, dashboard baru, SDK browser, sinkronisasi, backup umum dan pembaruan otomatis. Salinan pemulihan transaksi tetap wajib.

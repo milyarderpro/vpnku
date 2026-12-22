@@ -10,6 +10,12 @@ Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahas
 4. Centang hanya yang terbukti. Catat hasil singkat di plan atau tautkan bukti di [TESTING.md](docs/TESTING.md) tanpa menduplikasi. Perbarui panduan bila cara pakai berubah, README bila struktur berubah dan PRD bila keputusan produk berubah.
 5. Periksa diff, berkas baru dan rahasia. Kelompokkan perubahan yang sudah diuji dalam satu commit lokal per subtahap implementasi, kecuali diminta lain. Jangan push tanpa instruksi. Laporkan hasil, tes, sisa risiko dan tindakan pengguna bila diperlukan. Hindari daftar panjang dan log mentah.
 
+## Batas pengujian dan pemasangan
+
+- PC kerja dan VPS aktif bukan mesin uji. AI tidak boleh reboot, shutdown, memutus koneksi aktif atau mengubah boot, rute, DNS maupun firewall di sana untuk pengujian. Jangan meminta pengguna melakukan hal tersebut sebagai jalan pintas.
+- Pengujian sistem yang berdampak luas hanya di VM uji terpisah yang disetujui pengguna. Jika belum tersedia, tandai tertunda dan lanjutkan pekerjaan terisolasi. Pengujian boot dilakukan sekali saat perlindungan sistem siap diuji. AI tidak memulai reboot perangkat pengguna.
+- Instalasi dan pembaruan tidak boleh mengaktifkan layanan boot baru, VPN utama atau Direct secara otomatis. Pisahkan aktivasi dari instalasi. Perubahan jaringan nyata membutuhkan persetujuan spesifik pengguna, pratinjau dampak dan pemulihan yang sudah terbukti.
+
 ## Pembagian tugas
 
 - **AI** menguji CLI, JSON, WireGuard, DNS, SOCKS5 dan isolasi melalui tes teknis. Berikan alamat proxy lengkap dan hasil pemeriksaan secukupnya.

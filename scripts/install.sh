@@ -77,7 +77,6 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
 fi
 install -m 0644 "$source_dir/systemd/nsswitch.conf" "$app_dir/nsswitch.conf"
 install -m 0644 "$source_dir/systemd/"*.service "$source_dir/systemd/"*.timer /etc/systemd/system/
-systemctl --no-reload enable vpn-manager-recovery-boot.service
 systemctl daemon-reload
 
 sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"

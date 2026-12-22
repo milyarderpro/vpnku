@@ -90,8 +90,6 @@ Pada 22 Desember 2026, pengguna memasang pembaruan di PC. `vpn status` menampilk
 
 ## Tahap 2A
 
-67 tes unit lulus, termasuk 13 tes pemulihan dengan systemd tiruan dan perubahan ID boot simulasi. Ruff, sintaks Bash, pemasangan dua kali di lingkungan terisolasi dan validasi unit dengan systemd-analyze verify lulus. Installer uji membuat tautan layanan boot di sistem berkas sementara. Hasil ini belum membuktikan timer berjalan atau urutan boot nyata.
+67 tes unit lulus, termasuk 13 tes pemulihan dengan systemd tiruan dan perubahan ID boot simulasi. Ruff, sintaks Bash, pemasangan dua kali di lingkungan terisolasi dan validasi unit dengan systemd-analyze verify lulus. Tes regresi membuktikan installer lama mengaktifkan layanan boot secara otomatis di lingkungan sementara. Setelah perbaikan, dua pemasangan tidak mengaktifkan layanan boot baru. Tes hanya mengizinkan pemuatan ulang definisi unit.
 
-**Tertunda di mesin uji terpisah** · Ikuti [panduan lokal](QUICK_START.md#5-pemulihan-lokal-tahap-2a). Catat kondisi awal penanda dari pratinjau. Mulai tes lalu tutup terminal tanpa konfirmasi. Setelah 180 detik dan waktu eksekusi layanan, pastikan pratinjau kembali ke kondisi awal. Ulangi dengan konfirmasi dan pastikan perubahan bertahan setelah batas waktu. Tolak ID lama. Mulai tes lain, reboot sebelum batas waktu lalu periksa journal unit vpn-manager-recovery-boot dan kondisi penanda. Uji rollback manual dan pemulihan darurat. Jangan menguji pada PC aktif.
-
-Layanan boot uji dijadwalkan sebelum network-pre.target. Kegagalan memulihkan penanda tidak memaksa mesin ke mode darurat. Sebelum menerapkan rute utama, buktikan perlindungan trafik sejak boot secara terpisah.
+Tidak ada uji reboot di Tahap 2A. Sebelum aktivasi jaringan nyata, uji timer di VM terpisah dengan mengikuti [panduan lokal](QUICK_START.md#5-pemulihan-lokal-tahap-2a). Tutup CLI dan pastikan kondisi awal kembali setelah batas waktu. Ulangi dengan konfirmasi dan pastikan perubahan bertahan. Pengujian boot digabung dengan uji perlindungan sistem saat fitur siap. Jangan gunakan PC kerja atau VPS aktif.

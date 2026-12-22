@@ -78,7 +78,7 @@ Selama ada pemulihan tertunda, VPN Manager menahan impor dan penggantian konfigu
 
 ## 5. Pemulihan lokal Tahap 2A
 
-Gunakan di mesin uji setelah pemasangan versi 2A. Perintah ini hanya mengubah penanda privat di /var/lib/vpn-manager/. Belum ada pemulihan rute, firewall atau VPN utama.
+Khusus VM uji terpisah. Instalasi biasa tidak mengaktifkan layanan boot. Pratinjau tersedia tanpa aktivasi. Tes yang mengubah penanda akan ditolak jika layanan pemulihan boot belum diaktifkan secara terpisah di VM. Jangan mengaktifkannya di PC kerja. Perintah ini hanya mengubah penanda privat di /var/lib/vpn-manager/. Belum ada pemulihan rute, firewall atau VPN utama.
 
 1. Lihat pratinjau dengan `vpn recovery test --dry-run`.
 2. Jalankan `vpn recovery test` dan simpan ID yang muncul. Timer dipasang sebelum penanda diubah.
