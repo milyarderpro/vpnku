@@ -63,7 +63,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
                "$units/$guard" /etc/sudoers.d/vpn-manager /var/lib/vpn-manager/main.json)
         sha256sum "${files[@]}" > "$2/installed"
         cp /run/systemctl.log "$2/systemctl.log"
-        printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled             > /run/nftables.state
+        printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled > /run/nftables.state
         rc=0
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh" > "$2/refusal" 2>&1 || rc=$?
         test "$rc" -eq 1
@@ -73,7 +73,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         for manager in NetworkManager.service systemd-networkd.service; do
             test ! -L "$units/$manager.requires/$guard"
         done
-        printf "%s\n" LoadState=masked ActiveState=inactive UnitFileState=masked             > /run/nftables.state
+        printf "%s\n" LoadState=masked ActiveState=inactive UnitFileState=masked > /run/nftables.state
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
         cmp "$1/scripts/vpn-manager-worker" /usr/local/libexec/vpn-manager-worker
         cmp "$1/systemd/$guard" "$units/$guard"

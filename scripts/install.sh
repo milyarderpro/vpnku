@@ -63,6 +63,7 @@ raise SystemExit(nftables_service_state() != "compatible")
     fi
 fi
 
+install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
 chmod 0600 /var/lib/vpn-manager/recovery.lock
 if [[ ! -e "$settings_file" ]]; then
     settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
