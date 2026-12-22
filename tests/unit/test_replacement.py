@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager.errors import VpnError
-from vpn_manager.services import connections
+from vpn_manager.services import connections, proxy
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
 
@@ -37,6 +37,43 @@ class ReplacementTests(unittest.TestCase):
         self.assertEqual(saved.port, self.old.port)
         self.assertEqual(saved.label, self.old.label)
         self.start.assert_called_once()
+
+    def _simulate_pending_rollback(self) -> ProfileStore:
+        self.stop.side_effect = [None, VpnError("stop failed")]
+        with self.assertRaisesRegex(VpnError, "pengganti mungkin masih aktif"):
+            connections.replace_config(self.store, self.old, self.data, Mock(return_value=False))
+        self.stop.side_effect = None
+        return ProfileStore(self.directory)
+
+    def test_pending_rollback_blocks_import_until_recovery(self):
+        store = self._simulate_pending_rollback()
+        for data in (self.data, wireguard_fixture(3)):
+            with self.subTest(), self.assertRaisesRegex(VpnError, "vpn down profile-a"):
+                store.add("other", data, "", "18002")
+        self.assertFalse((self.directory / "other.json").exists())
+        connections.recover_replacement(store, self.old.name)
+        imported = store.add("other", self.data, "", "18002")
+        self.assertEqual(imported.wireguard, parse_wireguard(self.data))
+
+    def test_pending_rollback_blocks_replacement_before_stopping_other_profile(self):
+        other = self.store.add("other", wireguard_fixture(3), "", "18002")
+        store = self._simulate_pending_rollback()
+        self.stop.reset_mock()
+        with self.assertRaisesRegex(VpnError, "vpn down profile-a"):
+            connections.replace_config(store, other, self.data, Mock(return_value=True))
+        self.stop.assert_not_called()
+        self.assertEqual(store.get(other.name), other)
+        connections.recover_replacement(store, self.old.name)
+        updated = connections.replace_config(store, other, self.data, Mock(return_value=True))
+        self.assertEqual(updated.wireguard, parse_wireguard(self.data))
+
+    def test_pending_rollback_allows_port_change_on_unrelated_stopped_profile(self):
+        other = self.store.add("other", wireguard_fixture(3), "", "18002")
+        store = self._simulate_pending_rollback()
+        updated = proxy.set_port(store, other, "18003")
+        self.assertEqual(store.get(other.name).port, 18003)
+        self.assertEqual(updated.wireguard, other.wireguard)
+        self.assertTrue(store.get(self.old.name).replacement_pending)
 
     def test_restart_only_after_stop_and_restore(self):
         events = []

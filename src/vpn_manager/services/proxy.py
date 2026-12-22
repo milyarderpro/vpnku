@@ -52,7 +52,7 @@ def stop(name: str) -> None:
 
 def set_port(store: ProfileStore, previous: Profile, port: str) -> Profile:
     candidate = replace(previous, port=validate_proxy_port(port))
-    store.validate_conflicts(candidate)
+    store.validate_conflicts(candidate, port_only=True)
     if candidate.port == previous.port:
         return previous
     was_requested = requested(previous.name)

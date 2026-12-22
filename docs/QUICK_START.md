@@ -58,4 +58,6 @@ Selesaikan [uji manual 1Browser](TESTING.md#pengujian-manual-1browser-oleh-pengg
 | Hapus satu profil | `vpn delete vpn01` |
 | Lihat bantuan | `vpn --help` |
 
+Selama ada pemulihan tertunda, VPN Manager menahan impor dan penggantian konfigurasi pada semua profil karena kunci pengganti mungkin masih aktif. Lihat nama profil yang bermasalah lewat `vpn list --json` dan cari `replacement_pending`. Jalankan langkah pemulihan di bawah untuk profil tersebut.
+
 `vpn replace` menyimpan salinan konfigurasi lama sebelum mengubah profil. Pada profil aktif, koneksi pengganti diperiksa sebelum penggantian dinyatakan berhasil. Jika pemulihan tertunda, periksa `vpn logs vpn01`, lalu jalankan `vpn down vpn01` untuk menyelesaikan pemulihan dan menghentikan profil. Setelah itu, gunakan `vpn up vpn01` untuk menyambungkan konfigurasi lama. Perintah `vpn down` menghentikan tunnel dan proxy. Jika koneksi hilang saat profil aktif, proxy hanya memiliki jalur tunnel profil tersebut.

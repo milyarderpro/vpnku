@@ -61,6 +61,8 @@ Urutan lama menghentikan layanan pengganti sebelum menyimpan kembali konfigurasi
 
 Sebelas tes regresi lulus. Kasusnya mencakup penggantian berhasil, kegagalan start, verifikasi gagal, penghentian lama atau pengganti gagal, penulisan ulang gagal, beberapa kegagalan bersamaan, pembersihan catatan gagal, dan pemulihan dari berkas setelah interupsi. Di Ubuntu uji, ulangi penggantian gagal pada profil khusus uji. Jika pemulihan tertunda, periksa `vpn logs`, jalankan `vpn down NAMA` sampai berhasil, lalu `vpn up NAMA` untuk menyalakan konfigurasi lama.
 
+**Audit ulang A1** · Saat berkas lama sudah kembali tetapi proses pengganti gagal berhenti, kunci pengganti bisa tetap dipakai tanpa tercatat dalam kedua berkas. Dua tes baru membuktikan impor dan penggantian profil lain sebelumnya lolos dalam situasi ini. Sekarang operasi tersebut ditahan selama pemulihan tertunda. Tes juga membuktikan keduanya bisa dilanjutkan setelah pemulihan, dan perubahan port profil lain yang berhenti tetap berfungsi. Ketiga tes tambahan lulus. Pembaruan dan uji systemd di PC masih terbuka.
+
 ### A2 · Perbaikan diuji dengan SIGTERM, verifikasi systemd di PC masih terbuka
 
 Pembatalan listener menunggu transport masuk selesai, sementara tugas penerusan masih menunggu data dari kedua sisi. Relay sekarang berhenti menerima sesi, membatalkan seluruh tugas dan menutup kedua sisi koneksi sebelum menunggu server selesai. Proses anak microsocks juga diterminasi dan ditunggu. `vpn logs` menampilkan ringkasan hasil systemd dan timeout dari sumber terverifikasi dengan daftar pesan yang dibolehkan. Jika unit belum berhenti normal, `vpn down` melaporkan kegagalan.

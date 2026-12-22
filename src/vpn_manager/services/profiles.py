@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.errors import InputError, VpnError
+from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.wg_config import WireGuardConfig, parse_wireguard, validate_proxy_port
 
 PROFILE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,10}")
@@ -76,8 +76,9 @@ class ProfileStore:
         return [self.get(path.stem) for path in sorted(self.directory.glob("*.json"))
                 if PROFILE_NAME.fullmatch(path.stem) and not path.stem.endswith("-")]
 
-    def validate_conflicts(self, candidate: Profile) -> None:
-        for existing in self.list():
+    def validate_conflicts(self, candidate: Profile, *, port_only: bool = False) -> None:
+        profiles = self.list()
+        for existing in profiles:
             if existing.name == candidate.name:
                 continue
             keys = {existing.wireguard.private_key}
@@ -90,6 +91,16 @@ class ProfileStore:
                 )
             if candidate.port is not None and existing.port == candidate.port:
                 raise InputError("Port proxy sudah tercatat untuk profil lain.")
+
+        # Rollback may have restored both files before the candidate stopped.
+        # Its live key then cannot be inferred from either file.
+        if not port_only:
+            for existing in profiles:
+                if existing.replacement_pending:
+                    raise BusyError(
+                        f"Pemulihan {existing.name} belum selesai. Jalankan vpn down "
+                        f"{existing.name} sebelum mengimpor atau mengganti konfigurasi."
+                    )
 
     def add(self, name: str, data: bytes, label: str, port: str | None) -> Profile:
         if self._path(name).exists():

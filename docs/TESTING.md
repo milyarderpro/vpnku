@@ -33,6 +33,8 @@ Tes kernel memerlukan dukungan `unshare` untuk user namespace, mount namespace d
 | Shutdown relay dan proses microsocks | Lulus dengan SIGTERM dan exit 0 dalam empat detik untuk setiap penghentian yang dinilai. Kasus tanpa sesi, diam, aktif dan banyak sesi lulus. Penghentian paksa hanya untuk pembersihan tes yang sudah gagal. |
 | Pemeriksaan kualitas | Ruff, sintaks Bash dan `git diff --check` lulus. |
 
+**Audit ulang A1** · 46 tes unit lulus tanpa sudo, termasuk tiga kasus tambahan untuk impor, penggantian konfigurasi dan perubahan port profil lain saat pemulihan tertunda. Uji pemasangan ulang, dua tunnel terisolasi, shutdown, Ruff dan `git diff --check` lulus. Installer PC belum bisa dijalankan dari sesi audit karena sudo dibatasi.
+
 ### Verifikasi setelah pembaruan di PC uji
 
 1. Dari akun pemilik, jalankan `bash scripts/install.sh`. Lihat profil tersimpan dengan `vpn list` dan cek kondisi awal dengan `vpn status --json`. Profil yang aktif saat pemasangan masih menjalankan worker lama hingga dimulai ulang.

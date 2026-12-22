@@ -61,6 +61,7 @@ Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, 
 [Audit Tahap 1](AUDIT_TAHAP_1.md) menemukan kasus yang belum dicakup tes awal.
 
 - [x] A1 · Pertahankan konfigurasi lama ketika verifikasi dan penghentian pengganti sama-sama gagal.
+- [x] A1 lanjutan · Tolak impor dan penggantian konfigurasi selama pemulihan masih tertunda. Uji kembali setelah pemulihan selesai.
 - [x] A2 · Hentikan proxy dengan sesi terbuka tanpa penghentian paksa dan pastikan tes membedakan keduanya.
 - [x] A3 · Gagalkan pemeriksaan keunikan saat IP profil aktif belum diketahui.
 - [x] A4 · Pisahkan tes penggantian profil dari direktori sistem terpasang.
