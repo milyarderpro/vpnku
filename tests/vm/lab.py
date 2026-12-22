@@ -80,6 +80,9 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ), (preview, refused)
     ssh(f"{SCRIPT} firewall-compatible")
     print("PASS nftables.service reload and matching preview/apply refusal", flush=True)
+    # Keep all three measured restarts separate from Docker's initial
+    # start, without changing the stock unit's 60-second rate limit.
+    time.sleep(65)
     ssh(f"{SCRIPT} baseline")
     assert {68, 92} <= packets(tap), "Missing host or Docker positive control"
     print("PASS serial login, SSH and physical host/bridge paths", flush=True)
@@ -88,7 +91,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh("vpn confirm " + applied["transaction_id"])
     packets(tap)
     ssh(f"{SCRIPT} tunnel")
-    no_leak(tap, "WireGuard, resolved DNS, new SSH session, Docker restart")
+    no_leak(tap, "WireGuard DNS and old/new Docker flows across two restarts")
     # The command must survive on the existing session, and a fresh login must work.
     added = json.loads(ssh("vpn exclude add subnet 10.0.2.0/24 --json"))
     ssh("vpn confirm " + added["transaction_id"])

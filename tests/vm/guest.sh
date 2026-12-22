@@ -1,13 +1,33 @@
 #!/bin/bash
 # Run only in the provisioned QEMU guest, through SSH or the serial console.
 set -Eeuo pipefail
+export LC_ALL=C
 phase=$1
-trap 'echo "Guest failure in $phase at line $LINENO (exit $?)" >&2' ERR
 test "$(cat /var/lib/cloud/data/instance-id)" = vpn-lab
 test -f /etc/cloud/cloud-init.disabled
 guard=vpn-manager-recovery-boot.service
 state=/var/lib/vpn-manager/main.json
 target=93.184.215.14
+
+diagnose_failure() {
+    local rc=$1 line=$2
+    trap - ERR
+    set +e
+    echo "Guest failure in $phase at line $line (exit $rc)" >&2
+    {
+        systemctl status --no-pager -l docker.service docker.socket containerd.service
+        systemctl show -p InvocationID -p Result -p NRestarts \
+            -p StartLimitIntervalUSec -p StartLimitBurst docker.service
+        journalctl -b -u docker.service -u docker.socket -u containerd.service --no-pager -n 100
+        timeout 5s docker ps -a
+        ip -4 rule show
+        ip -4 route show table all
+        conntrack -L -p icmp --orig-dst "$target"
+    } >&2
+    exit "$rc"
+}
+
+trap 'diagnose_failure "$?" "$LINENO"' ERR
 
 probe() {
     local expected=$1 rc=0 required=0 output
@@ -38,6 +58,55 @@ paths() {
     # BusyBox reuses low PIDs as ICMP IDs when Docker restarts. Each
     # connectivity assertion needs a new flow, independent of old NAT entries.
     probe "$1" docker exec canary /bin/ping -n -e "$3" -c 1 -W 1 -s 64 "$target"
+}
+
+restart_docker() {
+    local before after
+    phase="Docker restart $1"
+    before=$(systemctl show -p InvocationID --value docker.service)
+    timeout 25s systemctl restart docker.service
+    systemctl is-active --quiet docker.service
+    after=$(systemctl show -p InvocationID --value docker.service)
+    test -n "$before" && test -n "$after" && test "$before" != "$after"
+    echo "Docker restarted successfully ($1)" >&2
+}
+
+mapping() {
+    local id=$1 entries source tuple reply
+    entries=$(conntrack -L -p icmp --orig-dst "$target" --icmp-id "$id") || return 1
+    if [[ -z $entries ]]; then return 0; fi
+    source=$(docker inspect -f '{{.NetworkSettings.IPAddress}}' canary) || return 1
+    tuple="src=$source dst=$target type=8 code=0 id=$id src=$target dst="
+    printf '%s\n' "$entries" >&2
+    if [[ $entries == *$'\n'* || $entries != *"$tuple"* ]]; then return 1; fi
+    reply=${entries#*"$tuple"}
+    printf '%s\n' "${reply%% *}"
+}
+
+old_flow() {
+    local translated
+    translated=$(mapping 51001)
+    case $translated in
+        10.0.2.15)
+            # The retained pre-VPN NAT mapping cannot receive a reply via the tunnel.
+            probe blocked docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"
+            test "$(mapping 51001)" = 10.0.2.15
+            ;;
+        ''|10.23.0.2)
+            # A purged tuple may be recreated only with the tunnel's address.
+            probe open docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"
+            test "$(mapping 51001)" = 10.23.0.2
+            ;;
+        *)
+            echo "Unexpected translation for old Docker flow: $translated" >&2
+            return 1
+            ;;
+    esac
+}
+
+blocked_flows() {
+    probe blocked docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"
+    probe blocked docker exec canary /bin/ping -n -e 51004 -c 1 -W 1 -s 64 "$target"
 }
 
 case "$1" in
@@ -86,9 +155,13 @@ case "$1" in
     baseline)
         systemctl is-active --quiet "$guard"
         systemctl is-active --quiet systemd-resolved
-        docker run -d --restart always --name canary --network bridge vpn-lab:local \
-            /bin/busybox sh -c 'while :; do /bin/busybox ping -s 64 -c 1 -W 1 93.184.215.14; /bin/busybox sleep 1; done' >/dev/null
+        systemctl show -p StartLimitIntervalUSec -p StartLimitBurst docker.service >&2
+        # Retain the real pre-VPN mapping throughout both restarts.
+        sysctl -qw net.netfilter.nf_conntrack_icmp_timeout=180
+        docker run -d --restart always --stop-timeout 2 --name canary --network bridge vpn-lab:local \
+            /bin/busybox sleep 86400 >/dev/null
         paths open "$1" 51001
+        test "$(mapping 51001)" = 10.0.2.15
         ;;
     tunnel)
         systemctl is-active --quiet systemd-resolved
@@ -96,22 +169,23 @@ case "$1" in
         resolvectl query --type=A --cache=no api.ipify.org | grep -F "$target"
         test "$(curl -4fsS --max-time 6 https://api.ipify.org/)" = 8.8.4.4
         paths open tunnel 51002
-        phase="restarting Docker with tunnel"
-        systemctl restart docker
-        paths open "tunnel after Docker restart" 51003
-        # Compare a pre-VPN tuple against the new flow without flushing conntrack.
-        conntrack -L -p icmp --orig-dst "$target" | grep -E 'id=5100[13] ' >&2
-        if docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"; then
-            echo "Pre-VPN ICMP ID received a reply" >&2
-        else
-            echo "Pre-VPN ICMP ID returned $?" >&2
-        fi
-        paths open "fresh flow after comparison" 51004
+        test "$(mapping 51002)" = 10.23.0.2
+        test "$(mapping 51001)" = 10.0.2.15
+        old_flow
+        for attempt in 1 2; do
+            restart_docker "with tunnel $attempt"
+            flow=$((51002 + attempt))
+            paths open "tunnel after Docker restart $attempt" "$flow"
+            test "$(mapping "$flow")" = 10.23.0.2
+            old_flow
+        done
         ;;
     blocked)
         paths blocked disconnected 51005
-        systemctl restart docker
+        blocked_flows
+        restart_docker "with tunnel down"
         paths blocked "disconnected after Docker restart" 51006
+        blocked_flows
         ;;
     direct)
         # Only the disposable guest changes its Docker policy, never VPN Manager.

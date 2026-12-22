@@ -148,3 +148,11 @@ Kedua workflow juga berjalan untuk perubahan kode atau tes pada PR `fix/audit-2b
 - [ ] Di VM Ubuntu yang disetujui, uji aplikasi native dengan UID pemilik, penolakan proses lama, resolver terpisah, IPv6, SSH, Tailscale, Docker, putus-sambung, pencabutan sesi dan pembersihan. Uji timer systemd, interupsi CLI, boot dan rollback dengan konfigurasi Direct. Pastikan perubahan tujuan atau verdict nftables membuat perlindungan tidak terverifikasi.
 
 Bukti lab belum mencakup desktop nyata. Aktivasi di mesin kerja masih menunggu verifikasi VM.
+
+### Audit final 2B.2 dan 2C
+
+- **F1** · Regresi mock memeriksa penolakan yang sama pada pratinjau dan aktivasi serta pembersihan routing saat tabel hilang. VM menguji reload layanan firewall Ubuntu, kegagalan boot dengan akses konsol, pemblokiran rute default saat tabel hilang, dan pelepasan tanpa menghapus tabel pihak lain. Pengaman rute default melengkapi guard nftables. Penyuntingan ruleset secara global saat VPN aktif berada di luar konfigurasi yang didukung.
+- **F2** · Regresi mock menjalankan rollback di tengah pengukuran profil lain. `status` dan `check --duplicates` mengembalikan kode sibuk 4 tanpa laporan lama. Jalur `status --host-ip` tetap diperiksa.
+- **F3** · VM menguji dua restart dengan tunnel aktif dan restart saat tunnel turun. Probe lama dan baru memiliki assertion masing-masing. Mapping conntrack dan pemantauan TAP memeriksa jalur baru melalui VPN dan ketiadaan paket uji langsung. Kegagalan mencetak status systemd, jurnal Docker dan containerd, rute, dan mapping ICMP.
+
+Workflow yang sama menguji PR #5 dengan base stack saat ini. Pemicu PR juga menerima pasangan branch ini dengan base `main` setelah peninjauan. Hasil commit terbaru dicatat setelah CI selesai.
