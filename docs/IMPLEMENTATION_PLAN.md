@@ -75,6 +75,7 @@ Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji pemulihan A1 dan p
 - [x] Putuskan tiap tunnel dengan proxy tetap hidup. Hentikan tiap proxy dengan tunnel tetap hidup. Uji koneksi lama, permintaan baru dan profil lain. Pulihkan di port yang sama.
 - [x] Uji IPv6 tanpa rute yang didukung, UDP SOCKS5, konflik port dan akses melalui alamat selain loopback. Bandingkan keadaan jaringan ruang luar sebelum dan sesudah.
 - [x] A2 · Konfirmasi penghentian normal kedua layanan proxy vpn01 di systemd setelah pembaruan, vpn02 tetap sehat dan port 1081 bisa dipakai kembali.
+- [x] Konfirmasi kedua profil memakai relay terbaru dan pemeriksaan IP unik menyatakan kedua IP berbeda setelah vpn02 dimulai ulang di port 1082.
 - [ ] Uji lifecycle unit di systemd yang berjalan, termasuk koneksi yang bertahan setelah terminal ditutup.
 - [x] Dokumentasikan [hasil teknis dan cara uji](TESTING.md#pengujian-teknis-oleh-implementer) serta [cara memasang dan memakai CLI](QUICK_START.md).
 

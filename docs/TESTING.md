@@ -39,7 +39,11 @@ Tes kernel memerlukan dukungan `unshare` untuk user namespace, mount namespace d
 
 Pada 22 Desember 2026, pembaruan dipasang pukul 15.49 WIB. Kedua layanan proxy vpn01 mulai pukul 15.51.00 dan mencatat `Deactivated successfully` pukul 15.58.06 tanpa timeout atau penghentian paksa. Jumlah sesi browser terbuka saat itu tidak tercatat. VPN02 tetap sehat di port 1082. VPN01 aktif kembali pukul 15.58.30 dengan port 1081, DNS lulus dan IP proxy cocok dengan tunnel.
 
-IP publik host sama ketika kedua profil aktif dan ketika hanya vpn02 aktif. Belum ada pengukuran saat kedua profil mati. Proses proxy vpn02 yang diperiksa masih berjalan sejak sebelum pembaruan.
+IP publik host sama ketika kedua profil aktif dan ketika hanya vpn02 aktif. Belum ada pengukuran saat kedua profil mati.
+
+Pada 16.00 WIB, kedua layanan proxy lama vpn02 berhenti normal. Layanan baru mulai pukul 16.00.24 di port 1082. Layanan vpn01 tetap aktif sejak 15.58.30. Berkas relay yang terpasang cocok dengan repositori dan keempat proses mulai setelah pembaruan. Penghentian versi baru sudah diuji pada vpn01.
+
+Setelah vpn02 tersambung kembali, DNS kedua profil lulus dan IP proxy cocok dengan tunnel masing-masing. `vpn check --duplicates` menyatakan kedua IP berbeda. IP publik host yang diukur lewat `vpn status --host-ip` tetap sama dengan pengukuran sebelumnya.
 
 ### Verifikasi setelah pembaruan di PC uji
 
