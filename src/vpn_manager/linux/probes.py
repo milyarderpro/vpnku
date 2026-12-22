@@ -49,8 +49,9 @@ def public_ip(*, namespace: str | None = None, address: str | None = None,
 
 
 def lookup_main_probe(device: str) -> str | None:
+    # ResolveRecord already suppresses search domains. systemd 255 rejects NO_SEARCH here.
     response = _read([
-        "resolvectl", "--cache=no", "--legend=no", "--search=no", "--protocol=dns",
+        "resolvectl", "--cache=no", "--legend=no", "--protocol=dns",
         f"--interface={device}", "--type=A", "query", IP_CHECK_HOST,
     ])
     for line in (response or b"").splitlines():

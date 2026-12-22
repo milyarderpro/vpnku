@@ -75,7 +75,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     print("PASS serial login, SSH and physical host/bridge paths", flush=True)
     ssh("umask 077; cat >primary.conf && vpn import primary.conf primary && rm primary.conf", config)
     print(ssh("vpn main primary --dry-run --verbose"))
-    applied = json.loads(ssh("vpn main primary --apply --json || { sudo cat /run/lab-check; exit 1; }"))
+    applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
     packets(tap)
     ssh(f"{SCRIPT} tunnel")
@@ -99,7 +99,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} recovered")
     assert {68, 92} <= packets(tap)
     start = time.monotonic()
-    transaction = json.loads(ssh("vpn main primary --apply --json || { sudo cat /run/lab-check; exit 1; }"))["transaction_id"]
+    transaction = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
     unit = "vpn-manager-recovery@" + transaction
     print("CLI and SSH session ended. Waiting for the independent 180s timer.", flush=True)
     time.sleep(165)
@@ -126,7 +126,8 @@ def main() -> None:
         peer = fixtures.start_child("peer", "primary", str(LAB), device="test-peer-2")
         stack.callback(fixtures.cleanup_child, peer)
         tap = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)))
-        tap.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
+        # SO_RCVBUFFORCE is per socket and does not change the runner sysctls.
+        tap.setsockopt(socket.SOL_SOCKET, 33, 8 * 1024 * 1024)
         tap.bind(("tap0", 0))
         tap.setblocking(False)
         vm = pexpect.spawn("/usr/bin/setpriv", [
