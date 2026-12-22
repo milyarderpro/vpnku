@@ -154,7 +154,15 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     assert {68, 92} <= packets(tap)
     ssh(f"{SCRIPT} public-route-remove")
     start = time.monotonic()
-    transaction = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
+    try:
+        transaction = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
+    except RuntimeError:
+        print(ssh(
+            "ip -j -4 route show table all; ip -j -6 route show table all; "
+            "ip -j -d -4 rule show; ip -j -d -6 rule show; "
+            "ip -j -d link show; sudo nft list tables"
+        ), flush=True)
+        raise
     unit = "vpn-manager-recovery@" + transaction
     print("CLI and SSH session ended. Waiting for the independent 180s timer.", flush=True)
     time.sleep(165)
