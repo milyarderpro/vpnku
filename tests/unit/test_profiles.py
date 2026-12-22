@@ -65,7 +65,7 @@ class WireGuardValidationTests(unittest.TestCase):
                 store.add("../bad", wireguard_fixture(3), "", None)
             self.assertEqual([item.name for item in store.list()], ["profile-a", "profile-b"])
 
-    @patch("vpn_manager.services.connections.stop")
+    @patch("vpn_manager.services.connections._stop_for_replacement")
     @patch("vpn_manager.services.connections.start")
     @patch("vpn_manager.services.connections.systemd.service_state", return_value="active")
     def test_replacement_preserves_old_file_if_service_start_fails(self, _state, start, _stop):

@@ -62,6 +62,58 @@ def restart(profile: Profile) -> None:
     start(profile)
 
 
+def _assert_stopped(name: str) -> None:
+    units = (network_unit(name), *proxy.proxy_units(name))
+    if any(systemd.service_state(unit) not in {"inactive", "failed"} for unit in units):
+        raise VpnError("Unit profil masih berjalan atau sedang berhenti.")
+    if namespace.namespace_exists(resource_name(name)):
+        raise VpnError("Ruang jaringan profil masih ada.")
+
+
+def _stop_for_replacement(name: str) -> None:
+    stop(name)
+    _assert_stopped(name)
+
+
+def _restore_and_stop(store: ProfileStore, name: str, *, stop_services: bool) -> Profile:
+    # Restore the file independently, even if systemd cannot stop the candidate.
+    previous = None
+    try:
+        previous = store.restore_previous(name)
+    except (OSError, VpnError):
+        file_status = "Salinan lama masih disimpan, tetapi berkas profil belum pulih."
+    else:
+        file_status = "Berkas konfigurasi sebelumnya dipulihkan."
+
+    if stop_services:
+        try:
+            _stop_for_replacement(name)
+        except (OSError, VpnError):
+            raise VpnError(
+                f"{file_status} Layanan pengganti mungkin masih aktif. "
+                "Periksa vpn logs, lalu coba vpn down lagi."
+            ) from None
+    if previous is None:
+        raise VpnError(f"{file_status} Periksa penyimpanan, lalu coba vpn down lagi.") from None
+    return previous
+
+
+def recover_replacement(store: ProfileStore, name: str) -> None:
+    """Finish a pending rollback on explicit down, leaving the profile stopped."""
+    _restore_and_stop(store, name, stop_services=True)
+    _finish_replacement(store, name)
+
+
+def _finish_replacement(store: ProfileStore, name: str) -> None:
+    try:
+        store.finish_replacement(name)
+    except OSError:
+        raise VpnError(
+            "Berkas profil tersimpan, tetapi penutupan catatan pemulihan gagal. "
+            "Periksa penyimpanan dan vpn info."
+        ) from None
+
+
 def replace_config(
     store: ProfileStore,
     previous: Profile,
@@ -70,30 +122,42 @@ def replace_config(
 ) -> Profile:
     candidate = replace(previous, wireguard=parse_wireguard(data))
     store.validate_conflicts(candidate)
-    is_active = systemd.service_state(network_unit(previous.name)) == "active"
-    proxy_wanted = proxy.requested(previous.name)
-    if is_active:
-        stop(previous.name)
+    state = systemd.service_state(network_unit(previous.name))
+    if state not in {"active", "inactive", "failed"}:
+        raise VpnError("Layanan profil sedang berubah. Coba lagi setelah status stabil.")
+    was_active = state == "active"
+    proxy_wanted = was_active and proxy.requested(previous.name)
+    store.begin_replacement(previous)
+    try:
+        if was_active:
+            _stop_for_replacement(previous.name)
+        else:
+            _assert_stopped(previous.name)
+    except (OSError, VpnError):
+        raise VpnError(
+            "Penggantian belum dimulai. Konfigurasi lama tersimpan, tetapi penghentian "
+            "layanan lama belum terkonfirmasi. Periksa vpn logs dan coba vpn down."
+        ) from None
     try:
         store.save(candidate)
-        if is_active:
+        if was_active:
             start(candidate, start_proxy=proxy_wanted)
             if not verify(candidate, proxy_wanted):
                 raise VpnError("Koneksi pengganti belum terverifikasi.")
     except (OSError, VpnError):
-        try:
-            if is_active:
-                stop(previous.name)
-            store.save(previous)
-            if is_active:
-                start(previous, start_proxy=proxy_wanted)
-        except (OSError, VpnError):
-            raise VpnError(
-                "Penggantian gagal dan pemulihan belum lengkap. Periksa vpn logs."
-            ) from None
+        restored = _restore_and_stop(store, previous.name, stop_services=was_active)
+        if was_active:
+            try:
+                start(restored, start_proxy=proxy_wanted)
+            except (OSError, VpnError):
+                raise VpnError(
+                    "Berkas konfigurasi sebelumnya dipulihkan, tetapi layanan lama belum "
+                    "berhasil dinyalakan. Periksa vpn logs dan coba vpn down."
+                ) from None
+        _finish_replacement(store, previous.name)
         raise VpnError("Penggantian gagal. Konfigurasi sebelumnya dipulihkan.") from None
+    _finish_replacement(store, previous.name)
     return candidate
-
 
 def setup_network(profile: Profile) -> None:
     endpoint = wireguard.resolve_endpoint(profile.wireguard)

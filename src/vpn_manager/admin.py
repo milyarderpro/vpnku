@@ -68,9 +68,14 @@ def _change(
 ) -> dict[str, Any]:
     if action == "import":
         return store.add(options.profile, data, options.label, options.port).public()
-    if action == "label":
-        return store.relabel(options.profile, options.label).public()
     profile = store.get(options.profile)
+    if profile.replacement_pending:
+        if action == "down":
+            connections.recover_replacement(store, profile.name)
+            return health.measure(store.get(profile.name))
+        raise VpnError("Ada pemulihan profil tertunda. Jalankan vpn down untuk profil ini.")
+    if action == "label":
+        return store.relabel(profile.name, options.label).public()
     if action == "replace":
         return connections.replace_config(store, profile, data, _verify_replacement).public()
     if action == "delete":

@@ -20,6 +20,8 @@ def _collect_ip(name: str, report: dict[str, Any]) -> None:
 
 
 def _diagnosis(report: dict[str, Any], require_proxy: bool) -> tuple[str, list[str]]:
+    if report.get("replacement_pending"):
+        return "degraded", ["replacement_pending"]
     if report["tunnel_unit"] in {"activating", "reloading"}:
         return "connecting", ["tunnel_connecting"]
     if report["tunnel_unit"] == "failed":

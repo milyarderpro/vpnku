@@ -33,9 +33,13 @@ class Profile:
     wireguard: WireGuardConfig
     label: str = ""
     port: int | None = None
+    replacement_pending: bool = False
 
     def public(self) -> dict[str, Any]:
-        return {"profile": self.name, "label": self.label, "proxy_port": self.port}
+        report = {"profile": self.name, "label": self.label, "proxy_port": self.port}
+        if self.replacement_pending:
+            report["replacement_pending"] = True
+        return report
 
 
 class ProfileStore:
@@ -45,8 +49,10 @@ class ProfileStore:
     def _path(self, name: str) -> Path:
         return self.directory / (validate_profile_name(name) + ".json")
 
-    def get(self, name: str) -> Profile:
-        path = self._path(name)
+    def _backup_path(self, name: str) -> Path:
+        return self.directory / (validate_profile_name(name) + ".previous.json")
+
+    def _load(self, name: str, path: Path) -> Profile:
         if not path.exists():
             raise InputError("Profil VPN tidak ditemukan. Jalankan vpn list.")
         data = config.read_json(path)
@@ -62,6 +68,10 @@ class ProfileStore:
         except (AttributeError, KeyError, TypeError, ValueError, InputError):
             raise VpnError("Berkas profil rusak. Periksa profil dari akun pemilik.") from None
 
+    def get(self, name: str) -> Profile:
+        profile = self._load(name, self._path(name))
+        return replace(profile, replacement_pending=self._backup_path(name).exists())
+
     def list(self) -> list[Profile]:
         return [self.get(path.stem) for path in sorted(self.directory.glob("*.json"))
                 if PROFILE_NAME.fullmatch(path.stem) and not path.stem.endswith("-")]
@@ -70,7 +80,11 @@ class ProfileStore:
         for existing in self.list():
             if existing.name == candidate.name:
                 continue
-            if existing.wireguard.private_key == candidate.wireguard.private_key:
+            keys = {existing.wireguard.private_key}
+            if existing.replacement_pending:
+                previous = self._load(existing.name, self._backup_path(existing.name))
+                keys.add(previous.wireguard.private_key)
+            if candidate.wireguard.private_key in keys:
                 raise InputError(
                     "Kunci WireGuard sudah dipakai profil lain. Gunakan kunci berbeda."
                 )
@@ -86,12 +100,30 @@ class ProfileStore:
         self.save(profile)
         return profile
 
-    def save(self, profile: Profile) -> None:
-        config.write_json(self._path(profile.name), {
+    def _save(self, profile: Profile, path: Path) -> None:
+        config.write_json(path, {
             "wireguard": profile.wireguard.source,
             "port": profile.port,
             "label": profile.label,
         })
+
+    def save(self, profile: Profile) -> None:
+        self._save(profile, self._path(profile.name))
+
+    def begin_replacement(self, profile: Profile) -> None:
+        backup = self._backup_path(profile.name)
+        if backup.exists():
+            raise VpnError("Ada pemulihan profil tertunda. Jalankan vpn down untuk profil ini.")
+        self._save(profile, backup)
+
+    def restore_previous(self, name: str) -> Profile:
+        previous = self._load(name, self._backup_path(name))
+        self.save(previous)
+        return previous
+
+    def finish_replacement(self, name: str) -> None:
+        self._backup_path(name).unlink()
+        config.sync_directory(self.directory)
 
     def relabel(self, name: str, label: str) -> Profile:
         profile = replace(self.get(name), label=validate_label(label))
