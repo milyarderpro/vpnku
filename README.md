@@ -21,7 +21,8 @@ vpn-manager/
 ├── systemd/                        # Unit tunnel, SOCKS5 dan pendengar localhost
 ├── tests/
 │   ├── unit/                       # Tes tanpa root dan internet
-│   └── integration/                # Uji namespace kernel dan installer terisolasi
+│   ├── integration/                # Uji namespace kernel dan installer terisolasi
+│   └── vm/                         # Uji boot dan pemulihan di VM Ubuntu sementara
 └── docs/                           # PRD, rencana, panduan pakai dan catatan uji
 ```
 

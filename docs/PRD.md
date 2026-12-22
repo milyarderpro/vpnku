@@ -2,7 +2,7 @@
 
 **Tujuan** · Satu PC Ubuntu 24.04 bisa memakai dua atau lebih proxy SOCKS5 independen, satu VPN utama untuk sistem, serta pengecualian aplikasi, IP dan subnet. Rilis PC lebih dulu. VPS Ubuntu 24.04 memakai kode yang sama setelah akses jarak jauh terbukti aman.
 
-**Sudah tersedia** · Profil WireGuard, SOCKS5, CLI ringkas dan JSON. **Teruji di lab 2B.2** · VPN utama, kill switch sistem, dan pemulihan jaringan. **Menunggu VM** · Verifikasi boot, Docker, dan Tailscale. **Direct** · Kode dan tes unit tersedia. Verifikasi sistem masih tertunda. Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START.md) untuk perintah yang sudah ada.
+**Sudah tersedia** · Profil WireGuard, SOCKS5, CLI ringkas dan JSON. **Teruji di lab 2B.2** · VPN utama, kill switch sistem, dan pemulihan jaringan. **Teruji di VM Ubuntu Server** · Boot, pemulihan otomatis, DNS, SSH dan Docker. **Tertunda** · Desktop dan Tailscale nyata. **Direct** · Kode dan tes unit tersedia. Verifikasi sistem masih tertunda. Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START.md) untuk perintah yang sudah ada.
 
 ## Perilaku yang wajib dipertahankan
 

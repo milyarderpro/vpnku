@@ -105,7 +105,18 @@ Tidak ada uji reboot di Tahap 2A. Sebelum aktivasi jaringan nyata, uji timer di 
 
 `bash tests/integration/run-isolated.sh main` lulus di namespace Linux terisolasi. WireGuard dan nftables berjalan di kernel dengan tiga peer lokal, satu klien bridge, dan dua proxy SOCKS5. DNS dan HTTPS memakai server lokal. Aturan mesh Tailscale nyata di kernel memakai antarmuka tiruan. DNS per-link dan timer systemd memakai mock. Tes mencakup hostname, trafik host dan bridge, blokir IPv6, putus manual, peer diam, sesi lama dan baru, rute mesh, rollback, penyambungan ulang, serta pelepasan setelah konfirmasi. Snapshot rute, aturan routing, DNS lab, dan firewall cocok setelah pemulihan. Regresi dua proxy lewat `bash tests/integration/run-isolated.sh`, Ruff, sintaks Bash, dan validasi sintaks unit lulus.
 
-**Tertunda di VM** · Urutan aktivasi perlindungan sejak boot, timer systemd saat CLI mati, DNS systemd-resolved, SSH dan Tailscale nyata, serta kontainer dan restart Docker. Seluruh pengujian tahap ini berlangsung di repositori dan lingkungan terisolasi.
+### VM Ubuntu Server 24.04
+
+**Lulus** · [GitHub Actions di commit 6c42008](https://github.com/milyarderpro/vpnku/actions/runs/51052464892) menggunakan QEMU dengan akselerasi KVM. Workflow `Ubuntu boot and recovery` dipicu oleh perubahan kode atau tes pada PR `test/ubuntu-boot` ke `test/stage-2c-integration`. Pemicu manual tersedia setelah workflow masuk ke branch default. Gunakan runner sementara. Skrip `tests/vm/` memasang paket, mengaktifkan layanan dan melakukan reboot khusus di VM lab. Jangan menjalankan skrip tamu di mesin kerja.
+
+Setelah persiapan image Ubuntu, VM dipasang ke TAP di namespace tanpa rute keluar. Peer WireGuard, server DNS dan HTTPS memakai data sintetis. Pemantau di luar VM mendeteksi paket IPv4 ke tujuan lab dan DNS biasa port 53. Sebelum aktivasi dan setelah pemulihan, pemantau melihat paket host dan kontainer dengan ukuran berbeda. Saat perlindungan diuji, tidak ada paket uji langsung yang terdeteksi dan tidak ada paket tangkapan yang dibuang.
+
+- Koneksi SSH baru dari LAN lab, kueri melalui systemd-resolved dan HTTPS lewat tunnel berhasil. Host serta kontainer Docker bridge mencapai tujuan lewat VPN dan terblokir saat tunnel turun, termasuk setelah restart Docker pada kedua kondisi.
+- Setelah reboot, guard aktif sebelum systemd-networkd. Uji berikutnya merusak sementara isi `main.json` di VM. Worker boot gagal, networkd tidak aktif, rute default tidak tersedia dan trafik uji host serta bridge terblokir. Shell serial lokal dengan login otomatis tetap berfungsi untuk mengembalikan berkas. Guard aktif kembali setelah reboot berikutnya.
+- Pada aktivasi tanpa konfirmasi, CLI dan sesi SSH pemanggil berakhir. Timer 180 detik masih aktif pada pemeriksaan setelah 165 detik. Jurnal systemd mencatat pemulihan untuk ID transaksi yang sama. Berkas status dan jurnal transaksi hilang, tabel guard dilepas dan jalur host serta kontainer pulih.
+- [Uji awal](https://github.com/milyarderpro/vpnku/actions/runs/51052099438) menemukan penolakan `Invalid flags parameter`. Kueri record A sudah mengabaikan domain pencarian. Opsi `--search=no` yang ditolak systemd 255 dihapus. Pemilihan antarmuka, protokol DNS dan kueri tanpa cache tetap wajib. Seluruh 110 tes unit lulus di Cloud.
+
+Bukti ini terbatas pada Ubuntu Server dengan systemd-networkd dan trafik uji lab. Desktop, NetworkManager, Wayland dan Tailscale nyata masih tertunda. Uji timer di sini tidak mencakup reboot di tengah transaksi yang belum dikonfirmasi.
 
 ### Perbaikan audit 2B.2
 

@@ -1,6 +1,6 @@
 # VPN Manager · Rencana implementasi
 
-**Installer dan lab kernel 2B.2–2C lulus di GitHub Actions setelah perbaikan verifikasi antarmuka nftables.** Uji boot, desktop, Docker dan Tailscale nyata masih tertunda. [PRD](PRD.md) memuat syarat produk.
+**Installer dan lab kernel 2B.2–2C lulus di GitHub Actions setelah perbaikan verifikasi antarmuka nftables.** Boot, pemulihan, SSH dan Docker lulus di VM Ubuntu Server. Desktop dan Tailscale nyata masih tertunda. [PRD](PRD.md) memuat syarat produk.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -18,7 +18,7 @@ Bukti ada di [pengujian](TESTING.md) dan [audit](AUDIT_TAHAP_1.md). Jangan mengu
 - [x] Kode dan simulasi untuk satu transaksi **berkas penanda**. Pratinjau, ID, timer 180 detik, konfirmasi, pembatalan, pemulihan darurat, konflik ID dan perubahan ID boot simulasi. [Bukti](TESTING.md#tahap-2a).
 - [x] [Panduan offline](QUICK_START.md#5-pemulihan-lokal-tahap-2a) dan tes installer tanpa aktivasi boot otomatis.
 
-Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata belum teruji. Tidak ada reboot di 2A.
+Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [lab VM 2B.2](TESTING.md#vm-ubuntu-server-2404).
 
 ### 2B.1 · Pratinjau saja · F06, F09–F10, F13
 
@@ -33,8 +33,9 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 - [x] Pasang guard nftables milik aplikasi sebelum rute. Uji hostname, blokir IPv6 luar, jalur host dan bridge, dua proxy independen, putus manual, pemulihan, peer diam, serta sesi lama dan baru. Rute Tailscale mesh diuji dengan antarmuka tiruan. Status perlindungan tampil terpisah di CLI dan JSON. [Bukti](TESTING.md#tahap-2b2)
 - [x] Audit 2B.2 · Hapus isolasi darurat, ukur IP host secara mandiri dan bandingkan aturan nftables dengan kebijakan yang diharapkan. Regresi unit dan simulasi migrasi lulus. [Bukti](TESTING.md#perbaikan-audit-2b2)
 - [x] Uji ulang kernel dan installer setelah audit. [Bukti GitHub Actions](TESTING.md#perbaikan-audit-2b2).
-- [ ] Di VM uji, simulasikan kegagalan guard saat boot. Pastikan desktop dan console lokal tetap bisa dipakai, serta trafik umum host dan bridge tetap diblokir.
-- [ ] Di VM Ubuntu yang disetujui, buktikan timer systemd yang berjalan sendiri, perlindungan sejak boot, DNS systemd-resolved, akses SSH dan Tailscale nyata, serta pengujian kontainer dan restart Docker. Aktivasi nyata menunggu bukti VM.
+- [x] Di VM Ubuntu Server, picu kegagalan guard saat boot. Console serial tetap bisa dipakai, trafik uji host dan kontainer terblokir. Pulihkan konfigurasi dari console dan periksa boot berikutnya.
+- [x] Buktikan guard aktif sebelum systemd-networkd, timer systemd berjalan sendiri setelah CLI ditutup, DNS systemd-resolved, login SSH baru di LAN lab, kontainer dan restart Docker. [Bukti VM](TESTING.md#vm-ubuntu-server-2404).
+- [ ] Di VM desktop, pastikan sesi grafis dan console tetap bisa dipakai saat guard gagal, periksa NetworkManager dan uji Tailscale nyata. Aktivasi di PC kerja tetap menunggu verifikasi ini.
 
 ### 2C · Pengecualian · F08
 
