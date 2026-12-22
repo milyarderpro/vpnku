@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run only in the provisioned QEMU guest, through SSH or the serial console.
-set -euo pipefail
-trap 'echo "Lab guest failure at line $LINENO" >&2' ERR
+set -Eeuo pipefail
+phase=$1
+trap 'echo "Guest failure in $phase at line $LINENO (exit $?)" >&2' ERR
 test "$(cat /var/lib/cloud/data/instance-id)" = vpn-lab
 test -f /etc/cloud/cloud-init.disabled
 guard=vpn-manager-recovery-boot.service
@@ -9,20 +10,23 @@ state=/var/lib/vpn-manager/main.json
 target=93.184.215.14
 
 probe() {
-    local expected=$1 rc=0
+    local expected=$1 rc=0 required=0
     shift
-    "$@" >/dev/null 2>&1 || rc=$?
-    if [[ $expected == open ]]; then
-        test "$rc" = 0
-    else
-        # A failed docker exec, missing binary or timeout is not proof of a block.
-        test "$rc" = 1
+    # Preserve ping diagnostics. An exec error or timeout is not proof of a block.
+    "$@" || rc=$?
+    if [[ $expected == blocked ]]; then required=1; fi
+    if (( rc != required )); then
+        echo "$phase $1 probe expected $expected, got exit $rc" >&2
+        return 1
     fi
 }
 
 paths() {
+    phase="$1 $2"
+    echo "Checking $phase" >&2
     systemctl is-active --quiet docker
     docker exec canary /bin/busybox true
+    docker exec canary /bin/busybox ip route | grep '^default '
     probe "$1" ping -c 1 -W 1 -s 40 "$target"
     probe "$1" docker exec canary /bin/busybox ping -c 1 -W 1 -s 64 "$target"
 }
@@ -33,21 +37,23 @@ case "$1" in
         systemctl is-active --quiet systemd-resolved
         docker run -d --restart always --name canary --network bridge vpn-lab:local \
             /bin/busybox sh -c 'while :; do /bin/busybox ping -s 64 -c 1 -W 1 93.184.215.14; /bin/busybox sleep 1; done' >/dev/null
-        paths open
+        paths open "$1"
         ;;
     tunnel)
         systemctl is-active --quiet systemd-resolved
         resolvectl flush-caches
         resolvectl query --type=A --cache=no api.ipify.org | grep -F "$target"
         test "$(curl -4fsS --max-time 6 https://api.ipify.org/)" = 8.8.4.4
-        paths open
-        systemctl restart docker
-        paths open
+        paths open tunnel
+        for attempt in 1 2 3; do
+            systemctl restart docker
+            paths open "tunnel after Docker restart $attempt"
+        done
         ;;
     blocked)
-        paths blocked
+        paths blocked disconnected
         systemctl restart docker
-        paths blocked
+        paths blocked "disconnected after Docker restart"
         ;;
     direct)
         # Only the disposable guest changes its Docker policy, never VPN Manager.
@@ -88,7 +94,7 @@ UNIT
         start=$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-networkd)
         test "$ready" -gt 0 && test "$ready" -le "$start" || exit 1
         nft list table inet vpn_manager_main >/dev/null
-        paths blocked
+        paths blocked "$1"
         ;;
     fail-next)
         # Exercise the actual boot worker's error path with unreadable configuration.
@@ -114,7 +120,7 @@ UNIT
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
         test -z "$(ip rule show | grep 51842 || true)"
-        paths open
+        paths open "$1"
         ;;
     *) exit 2 ;;
 esac
