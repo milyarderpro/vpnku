@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+import struct
 import subprocess
 import time
 from contextlib import ExitStack
@@ -20,7 +21,7 @@ def ssh(command: str, data: bytes | None = None) -> str:
     result = subprocess.run(
         ["ssh", "-i", "owner", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
          "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={LAB}/hosts",
-         GUEST, command], input=data, stdout=subprocess.PIPE, timeout=70,
+         GUEST, command], check=False, input=data, stdout=subprocess.PIPE, timeout=70,
     )
     output = result.stdout.decode().strip()
     if result.returncode:
@@ -37,6 +38,8 @@ def login(vm: pexpect.spawn) -> None:
 
 def reboot(vm: pexpect.spawn) -> None:
     vm.sendline("sudo systemctl reboot")
+    # Wait past the previous shell prompt, then demand a new login.
+    vm.expect("Ubuntu 24.04", timeout=150)
     login(vm)
 
 
@@ -47,6 +50,9 @@ def packets(tap: socket.socket) -> set[int]:
         try:
             packet, address = tap.recvfrom(65535)
         except BlockingIOError:
+            # Linux SOL_PACKET / PACKET_STATISTICS returns received and dropped counts.
+            _, dropped = struct.unpack("II", tap.getsockopt(263, 6, 8))
+            assert dropped == 0, "Incomplete TAP observation"
             return sizes
         if address[2] == socket.PACKET_OUTGOING or packet[12:14] != b"\x08\x00":
             continue
@@ -93,10 +99,13 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} recovered")
     assert {68, 92} <= packets(tap)
     start = time.monotonic()
-    ssh("vpn main primary --apply")
+    transaction = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
+    unit = "vpn-manager-recovery@" + transaction
     print("CLI and SSH session ended. Waiting for the independent 180s timer.", flush=True)
-    ssh("sudo test -f /var/lib/vpn-manager/recovery.json")
-    time.sleep(185)
+    time.sleep(165)
+    ssh(f"systemctl is-active {unit}.timer && sudo test -f /var/lib/vpn-manager/recovery.json")
+    time.sleep(20)
+    ssh(f"sudo journalctl -b -u {unit}.service --no-pager | grep -F 'VPN Manager: recovery completed.'")
     ssh(f"{SCRIPT} recovered")
     assert 180 <= time.monotonic() - start < 240
     assert {68, 92} <= packets(tap)
@@ -117,10 +126,11 @@ def main() -> None:
         peer = fixtures.start_child("peer", "primary", str(LAB), device="test-peer-2")
         stack.callback(fixtures.cleanup_child, peer)
         tap = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)))
+        tap.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
         tap.bind(("tap0", 0))
         tap.setblocking(False)
         vm = pexpect.spawn("/usr/bin/setpriv", [
-            "--reuid", uid, "--regid", os.environ["SUDO_GID"], "--clear-groups",
+            "--reuid", uid, "--regid", os.environ["SUDO_GID"], "--init-groups",
             "qemu-system-x86_64", "-accel", os.environ["ACCEL"], "-m", "3072", "-smp", "2",
             "-display", "none", "-monitor", "none", "-serial", "stdio",
             "-drive", "file=guest.img,if=virtio,format=qcow2",

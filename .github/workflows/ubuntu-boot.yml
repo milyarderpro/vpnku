@@ -38,6 +38,7 @@ jobs:
       - name: Verify boot, recovery, DNS, SSH and Docker
         run: |
           cd "$LAB"
+          if [[ $ACCEL == kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
           sudo env ACCEL="$ACCEL" PYTHONPATH="$GITHUB_WORKSPACE/src:$GITHUB_WORKSPACE/tests/integration" \
             unshare --net --mount --pid --fork --kill-child --propagation private \
             bash -euc 'mount -t tmpfs tmpfs /run; exec /usr/bin/python3 -Bu "$1/tests/vm/lab.py"' lab "$GITHUB_WORKSPACE"

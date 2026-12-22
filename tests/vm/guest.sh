@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run only in the provisioned QEMU guest, through SSH or the serial console.
 set -euo pipefail
+trap 'echo "Lab guest failure at line $LINENO" >&2' ERR
 test "$(cat /var/lib/cloud/data/instance-id)" = vpn-lab
 test -f /etc/cloud/cloud-init.disabled
 guard=vpn-manager-recovery-boot.service
