@@ -1,7 +1,7 @@
 import re
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -22,7 +22,7 @@ class Transaction:
     transaction_id: str
     boot_id: str
     deadline_ns: int
-    changes: dict[str, dict[str, bool]]
+    changes: dict[str, Any]
 
     @property
     def marker_before(self) -> bool:
@@ -72,17 +72,20 @@ def _read_pending() -> Transaction | None:
     try:
         transaction = Transaction(**record)
         changes = transaction.changes
-        marker = changes["test_marker"]
-        before = marker["before"]
         if (
             not _valid_id(transaction.transaction_id)
             or not _valid_id(transaction.boot_id)
             or type(transaction.deadline_ns) is not int
             or transaction.deadline_ns <= 0
-            or type(before) is not bool
-            or marker["after"] is not (not before)
-            or set(changes) != {"test_marker"}
-            or set(marker) != {"before", "after"}
+        ):
+            raise ValueError
+        if set(changes) == {"main"} and changes["main"] is True:
+            return transaction
+        marker = changes["test_marker"]
+        before = marker["before"]
+        if (
+            type(before) is not bool or marker["after"] is not (not before)
+            or set(changes) != {"test_marker"} or set(marker) != {"before", "after"}
         ):
             raise ValueError
     except (KeyError, TypeError, ValueError):
@@ -103,7 +106,12 @@ def _set_marker(present: bool) -> None:
 
 
 def _restore(transaction: Transaction) -> None:
-    _set_marker(transaction.marker_before)
+    if "main" in transaction.changes:
+        from vpn_manager.services.main_vpn import restore
+
+        restore(transaction.transaction_id)
+    else:
+        _set_marker(transaction.marker_before)
     _remove(_journal())
 
 
@@ -116,24 +124,56 @@ def start_test(*, dry_run: bool) -> dict[str, Any]:
         result = {"changes": changes, "timeout_seconds": TIMEOUT_SECONDS}
         if dry_run:
             return {**result, "transaction_state": "preview"}
-        # Use a conservative deadline even if systemd starts the timer a little later.
-        deadline_ns = time.monotonic_ns() + TIMEOUT_SECONDS * 1_000_000_000
-        transaction = Transaction(uuid.uuid4().hex, _boot_id(), deadline_ns, changes)
-        config.write_json(_journal(), asdict(transaction))
+        transaction = _begin(changes)
+        # The durable journal and independent timer can restore after interruption.
+        _set_marker(not before)
+        return {**result, **_pending_report(transaction)}
+
+
+def _begin(changes: dict[str, Any]) -> Transaction:
+    deadline_ns = time.monotonic_ns() + TIMEOUT_SECONDS * 1_000_000_000
+    transaction = Transaction(uuid.uuid4().hex, _boot_id(), deadline_ns, changes)
+    config.write_json(_journal(), asdict(transaction))
+    try:
+        systemd.arm_recovery_timer(transaction.transaction_id)
+    except VpnError:
+        _remove(_journal())
+        systemd.cancel_recovery_timer(transaction.transaction_id)
+        raise
+    return transaction
+
+
+def _pending_report(transaction: Transaction) -> dict[str, Any]:
+    return {
+        "transaction_id": transaction.transaction_id,
+        "transaction_state": "pending",
+        "timeout_seconds": TIMEOUT_SECONDS,
+    }
+
+
+@contextmanager
+def main_operation() -> Iterator[None]:
+    """Serialize a confirmed main VPN action against the rollback worker."""
+    with config.change_lock(_lock()):
+        if _read_pending() is not None:
+            raise BusyError("Recovery pending. Confirm or roll back the transaction first.")
+        yield
+
+
+def start_main(apply: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
+    with main_operation():
+        if _present(_marker()):
+            raise BusyError("A recovery test marker exists. Review local recovery.")
+        transaction = _begin({"main": True})
         try:
-            systemd.arm_recovery_timer(transaction.transaction_id)
-        except VpnError:
-            # The application change hasn't started. A late timer will see no journal.
-            _remove(_journal())
+            report = apply(transaction.transaction_id)
+            if time.monotonic_ns() >= transaction.deadline_ns:
+                raise VpnError("Main VPN application exceeded the recovery deadline.")
+        except (VpnError, OSError):
+            _restore(transaction)
             systemd.cancel_recovery_timer(transaction.transaction_id)
             raise
-        # If interrupted here, the durable journal and the independent timer can restore.
-        _set_marker(not before)
-        return {
-            **result,
-            "transaction_id": transaction.transaction_id,
-            "transaction_state": "pending",
-        }
+        return {**report, **_pending_report(transaction), "warning": EMERGENCY_WARNING}
 
 
 def _pending_for(transaction_id: str) -> Transaction:
@@ -151,7 +191,13 @@ def finish(transaction_id: str, *, confirm: bool) -> dict[str, str]:
         if confirm:
             if transaction.boot_id != _boot_id() or time.monotonic_ns() >= transaction.deadline_ns:
                 raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
-            if _marker().exists() == transaction.marker_before:
+            if "main" in transaction.changes:
+                from vpn_manager.services.main_vpn import verify
+
+                verify(transaction.transaction_id)
+                if time.monotonic_ns() >= transaction.deadline_ns:
+                    raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
+            elif _marker().exists() == transaction.marker_before:
                 raise VpnError("Recovery test did not finish applying. Run vpn rollback.")
             _remove(_journal())
         else:

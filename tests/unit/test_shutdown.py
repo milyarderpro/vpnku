@@ -32,7 +32,7 @@ class ShutdownTests(unittest.TestCase):
         profile = store.add("lab", wireguard_fixture(), "", "18001")
         (runtime / "lab.wanted").touch()
         (runtime / "lab.proxy").touch()
-        self.enterContext(patch.object(connections.config, "RUNTIME_DIR", runtime))
+        self.enterContext(patch.multiple(connections.config, RUNTIME_DIR=runtime, STATE_DIR=runtime))
         link = self.enterContext(patch.object(connections.namespace, "link_is_up",
                                               return_value=False))
         self.enterContext(patch.object(connections.namespace, "namespace_exists",

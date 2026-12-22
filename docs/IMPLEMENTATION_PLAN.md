@@ -1,6 +1,6 @@
 # VPN Manager · Rencana implementasi
 
-**2B.1 selesai di kode.** Pratinjau lulus dengan data tiruan. Aktivasi VPN utama dijadwalkan di 2B.2. [PRD](PRD.md) memuat syarat produk.
+**2B.2 selesai di kode dan lab namespace.** Pengujian boot, Docker, dan Tailscale di VM masih tertunda. [PRD](PRD.md) memuat syarat produk.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -29,11 +29,9 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 
 ### 2B.2 · VPN utama dan kill switch di lingkungan terisolasi · F03, F06–F07, F09–F11
 
-- [ ] Perluas 2A agar menyimpan dan memulihkan perubahan jaringan milik aplikasi. Uji gagal di tengah penerapan, batas waktu, konfirmasi dan kembali ke jaringan bawaan setelah konfirmasi. Bedakan pemulihan transaksi dari putus biasa. Jangan mengaktifkan apa pun lewat installer.
-- [ ] Lindungi host dan Docker bridge sebelum perubahan rute. Gunakan tabel dan aturan nftables sendiri. Jaga transport profil lewat jaringan fisik, localhost, akses admin, DNS awal endpoint dan IPv6. Tampilkan status perlindungan di CLI dan JSON.
-- [ ] Uji satu klien host, satu kontainer dan dua proxy CLI sesuai tabel PRD. Uji putus manual, endpoint diam, sesi lama dan baru, serta restart Docker hanya di VM uji. Jangan memakai Docker host atau layanan PC kerja untuk tes.
-
-Jika VM belum tersedia, selesaikan kode dan tes terisolasi yang memungkinkan. Tandai bukti VM tertunda. Jangan beralih ke PC kerja sebagai pengganti VM.
+- [x] Gunakan jurnal, ID, dan timer 2A untuk transaksi VPN utama. Tes mock mencakup gagal di tengah aktivasi, batas waktu, konfirmasi, dan percobaan ulang pemulihan. Uji kernel membuktikan rollback dan pelepasan setelah konfirmasi mengembalikan rute, DNS lab, dan firewall awal.
+- [x] Pasang guard nftables milik aplikasi sebelum rute. Uji hostname, blokir IPv6 luar, jalur host dan bridge, dua proxy independen, putus manual, pemulihan, peer diam, serta sesi lama dan baru. Rute Tailscale mesh diuji dengan antarmuka tiruan. Status perlindungan tampil terpisah di CLI dan JSON. [Bukti](TESTING.md#tahap-2b2)
+- [ ] Di VM Ubuntu yang disetujui, buktikan timer systemd yang berjalan sendiri, perlindungan sejak boot, DNS systemd-resolved, akses SSH dan Tailscale nyata, serta pengujian kontainer dan restart Docker. Aktivasi nyata menunggu bukti VM.
 
 ### 2C · Pengecualian · F08
 

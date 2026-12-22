@@ -98,8 +98,11 @@ def _profiles(console: Console, action: str, payload: Report, verbose: bool) -> 
         ip = host.get("public_ip") or (
             "Check failed" if host["state"] == "failed" else "Not checked"
         )
-        prefix = "Host  Default network  ·  IPv4" if console.width >= 48 else "Host IPv4"
+        mode = "Main VPN" if payload.get("main_vpn") else "Default network"
+        prefix = f"Host  {mode}  ·  IPv4" if console.width >= 48 else "Host IPv4"
         console.print(f"{prefix}  {ip}")
+        if main := payload.get("main_vpn"):
+            _main_status(console, main)
         if verbose:
             _fields(
                 console,
@@ -268,6 +271,11 @@ def _recovery(console: Console, payload: Report) -> None:
         console.print(f"✓ {payload['transaction_id']} {result}", style="green")
 
 
+def _main_status(console: Console, main: Report) -> None:
+    console.print(f"{main['profile']}  Main VPN {main['connection']}  ·  "
+                  f"Protection {main['protection']}")
+
+
 def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
     blocked = payload["preview_state"] == "blocked"
     status = "Preview blocked" if blocked else "Main VPN preview"
@@ -290,6 +298,8 @@ def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
             key.replace("_", " ").capitalize(): state.replace("_", " ")
             for key, state in payload["checks"].items()
         })
+    if warning := payload.get("warning"):
+        console.print(warning, style="yellow")
     console.print("No changes applied.", style="dim")
 
 
@@ -309,6 +319,13 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
     if error:
         message = payload["message"]
         console.print("✗ " + error_text(message), style="red")
+    elif "main_vpn" in payload and action != "status" and "profiles" not in payload:
+        _main_status(console, payload["main_vpn"])
+        if warning := payload.get("warning"):
+            console.print(warning, style="yellow")
+        if payload.get("transaction_state") == "pending":
+            transaction = payload["transaction_id"]
+            console.print(f"Run vpn confirm {transaction} within {payload['timeout_seconds']}s.")
     elif action == "main":
         _main_preview(console, payload, verbose)
     elif "transaction_state" in payload:

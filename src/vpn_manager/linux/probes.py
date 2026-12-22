@@ -48,6 +48,26 @@ def public_ip(*, namespace: str | None = None, address: str | None = None,
     return _query_public_ip(prefix, ["--noproxy", "", *path])
 
 
+def lookup_main_probe(device: str) -> str | None:
+    response = _read([
+        "resolvectl", "--cache=no", "--legend=no", "--search=no", "--protocol=dns",
+        f"--interface={device}", "--type=A", "query", IP_CHECK_HOST,
+    ])
+    for line in (response or b"").splitlines():
+        fields = line.split()
+        if b"A" in fields:
+            index = fields.index(b"A") + 1
+            if index < len(fields) and (address := _public_v4(fields[index])):
+                return address
+    return None
+
+
+def main_public_ip(device: str, address: str) -> str | None:
+    return _query_public_ip([], [
+        "--noproxy", "*", "--interface", f"if!{device}", "--resolve", f"{IP_CHECK_HOST}:443:{address}",
+    ])
+
+
 def host_public_ip() -> str | None:
     """Measure host egress through HTTPS without a proxy or a stored baseline."""
     return _query_public_ip([], ["--noproxy", "*"])

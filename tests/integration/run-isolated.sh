@@ -19,5 +19,5 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         mkdir -p /etc/ssl/certs
         cp "$2/certificate.pem" /etc/ssl/certs/ca-certificates.crt
         export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$1/src"
-        exec python3 -u "$1/tests/integration/kernel_isolation.py" "$2" "$3"
-    ' vpn-manager-test "$repo" "$scratch" "$test_bin"
+        exec python3 -u "$1/tests/integration/kernel_isolation.py" "$2" "$3" "${@:4}"
+    ' vpn-manager-test "$repo" "$scratch" "$test_bin" "$@"

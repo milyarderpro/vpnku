@@ -23,7 +23,7 @@ class ReportingCLITests(unittest.TestCase):
         self.store = ProfileStore(self.runtime)
         self.reports = {}
         lock = partial(config.change_lock, self.runtime / "changes.lock")
-        self.enterContext(patch.object(config, "RUNTIME_DIR", self.runtime))
+        self.enterContext(patch.multiple(config, RUNTIME_DIR=self.runtime, STATE_DIR=self.runtime))
         self.enterContext(patch.object(config, "change_lock", lock))
         self.enterContext(patch.object(admin, "check_owner"))
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))

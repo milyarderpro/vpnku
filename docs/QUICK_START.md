@@ -98,4 +98,15 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
-Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Endpoint berupa nama host juga terhalang karena tahap ini hanya membaca informasi setempat dan melewati kueri DNS. Perintah wajib memakai `--dry-run`.
+Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Saat endpoint memakai nama host, pratinjau menampilkan status `hostname`. Penerapan mencari alamatnya lewat DNS awal, memeriksa rute fisiknya, lalu memakai alamat tersebut selama perlindungan aktif.
+
+### Aktivasi dan pemulihan di VM uji
+
+Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. Jika guard gagal dipasang saat boot, unit mengarahkan VM ke mode darurat.
+
+1. Jalankan `vpn main vpnmain --dry-run`, lalu `vpn main vpnmain --apply` jika kondisi didukung. Simpan ID yang muncul.
+2. Periksa `vpn status --host-ip`, akses admin yang dipakai, dan proxy. Jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.
+3. Setelah konfirmasi, `vpn down vpnmain` memutus tunnel sambil tetap memblokir trafik internet umum. `vpn up vpnmain` menyambung kembali dengan alamat endpoint yang tersimpan.
+4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
+
+VPN utama mendukung Docker bridge dan Tailscale mesh dengan rute yang dikenali. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.

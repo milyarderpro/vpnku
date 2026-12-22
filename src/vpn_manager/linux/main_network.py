@@ -10,11 +10,14 @@ from typing import Any
 from vpn_manager.linux.inspection import read_lines
 
 LEGACY_TABLES = (Path("/proc/net/ip_tables_names"), Path("/proc/net/ip6_tables_names"))
+TAIL_ROUTES = (ip_network("100.64.0.0/10"), ip_network("fd7a:115c:a1e0::/48"))
+TAIL_RULES = {5210: ("table", "main"), 5230: ("table", "default"),
+              5250: ("action", "unreachable"), 5270: ("table", "52")}
 ADMIN_PROCESSES = re.compile(r'"(?:sshd(?:-[a-z]+)?|xrdp(?:-sesman)?)"')
 STANDARD_RULES = {("local", 0), ("main", 32766), ("default", 32767)}
 
 
-def _rows(arguments: list[str]) -> list[dict[str, Any]] | None:
+def rows(arguments: list[str]) -> list[dict[str, Any]] | None:
     lines = read_lines(arguments)
     if lines is not None:
         try:
@@ -37,16 +40,32 @@ def _ordinary_route(route: dict[str, Any]) -> bool:
     )
 
 
-def routing(family: str, addresses: Iterable[str]) -> tuple[str, str | None]:
+def routing(
+    family: str, addresses: Iterable[str], *, tailscale: bool = False
+) -> tuple[str, str | None]:
     """Report the baseline routing and the single default uplink, if any."""
-    routes = _rows(["ip", "-j", family, "route", "show", "table", "all"])
-    rules = _rows(["ip", "-j", family, "rule", "show"])
+    routes = rows(["ip", "-j", family, "route", "show", "table", "all"])
+    rules = rows(["ip", "-j", family, "rule", "show"])
     version = int(family[-1])
     if routes is None or not rules:
         return "unknown", None
     standard = set()
+    tail_rules = set()
     for rule in rules:
         table, priority = rule.get("table"), rule.get("priority")
+        if tailscale and type(priority) is int and priority in TAIL_RULES:
+            field, value = TAIL_RULES[priority]
+            expected = {field: value, "src": "all"}
+            if priority != 5270:
+                expected.update(fwmark="0x80000", fwmask="0xff0000")
+            if (
+                priority in tail_rules
+                or {key: item for key, item in rule.items() if key not in {"priority", "protocol"}}
+                != expected
+            ):
+                return "conflict", None
+            tail_rules.add(priority)
+            continue
         if not isinstance(table, str) or type(priority) is not int:
             return "unknown", None
         entry = (table, priority)
@@ -56,14 +75,17 @@ def routing(family: str, addresses: Iterable[str]) -> tuple[str, str | None]:
         ):
             return "conflict", None
         standard.add(entry)
+    if tail_rules and tail_rules != TAIL_RULES.keys():
+        return "conflict", None
     if not {("local", 0), ("main", 32766)} <= standard:
         return "unknown", None
     tunnel_networks = [ip_interface(address).network for address in addresses]
     devices = []
     for route in routes:
-        if route.get("table", "main") not in ("main", "local"):
-            return "conflict", None
+        table = route.get("table", "main")
         destination = route.get("dst")
+        if table not in ("main", "local", "52") or (table == "52" and not tail_rules):
+            return "conflict", None
         if destination == "default":
             device = route.get("dev")
             if not isinstance(device, str) or not device or not _ordinary_route(route):
@@ -78,8 +100,14 @@ def routing(family: str, addresses: Iterable[str]) -> tuple[str, str | None]:
             return "unknown", None
         if network.version != version:
             return "unknown", None
+        if table == "52" and (
+            route.get("dev") != "tailscale0" or not network.subnet_of(TAIL_ROUTES[version == 6])
+        ):
+            return "conflict", None
         if network.prefixlen <= 1 or any(network.overlaps(tunnel) for tunnel in tunnel_networks):
             return "conflict", None
+    if tailscale and version == 4 and not tail_rules:
+        return "conflict", None
     if len(devices) > 1:
         return "conflict", None
     if not devices:
@@ -87,7 +115,9 @@ def routing(family: str, addresses: Iterable[str]) -> tuple[str, str | None]:
     return "standard", devices[0]
 
 
-def endpoint_state(host: str, ipv4_uplink: str | None, ipv6_uplink: str | None) -> str:
+def endpoint_state(
+    host: str, ipv4_uplink: str | None, ipv6_uplink: str | None, *, mark: str | None = None
+) -> str:
     try:
         address = ip_address(host)
     except ValueError:
@@ -95,21 +125,24 @@ def endpoint_state(host: str, ipv4_uplink: str | None, ipv6_uplink: str | None) 
     uplink = ipv4_uplink if address.version == 4 else ipv6_uplink
     if uplink is None:
         return "unknown"
-    rows = _rows(["ip", "-j", f"-{address.version}", "route", "get", "fibmatch", str(address)])
-    if rows is None or len(rows) != 1:
+    arguments = ["ip", "-j", f"-{address.version}", "route", "get", "fibmatch", str(address)]
+    if mark is not None:
+        arguments.extend(("mark", mark))
+    matches = rows(arguments)
+    if matches is None or len(matches) != 1:
         return "unknown"
-    route = rows[0]
+    route = matches[0]
     if route.get("dev") != uplink or not _ordinary_route(route):
         return "conflict"
     return "uplink"
 
 
 def host_links() -> dict[str, str] | None:
-    rows = _rows(["ip", "-j", "-d", "link", "show"])
-    if not rows:
+    links_data = rows(["ip", "-j", "-d", "link", "show"])
+    if not links_data:
         return None
     links = {}
-    for row in rows:
+    for row in links_data:
         name = row.get("ifname")
         info = row.get("linkinfo", {})
         kind = info.get("info_kind") if isinstance(info, dict) else None
@@ -121,37 +154,49 @@ def host_links() -> dict[str, str] | None:
     return links if "lo" in links else None
 
 
-def firewall_state() -> str:
-    data = read_lines(["nft", "-j", "list", "tables"])
+def nft_objects(arguments: list[str]) -> list[dict[str, Any]] | None:
+    data = read_lines(["nft", "-j", *arguments])
     if data is None:
-        return "unknown"
+        return None
     try:
         entries = json.loads("\n".join(data))["nftables"]
-        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
-            return "unknown"
-        names = [entry["table"]["name"] for entry in entries if "metainfo" not in entry]
-        if not all(isinstance(name, str) and name for name in names):
-            return "unknown"
     except (KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and all(isinstance(value, dict) for value in entry.values())
+        for entry in entries
+    ):
+        return None
+    return entries
+
+
+def firewall_state() -> str:
+    entries = nft_objects(["list", "ruleset"])
+    if entries is None:
         return "unknown"
-    legacy = False
+    for entry in entries:
+        if "flowtable" in entry:
+            return "unverified"
+        if entry.get("table", {}).get("name") in {"vpn_manager", "vpn_manager_main"}:
+            return "conflict"
     for path in LEGACY_TABLES:
         try:
-            legacy |= bool(path.read_text(encoding="ascii").strip())
+            if "mangle" in path.read_text(encoding="ascii").splitlines():
+                return "unverified"
         except FileNotFoundError:
             continue
         except (OSError, UnicodeError):
             return "unknown"
-    if "vpn_manager" in names:
-        return "conflict"
-    return "unverified" if names or legacy else "clear"
+    return "compatible"
 
 
-def admin_access() -> str:
+def admin_access(trusted: tuple[str, ...] = ()) -> str:
     lines = read_lines(["ss", "-H", "-n", "-t", "-a", "-p"])
     if lines is None:
         return "unknown"
     listening = False
+    preserved = False
+    private = tuple(map(ip_network, trusted))
     for line in lines:
         fields = line.split(maxsplit=5)
         if len(fields) < 5 or not fields[3].rpartition(":")[2].isdigit():
@@ -161,14 +206,26 @@ def admin_access() -> str:
         if local.rpartition(":")[2] not in {"22", "3389"} and not ADMIN_PROCESSES.search(process):
             continue
         if state not in {"LISTEN", "TIME-WAIT"}:
-            return "in_use"
+            try:
+                peer = ip_address(fields[4].rpartition(":")[0].strip("[]").split("%")[0])
+            except ValueError:
+                return "unknown"
+            if peer.version == 6 and peer.ipv4_mapped is not None:
+                peer = peer.ipv4_mapped
+            if not (peer.is_loopback or any(peer in network for network in private)):
+                return "in_use"
+            preserved = True
         listening |= state == "LISTEN"
+    if preserved:
+        return "preserved"
     return "listening" if listening else "not_detected"
 
 
 def tailscale_state(links: dict[str, str] | None) -> str:
     if links is None:
         return "unknown"
+    if links.get("tailscale0") == "tun":
+        return "mesh"
     if any(name.startswith("tailscale") for name in links):
         return "detected"
     lines = read_lines([

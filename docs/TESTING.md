@@ -97,3 +97,12 @@ Tidak ada uji reboot di Tahap 2A. Sebelum aktivasi jaringan nyata, uji timer di 
 ## Tahap 2B.1
 
 78 tes unit lulus, termasuk 11 tes pratinjau dengan profil WireGuard, keluaran perintah, dan kondisi jaringan tiruan. Tes mencakup teks, JSON v1, IPv6, Docker bridge, jalur SSH dan Tailscale, konflik rute atau penanda, akses pemilik, serta informasi yang gagal dibaca. Tes membatasi perintah ke daftar pembacaan lokal dan memeriksa penolakan penulisan berkas atau koneksi selama pratinjau. Bukti tahap ini berasal dari pengujian otomatis dengan data tiruan.
+
+
+## Tahap 2B.2
+
+86 tes unit lulus. Tes transaksi memakai systemd dan waktu tiruan untuk membuktikan urutan timer sebelum guard dan routing, rollback saat aktivasi gagal, kedaluwarsa, konfirmasi, dan percobaan ulang apabila pemulihan gagal. Kasus exit node Tailscale ditolak. Tes juga memeriksa penggunaan alamat endpoint terakhir saat DNS proxy tertahan.
+
+`bash tests/integration/run-isolated.sh main` lulus di namespace Linux terisolasi. WireGuard dan nftables berjalan di kernel dengan tiga peer lokal, satu klien bridge, dan dua proxy SOCKS5. DNS dan HTTPS memakai server lokal. Aturan mesh Tailscale nyata di kernel memakai antarmuka tiruan. DNS per-link dan timer systemd memakai mock. Tes mencakup hostname, trafik host dan bridge, blokir IPv6, putus manual, peer diam, sesi lama dan baru, rute mesh, rollback, penyambungan ulang, serta pelepasan setelah konfirmasi. Snapshot rute, aturan routing, DNS lab, dan firewall cocok setelah pemulihan. Regresi dua proxy lewat `bash tests/integration/run-isolated.sh`, Ruff, sintaks Bash, dan validasi sintaks unit lulus.
+
+**Tertunda di VM** · Urutan aktivasi perlindungan sejak boot, timer systemd saat CLI mati, DNS systemd-resolved, SSH dan Tailscale nyata, serta kontainer dan restart Docker. Seluruh pengujian tahap ini berlangsung di repositori dan lingkungan terisolasi.

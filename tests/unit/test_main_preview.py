@@ -22,7 +22,7 @@ ROUTES4 = ("ip", "-j", "-4", "route", "show", "table", "all")
 ROUTES6 = ("ip", "-j", "-6", "route", "show", "table", "all")
 RULES4 = ("ip", "-j", "-4", "rule", "show")
 LINKS = ("ip", "-j", "-d", "link", "show")
-FIREWALL = ("nft", "-j", "list", "tables")
+FIREWALL = ("nft", "-j", "list", "ruleset")
 SOCKETS = ("ss", "-H", "-n", "-t", "-a", "-p")
 TAILSCALE = (
     "systemctl", "list-units", "--all", "--plain", "--no-legend", "tailscaled.service",
@@ -68,6 +68,8 @@ class MainPreviewTests(unittest.TestCase):
         self.responses = {
             ROUTES4: [DEFAULT_ROUTE, {"dst": "192.0.2.0/24", "dev": "test-eth"}],
             ROUTES6: [{"dst": "::1", "table": "local", "type": "local", "dev": "lo"}],
+            ("ip", "-j", "-4", "route", "show", "table", "main"): [DEFAULT_ROUTE],
+            ("ip", "-j", "-6", "route", "show", "table", "main"): [],
             RULES4: [*RULES, {"priority": 32767, "src": "all", "table": "default"}],
             ("ip", "-j", "-6", "rule", "show"): RULES,
             LINKS: HOST_LINKS,
@@ -221,7 +223,7 @@ class MainPreviewTests(unittest.TestCase):
             'ESTAB 0 0 192.0.2.2:2222 192.0.2.3:40022 users:(("sshd-session",pid=9,fd=3))'
         )
         self.responses[TAILSCALE] = "tailscaled.service loaded active running Tailscale"
-        self.responses[FIREWALL] = {"nftables": [{"table": {"name": "filter", "family": "ip"}}]}
+        self.responses[FIREWALL] = {"nftables": [{"flowtable": {"name": "fast", "family": "inet"}}]}
         result = self.run_cli(code=1)
         self.assertEqual(
             {reason["check"] for reason in result["reasons"]}, {"firewall", "ssh", "tailscale"},
@@ -249,6 +251,25 @@ class MainPreviewTests(unittest.TestCase):
 
     def test_hostname_is_reported_without_resolving_it(self):
         self.store.add("hostname", wireguard_fixture(3, endpoint="server.example:51820"), "", None)
-        result = self.run_cli(code=1, profile="hostname")
+        result = self.run_cli(profile="hostname")
         self.assertEqual(result["checks"]["endpoint"], "hostname")
         self.assertTrue(all(call.args[0] != list(ENDPOINT) for call in self.commands.call_args_list))
+
+    def test_rejects_tailscale_exit_node_even_with_recognized_mesh_rules(self):
+        self.responses[LINKS] = [*HOST_LINKS, {
+            "ifname": "tailscale0", "linkinfo": {"info_kind": "tun"},
+        }]
+        mark = {"src": "all", "fwmark": "0x80000", "fwmask": "0xff0000"}
+        self.responses[RULES4] = [
+            *RULES,
+            {**mark, "priority": 5210, "table": "main"},
+            {**mark, "priority": 5230, "table": "default"},
+            {**mark, "priority": 5250, "action": "unreachable"},
+            {"priority": 5270, "src": "all", "table": "52"},
+        ]
+        self.responses[ROUTES4] = [DEFAULT_ROUTE, {
+            "dst": "default", "table": "52", "dev": "tailscale0",
+        }]
+        result = self.run_cli(code=1)
+        self.assertEqual(result["checks"]["tailscale"], "mesh")
+        self.assertEqual(result["checks"]["host_routes"], "conflict")

@@ -35,9 +35,11 @@ class WireGuardConfig:
     def has_ipv6(self) -> bool:
         return IPV6_DEFAULT in self.allowed_ips and any(":" in ip for ip in self.addresses)
 
-    def setconf(self, numeric_endpoint: str) -> bytes:
-        lines = ["[Interface]", f"PrivateKey = {self.private_key}",
-                 "[Peer]", f"PublicKey = {self.peer_key}"]
+    def setconf(self, numeric_endpoint: str, *, fwmark: str | None = None) -> bytes:
+        lines = ["[Interface]", f"PrivateKey = {self.private_key}"]
+        if fwmark is not None:
+            lines.append(f"FwMark = {fwmark}")
+        lines.extend(("[Peer]", f"PublicKey = {self.peer_key}"))
         if self.preshared_key:
             lines.append(f"PresharedKey = {self.preshared_key}")
         lines.extend([

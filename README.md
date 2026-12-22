@@ -1,6 +1,6 @@
 # VPN Manager
 
-VPN Manager mengelola profil WireGuard terpisah di Ubuntu 24.04. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. Tahap 1 memakai jaringan bawaan untuk koneksi umum komputer.
+VPN Manager mengelola profil WireGuard terpisah di Ubuntu 24.04. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. VPN utama dan kill switch sudah diuji di lab namespace. Verifikasi VM diperlukan sebelum aktivasi nyata.
 
 Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
 
@@ -14,7 +14,7 @@ vpn-manager/
 │   ├── output.py, messages.py      # Tampilan Rich dan pesan terminal
 │   ├── admin.py, worker.py         # Operasi admin dan proses layanan
 │   ├── config.py, wg_config.py     # Penyimpanan dan validasi WireGuard
-│   ├── services/                   # Doctor, profil, koneksi, proxy dan pratinjau
+│   ├── services/                   # Profil, koneksi, proxy, VPN utama dan pemulihan
 │   └── linux/                      # Eksekusi perintah, namespace, WireGuard,
 │                                   # systemd, relay dan pemeriksaan jaringan
 ├── scripts/                        # Installer dan titik masuk Python
@@ -27,7 +27,7 @@ vpn-manager/
 
 CLI membaca berkas impor dengan izin akun pemanggil. Komponen admin memvalidasi identitas dan perintah sebelum menyimpan konfigurasi atau mengubah layanan. systemd mengelola tiap profil secara terpisah. WireGuard membawa paket aplikasi dari namespace profil, sedangkan socket transport WireGuard menggunakan jalur bawaan host. Pendengar SOCKS5 di localhost menyambung ke microsocks melalui socket Unix milik akun layanan. Profil dapat memakai alamat internal tunnel yang sama karena tabel rutenya terpisah.
 
-Gunakan mesin dengan satu pemilik tepercaya. Aplikasi lokal yang bisa mengakses loopback dapat memakai proxy pada mesin tersebut. Tahap 1 belum menyediakan perlindungan internet seluruh sistem.
+Gunakan mesin dengan satu pemilik tepercaya. Aplikasi lokal yang bisa mengakses loopback dapat memakai proxy pada mesin tersebut.
 
 | Lokasi di mesin | Isi |
 |---|---|
@@ -35,6 +35,6 @@ Gunakan mesin dengan satu pemilik tepercaya. Aplikasi lokal yang bisa mengakses 
 | `/etc/netns/` | Tautan resolver untuk profil yang aktif. |
 | `/run/vpn-manager/` | Status, resolver sementara dan kunci perubahan. |
 | `/run/vpn-manager-relays/` | Socket Unix proxy. |
-| `/var/lib/vpn-manager/` | Direktori data permanen yang disiapkan untuk tahap selanjutnya. |
+| `/var/lib/vpn-manager/` | Jurnal pemulihan, status VPN utama, dan alamat endpoint terakhir. |
 
 Simpan konfigurasi asli dan bukti uji pribadi di luar repositori. Lihat pembagian tanggung jawab modul dan aturan perubahan jaringan di [AGENTS.md](AGENTS.md).

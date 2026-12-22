@@ -1,8 +1,9 @@
+from dataclasses import dataclass
 from typing import Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import main_network, namespace
+from vpn_manager.linux import main_guard, main_network, namespace
 from vpn_manager.linux.inspection import dns_state
 from vpn_manager.services import connections, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
@@ -13,7 +14,6 @@ BLOCKERS = {
         "unknown": "Host routes or policy rules could not be verified.",
     },
     "endpoint": {
-        "hostname": "Endpoint routing needs DNS resolution. The preview skips DNS queries.",
         "conflict": "The WireGuard endpoint uses a different route from the default uplink.",
         "unknown": "The WireGuard endpoint route could not be verified.",
     },
@@ -41,11 +41,27 @@ BLOCKERS = {
 }
 
 
-def _host_checks(profile: Profile, links: dict[str, str] | None) -> dict[str, str]:
+@dataclass(frozen=True)
+class Host:
+    checks: dict[str, str]
+    uplinks: tuple[str | None, str | None]
+    links: dict[str, str] | None
+    tailscale: bool
+
+
+def inspect(profile: Profile) -> Host:
+    links = main_network.host_links()
+    if links is not None and main_guard.DEVICE in links:
+        raise VpnError("The main VPN interface name is already in use.")
+    tail_state = main_network.tailscale_state(links)
+    tailscale = tail_state == "mesh"
+    trusted = tuple(network for _, network in main_guard.local_routes()) if links else ()
+    if tailscale:
+        trusted += main_guard.TAIL_NETWORKS
     wireguard = profile.wireguard
     tunnel_addresses = (*wireguard.addresses, *wireguard.nameservers)
-    ipv4, uplink_v4 = main_network.routing("-4", tunnel_addresses)
-    ipv6, uplink_v6 = main_network.routing("-6", tunnel_addresses)
+    ipv4, uplink_v4 = main_network.routing("-4", tunnel_addresses, tailscale=tailscale)
+    ipv6, uplink_v6 = main_network.routing("-6", tunnel_addresses, tailscale=tailscale)
     if "conflict" in (ipv4, ipv6):
         routes = "conflict"
     elif "unknown" in (ipv4, ipv6):
@@ -54,17 +70,39 @@ def _host_checks(profile: Profile, links: dict[str, str] | None) -> dict[str, st
         routes = "standard"
     tunnels = {"wireguard", "tun", "vrf", "vti", "vti6"}
     link_state = "unknown" if links is None else "observed"
-    if links is not None and tunnels.intersection(links.values()):
+    if links is not None and any(
+        kind in tunnels for name, kind in links.items() if name != "tailscale0" or not tailscale
+    ):
         link_state = "conflict"
-    return {
+    checks = {
         "host_routes": routes,
         "endpoint": main_network.endpoint_state(wireguard.endpoint_host, uplink_v4, uplink_v6),
         "dns": dns_state(),
         "firewall": main_network.firewall_state(),
         "links": link_state,
-        "ssh": main_network.admin_access(),
-        "tailscale": main_network.tailscale_state(links),
+        "ssh": main_network.admin_access(trusted),
+        "tailscale": tail_state,
     }
+    return Host(checks, (uplink_v4, uplink_v6), links, tailscale)
+
+
+def blockers(checks: dict[str, str]) -> list[dict[str, str]]:
+    return [
+        {"check": check, "state": state, "message": BLOCKERS[check][state]}
+        for check, state in checks.items() if state in BLOCKERS[check]
+    ]
+
+
+def candidate(name: str, store: ProfileStore) -> Profile:
+    profile = store.get(name)
+    if profile.port is not None:
+        raise InputError("Choose a profile without a SOCKS5 port.")
+    if any(item.replacement_pending for item in store.list()):
+        raise BusyError("A profile replacement is pending. Review local recovery.")
+    device = resource_name(profile.name)
+    if namespace.resources_present(device) or connections.requested(profile.name):
+        raise VpnError("The selected profile already has network resources or a marker.")
+    return profile
 
 
 def _impact(
@@ -88,11 +126,13 @@ def _impact(
             "unknown": "Access state unknown",
             "in_use": "Preserve access and verify return path",
             "listening": "Keep existing listeners and access",
+            "preserved": "Keep LAN or Tailscale access",
             "not_detected": "No SSH or remote desktop detected",
         }[checks["ssh"]],
         "tailscale": {
             "unknown": "Access state unknown",
             "detected": "Preserve access and verify routes",
+            "mesh": "Keep mesh traffic through Tailscale",
             "not_detected": "No service or interface detected",
         }[checks["tailscale"]],
         "proxy": proxy,
@@ -102,31 +142,23 @@ def _impact(
 def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
     """Build a hypothetical impact report. All observations are local and read-only."""
     with config.change_lock(config.LOCK_FILE, shared=True, create=False):
-        profile = store.get(name)
-        if profile.port is not None:
-            raise InputError("Choose a profile without a SOCKS5 port.")
+        profile = candidate(name, store)
         profiles = store.list()
         with recovery.preview_guard() as recovery_marker:
             if recovery_marker:
                 raise BusyError("A recovery journal or test marker exists. Review local recovery.")
-            if any(item.replacement_pending for item in profiles):
-                raise BusyError("A profile replacement is pending. Review local recovery.")
-            device = resource_name(profile.name)
-            if namespace.resources_present(device) or connections.requested(profile.name):
-                raise VpnError("The selected profile already has network resources or a marker.")
-            links = main_network.host_links()
-            if links is not None and device in links:
+            host = inspect(profile)
+            if host.links is not None and resource_name(profile.name) in host.links:
                 raise VpnError("The selected profile interface name is already in use.")
-            checks = _host_checks(profile, links)
-    reasons = [
-        {"check": check, "state": state, "message": BLOCKERS[check][state]}
-        for check, state in checks.items() if state in BLOCKERS[check]
-    ]
+    reasons = blockers(host.checks)
     return {
         "profile": profile.name,
         "dry_run": True,
         "preview_state": "blocked" if reasons else "available",
-        "impact": _impact(profile, checks, links, sum(item.port is not None for item in profiles)),
-        "checks": checks,
+        "impact": _impact(
+            profile, host.checks, host.links, sum(item.port is not None for item in profiles)
+        ),
+        "checks": host.checks,
+        "warning": recovery.EMERGENCY_WARNING,
         "reasons": reasons,
     }, int(bool(reasons))

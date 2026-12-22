@@ -54,6 +54,12 @@ def change_services(action: str, *units: str) -> None:
         raise VpnError("Unit VPN belum berhenti normal. Periksa vpn logs untuk profil terkait.")
 
 
+def require_main_boot_guard() -> None:
+    result = run(["systemctl", "show", "--property=Requires", "--value", "network-pre.target"])
+    if RECOVERY_BOOT_UNIT.encode("ascii") not in result.stdout.split():
+        raise VpnError("The main VPN boot guard must be enabled before activation.")
+
+
 def arm_recovery_timer(transaction_id: str) -> None:
     unit = f"vpn-manager-recovery@{transaction_id}.timer"
     try:

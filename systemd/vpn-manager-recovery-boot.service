@@ -6,7 +6,8 @@ After=local-fs.target
 Wants=network-pre.target
 Before=network-pre.target shutdown.target
 Conflicts=shutdown.target
-ConditionPathExists=/var/lib/vpn-manager/recovery.json
+OnFailure=emergency.target
+OnFailureJobMode=isolate
 
 [Service]
 Type=oneshot
@@ -16,4 +17,5 @@ TimeoutStartSec=30s
 UMask=0077
 
 [Install]
+RequiredBy=network-pre.target
 WantedBy=multi-user.target

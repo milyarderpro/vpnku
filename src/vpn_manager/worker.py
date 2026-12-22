@@ -6,7 +6,7 @@ import sys
 from vpn_manager import config
 from vpn_manager.errors import VpnError
 from vpn_manager.linux import namespace, socks
-from vpn_manager.services import recovery
+from vpn_manager.services import main_vpn, recovery
 from vpn_manager.services.connections import setup_network
 from vpn_manager.services.profiles import ProfileStore, resource_name, validate_profile_name
 from vpn_manager.wg_config import validate_proxy_port
@@ -43,6 +43,8 @@ def _recovery(action: str, arguments: list[str]) -> int:
     try:
         if recovery.restore_pending(arguments[0] if arguments else None):
             print("VPN Manager: recovery completed.")
+        if action == "recover-boot" and main_vpn.boot():
+            print("VPN Manager: main VPN firewall ready.")
     except (VpnError, OSError):
         print("VPN Manager: recovery failed. Check the local console.", file=sys.stderr)
         return 1

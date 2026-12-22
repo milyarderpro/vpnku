@@ -1,0 +1,297 @@
+"""App-owned firewall, policy routes and WireGuard link for the main VPN."""
+
+import re
+from dataclasses import dataclass
+from ipaddress import ip_network
+from pathlib import Path
+from typing import Any
+
+from vpn_manager.errors import VpnError
+from vpn_manager.linux import main_network, wireguard
+from vpn_manager.linux.commands import run
+from vpn_manager.wg_config import WireGuardConfig
+
+DEVICE = "vpmmain0"
+TABLE = "vpn_manager_main"
+ROUTE_TABLE = "51842"
+FAMILIES = ("-4", "-6")
+ROUTE_RULES = (
+    ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
+    ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0"),
+    ("pref", "32761", "lookup", ROUTE_TABLE),
+)
+IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
+TOKEN = re.compile(r"[0-9a-f]{32}")
+TAIL_NETWORKS = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
+PRIVATE_NETWORKS = tuple(map(ip_network, (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+    "fc00::/7", "fe80::/10",
+)))
+HOOKS = {
+    "host_output": ("filter", "output", 100, "drop"),
+    "host_input": ("filter", "input", 100, "accept"),
+    "bridge_forward": ("filter", "forward", 100, "drop"),
+    "bridge_post": ("nat", "postrouting", 95, "accept"),
+}
+
+
+@dataclass(frozen=True)
+class Guard:
+    uplinks: tuple[str, ...]
+    local: tuple[tuple[str, str], ...]
+    tailscale: bool
+    ipv6: bool
+
+    def __post_init__(self) -> None:
+        if (
+            not self.uplinks or not all(IFNAME.fullmatch(name) for name in self.uplinks)
+            or type(self.tailscale) is not bool or type(self.ipv6) is not bool
+            or not all(IFNAME.fullmatch(device) and _private(network)
+                       for device, network in self.local)
+        ):
+            raise ValueError("Invalid main VPN guard")
+
+
+def _private(network: str) -> bool:
+    value = ip_network(network)
+    return any(value.version == local.version and value.subnet_of(local)
+               for local in PRIVATE_NETWORKS)
+
+
+def local_routes() -> tuple[tuple[str, str], ...]:
+    entries = []
+    for family in FAMILIES:
+        routes = main_network.rows(["ip", "-j", family, "route", "show", "table", "main"])
+        if routes is None:
+            raise VpnError("Local routes could not be inspected.")
+        for route in routes:
+            network, device = route.get("dst"), route.get("dev")
+            if (
+                isinstance(network, str) and network != "default"
+                and isinstance(device, str) and IFNAME.fullmatch(device)
+                and route.get("protocol") == "kernel" and "gateway" not in route
+                and _private(network)
+            ):
+                entries.append((device, str(ip_network(network))))
+    return tuple(sorted(set(entries)))
+
+
+def prepare(uplinks: tuple[str, ...], *, tailscale: bool, ipv6: bool) -> Guard:
+    guard = Guard(uplinks, local_routes(), tailscale, ipv6)
+    for device in uplinks:
+        try:
+            if not Path("/proc/sys/net/ipv4/conf", device, "rp_filter").exists():
+                raise OSError
+            reverse_filter = max(int(Path("/proc/sys/net/ipv4/conf", scope, "rp_filter")
+                                     .read_text(encoding="ascii")) for scope in ("all", device))
+        except (OSError, ValueError):
+            raise VpnError("Uplink reverse-path filtering could not be checked.") from None
+        if reverse_filter == 1:
+            raise VpnError("Strict uplink reverse-path filtering is unsupported.")
+    return guard
+
+
+def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
+    devices = "{ " + ", ".join(f'"{name}"' for name in guard.uplinks) + " }"
+    output = [
+        'oifname "lo" accept',
+        (f'oifname {devices} meta mark {wireguard.TRANSPORT_MARK} meta l4proto udp '
+         'ct mark set ct mark | 0x40000000 accept'),
+    ]
+    inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
+    forward = []
+    nat = []
+    if index is not None:
+        family = "" if guard.ipv6 else "meta nfproto ipv4 "
+        output.append(f"{family}oif {index} accept")
+        inbound.append(f"{family}iif {index} accept")
+        forward.extend((
+            f'{family}meta iifkind "bridge" oif {index} accept',
+            f'{family}iif {index} meta oifkind "bridge" ct state established,related accept',
+        ))
+        nat.append(f'{family}meta iifkind "bridge" oif {index} masquerade')
+    # Physical and mesh exceptions must never carry generic DNS queries.
+    output.extend(('udp dport { 53, 853, 5353, 5355 } drop', 'tcp dport { 53, 853, 5355 } drop'))
+    if guard.tailscale:
+        for proto, net in zip(("ip", "ip6"), TAIL_NETWORKS, strict=True):
+            output.append(f'oifname "tailscale0" {proto} daddr {net} accept')
+            inbound.append(f'iifname "tailscale0" {proto} saddr {net} accept')
+        transport = f"oifname {devices} meta skuid 0 meta mark & 0xff0000 == 0x80000"
+        output.extend(f"{transport} {kind} ct mark set ct mark | 0x40000000 accept"
+                      for kind in ("meta l4proto udp", "tcp dport 443"))
+    for device, net in guard.local:
+        proto = "ip6" if ":" in net else "ip"
+        output.append(f'oifname "{device}" {proto} daddr {net} accept')
+        inbound.append(f'iifname "{device}" {proto} saddr {net} accept')
+        # Same-bridge traffic may also traverse the IP hooks with br_netfilter.
+        forward.append(f'iifname "{device}" oifname "{device}" meta iifkind "bridge" '
+                       f'{proto} daddr {net} accept')
+    output.extend((
+        f"oifname {devices} ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept",
+        f"oifname {devices} ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept",
+        (f"oifname {devices} ip6 hoplimit 255 icmpv6 type "
+         "{ nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept"),
+    ))
+    inbound.extend((
+        f"iifname {devices} udp sport 67 udp dport 68 accept",
+        f"iifname {devices} udp sport 547 udp dport 546 accept",
+        f"iifname {devices} ct direction reply drop",
+    ))
+    return {"host_output": output, "host_input": inbound,
+            "bridge_forward": forward, "bridge_post": nat}
+
+
+def _ownership(token: str) -> str:
+    if not TOKEN.fullmatch(token):
+        raise ValueError("Invalid main VPN token")
+    return "owner_" + token
+
+
+def _table() -> list[dict[str, Any]] | None:
+    return main_network.nft_objects(["list", "table", "inet", TABLE])
+
+
+def _owned(objects: list[dict[str, Any]], token: str) -> bool:
+    return any(item.get("chain", {}).get("name") == _ownership(token) for item in objects)
+
+
+def _present() -> bool:
+    objects = main_network.nft_objects(["list", "tables"])
+    if objects is None:
+        raise VpnError("Main VPN firewall ownership could not be checked.")
+    return any(item.get("table", {}).get("family") == "inet"
+               and item["table"].get("name") == TABLE for item in objects)
+
+
+def firewall(guard: Guard, token: str, index: int | None = None) -> None:
+    """Replace the app table in a single nft transaction."""
+    commands = []
+    if _present():
+        current = _table()
+        if current is None or not _owned(current, token):
+            raise VpnError("The main VPN firewall table is owned by another configuration.")
+        commands.append(f"delete table inet {TABLE}")
+    commands.extend((f"create table inet {TABLE}", f"add chain inet {TABLE} {_ownership(token)}"))
+    for chain, rules in _rules(guard, index).items():
+        kind, hook, priority, policy = HOOKS[chain]
+        commands.append(f"add chain inet {TABLE} {chain} "
+                        f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}")
+        commands.extend(f"add rule inet {TABLE} {chain} {rule}" for rule in rules)
+    run(["nft", "-f", "-"], data=("\n".join(commands) + "\n").encode("ascii"))
+    if not protected(guard, token, index):
+        raise VpnError("Main VPN firewall could not be verified.")
+
+
+def protected(guard: Guard, token: str, index: int | None) -> bool:
+    objects = _table()
+    if objects is None or not _owned(objects, token):
+        return False
+    chains = {item["chain"]["name"]: item["chain"] for item in objects if "chain" in item}
+    for name, rules in _rules(guard, index).items():
+        kind, hook, priority, policy = HOOKS[name]
+        chain = chains.get(name, {})
+        if (chain.get("type"), chain.get("hook"), chain.get("prio"), chain.get("policy")) != (
+            kind, hook, priority, policy,
+        ):
+            return False
+        if sum(item.get("rule", {}).get("chain") == name for item in objects) != len(rules):
+            return False
+    return True
+
+
+def _devices(token: str) -> tuple[dict[str, Any] | None, str | None]:
+    temporary = "vpm" + _ownership(token)[-12:]
+    rows = main_network.rows(["ip", "-j", "-d", "link", "show"])
+    if rows is None:
+        raise VpnError("Main VPN interface could not be inspected.")
+    by_name = {row.get("ifname"): row for row in rows}
+    link = by_name.get(DEVICE)
+    if link is not None and link.get("ifalias") != "vpn-manager-" + token:
+        raise VpnError("The main VPN interface name is occupied.")
+    return link, temporary if temporary in by_name else None
+
+
+def index(token: str, *, up_only: bool = True) -> int | None:
+    link, _ = _devices(token)
+    if link is not None and (not up_only or "UP" in link.get("flags", ())):
+        return link["ifindex"]
+    return None
+
+
+def _delete_devices(token: str) -> None:
+    link, temporary = _devices(token)
+    if link is not None:
+        run(["ip", "link", "delete", "dev", DEVICE])
+    if temporary is not None:
+        run(["ip", "link", "delete", "dev", temporary])
+
+
+def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
+    if row.get("priority") != int(rule[1]) or row.get("table") != rule[rule.index("lookup") + 1]:
+        return False
+    selectors = {key: value for key, value in row.items()
+                 if key not in {"priority", "table", "src", "protocol"}}
+    expected = {5100: {"fwmark": wireguard.TRANSPORT_MARK},
+                32760: {"suppress_prefixlen": 0}, 32761: {}}
+    return row.get("src") == "all" and selectors == expected[int(rule[1])]
+
+
+def _policy(*, remove: bool = False) -> None:
+    for family in FAMILIES:
+        rules = main_network.rows(["ip", "-j", family, "rule", "show"])
+        if rules is None:
+            raise VpnError("Main VPN policy routing could not be inspected.")
+        for rule in ROUTE_RULES:
+            exists = any(_owned_rule(row, rule) for row in rules)
+            if exists == remove:
+                run(["ip", family, "rule", "del" if remove else "add", *rule])
+
+
+def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) -> None:
+    if any(_devices(token)):
+        raise VpnError("The main VPN interface is already configured.")
+    if not protected(guard, token, None):
+        raise VpnError("Main VPN firewall must be in place before opening the tunnel.")
+    # ip link add does not reliably apply aliases. The token also identifies an interrupted link.
+    temporary = "vpm" + token[-12:]
+    run(["ip", "link", "add", "name", temporary, "type", "wireguard"])
+    run(["ip", "link", "set", "dev", temporary, "alias", "vpn-manager-" + token])
+    run(["ip", "link", "set", "dev", temporary, "name", DEVICE])
+    link, _ = _devices(token)
+    if link is None or type(link.get("ifindex")) is not int:
+        raise VpnError("The main VPN interface could not be verified.")
+    run(["wg", "setconf", DEVICE, "/dev/stdin"],
+        data=settings.setconf(endpoint, fwmark=wireguard.TRANSPORT_MARK))
+    run(["ip", "link", "set", "dev", DEVICE, "addrgenmode", "none"])
+    if settings.mtu:
+        run(["ip", "link", "set", "dev", DEVICE, "mtu", str(settings.mtu)])
+    for address in settings.addresses:
+        if ":" not in address or settings.has_ipv6:
+            run(["ip", "address", "add", address, "dev", DEVICE, "noprefixroute"])
+    # Only the app-owned interface is touched. Strict filtering would reject inner VPN traffic.
+    run(["sysctl", "-q", "-w", f"net.ipv4.conf.{DEVICE}.rp_filter=2"])
+    run(["ip", "link", "set", "dev", DEVICE, "up"])
+    firewall(guard, token, link["ifindex"])
+    _policy()
+    for family in FAMILIES if settings.has_ipv6 else ("-4",):
+        run(["ip", family, "route", "add", "default", "dev", DEVICE, "table", ROUTE_TABLE])
+    run(["resolvectl", "dns", DEVICE, *settings.nameservers])
+    run(["resolvectl", "domain", DEVICE, "~."])
+    run(["resolvectl", "default-route", DEVICE, "yes"])
+
+
+def disconnect(guard: Guard, token: str) -> None:
+    # Deleting the link removes only its routes and per-link resolver state.
+    _delete_devices(token)
+    firewall(guard, token)
+    _policy(remove=True)
+
+
+def release(token: str) -> None:
+    _delete_devices(token)
+    if _present():
+        current = _table()
+        if current is None or not _owned(current, token):
+            raise VpnError("The main VPN firewall table is owned by another configuration.")
+        _policy(remove=True)
+        run(["nft", "delete", "table", "inet", TABLE])

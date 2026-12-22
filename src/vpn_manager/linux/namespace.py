@@ -6,6 +6,7 @@ from pathlib import Path
 from vpn_manager import config
 from vpn_manager.errors import VpnError
 from vpn_manager.linux.commands import run
+from vpn_manager.linux.wireguard import TRANSPORT_MARK
 from vpn_manager.wg_config import WireGuardConfig
 
 NETNS_DIR = Path("/run/netns")
@@ -25,7 +26,7 @@ def _in_namespace(name: str, *arguments: str) -> None:
 
 def _configure_device(name: str, wireguard: WireGuardConfig, endpoint: str) -> None:
     run(["ip", "netns", "exec", name, "wg", "setconf", name, "/dev/stdin"],
-        data=wireguard.setconf(endpoint))
+        data=wireguard.setconf(endpoint, fwmark=TRANSPORT_MARK))
     _in_namespace(name, "link", "set", "dev", "lo", "up")
     _in_namespace(name, "link", "set", "dev", name, "addrgenmode", "none")
     if wireguard.mtu:

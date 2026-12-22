@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import replace
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
@@ -159,6 +160,29 @@ def replace_config(
     _finish_replacement(store, previous.name)
     return candidate
 
+def _profile_endpoint(profile: Profile) -> str:
+    settings = profile.wireguard
+    host, port = settings.endpoint_host, settings.endpoint_port
+    cache = config.STATE_DIR / (resource_name(profile.name) + ".endpoint.json")
+    try:
+        endpoint = wireguard.resolve_endpoint(settings)
+    except VpnError as error:
+        if not cache.exists():
+            raise
+        try:
+            record = config.read_json(cache)
+            if record["host"] != host or record["port"] != port:
+                raise ValueError
+            address = str(ip_address(record["address"]))
+        except (KeyError, TypeError, ValueError, VpnError):
+            raise error from None
+        return wireguard.format_endpoint(address, port)
+    address = endpoint.rsplit(":", 1)[0].strip("[]")
+    if host != address:
+        config.write_json(cache, {"host": host, "port": port, "address": address})
+    return endpoint
+
+
 def setup_network(profile: Profile) -> None:
-    endpoint = wireguard.resolve_endpoint(profile.wireguard)
+    endpoint = _profile_endpoint(profile)
     namespace.create_namespace(resource_name(profile.name), profile.wireguard, endpoint)
