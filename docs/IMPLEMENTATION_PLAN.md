@@ -20,9 +20,9 @@ Gunakan satu repositori dan satu paket Python. Tidak perlu database, API web ata
 
 ### 1A. Siapkan fondasi dan pemeriksaan mesin · F01, F14, F15
 
-- [ ] Ikuti [struktur proyek dan aturan penempatan kode](../README.md#struktur-proyek). Buat paket Python, titik masuk `vpn`, skrip instalasi awal dan tes. Mulai dengan modul CLI, konfigurasi, eksekusi perintah sistem dan pemeriksaan mesin. Tambah modul lain ketika diperlukan.
-- [ ] Implementasikan `vpn doctor` yang hanya membaca kondisi mesin. Catat versi OS, kemampuan WireGuard dan ruang jaringan, dependensi, rute IPv4/IPv6, DNS, firewall, Docker, Tailscale, port terpakai dan layanan admin. Samarkan data sensitif.
-- [ ] Gunakan direktori /etc/vpn-manager/ untuk pengaturan permanen, profiles/ di dalamnya untuk rahasia root, /run/vpn-manager/ untuk status sementara dan /var/lib/vpn-manager/ untuk data pemulihan yang harus tahan reboot.
+- [x] Ikuti [struktur proyek dan aturan penempatan kode](../README.md#struktur-proyek). Buat paket Python, titik masuk `vpn`, skrip instalasi awal dan tes. Mulai dengan modul CLI, konfigurasi, eksekusi perintah sistem dan pemeriksaan mesin. Tambah modul lain ketika diperlukan.
+- [x] Implementasikan `vpn doctor` yang hanya membaca kondisi mesin. Catat versi OS, kemampuan WireGuard dan ruang jaringan, dependensi, rute IPv4/IPv6, DNS, firewall, Docker, Tailscale, port terpakai dan layanan admin. Samarkan data sensitif.
+- [x] Gunakan direktori /etc/vpn-manager/ untuk pengaturan permanen, profiles/ di dalamnya untuk rahasia root, /run/vpn-manager/ untuk status sementara dan /var/lib/vpn-manager/ untuk data pemulihan yang harus tahan reboot.
 - [ ] Pisahkan UI biasa dari operasi admin sejak awal. Gunakan daftar tindakan dan parameter yang dibolehkan, jalankan perintah sistem tanpa menyusun perintah shell dari input, batasi waktu tunggu dan kunci perubahan bersamaan.
 - [ ] Siapkan tes menggunakan konfigurasi palsu tanpa kunci asli. Bandingkan rute, DNS dan aturan firewall sebelum dan sesudah instalasi.
 

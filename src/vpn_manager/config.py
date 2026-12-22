@@ -1,0 +1,78 @@
+import fcntl
+import json
+import os
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from vpn_manager.errors import BusyError, VpnError
+
+SETTINGS_DIR = Path("/etc/vpn-manager")
+PROFILES_DIR = SETTINGS_DIR / "profiles"
+RUNTIME_DIR = Path("/run/vpn-manager")
+STATE_DIR = Path("/var/lib/vpn-manager")
+SETTINGS_FILE = SETTINGS_DIR / "settings.json"
+LOCK_FILE = RUNTIME_DIR / "changes.lock"
+
+
+def read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise VpnError("Pengaturan tidak bisa dibaca. Periksa instalasi dan izin berkas.") from None
+
+
+def write_file(path: Path, data: str, mode: int = 0o600) -> None:
+    """Publish a complete file on the same filesystem and persist its directory entry."""
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            try:
+                os.fchmod(stream.fileno(), mode)
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+                os.replace(temporary, path)
+                sync_directory(path.parent)
+            finally:
+                temporary.unlink(missing_ok=True)
+    except OSError:
+        raise VpnError("Pengaturan gagal disimpan. Periksa izin dan ruang penyimpanan.") from None
+
+
+def sync_directory(path: Path) -> None:
+    directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def write_json(path: Path, data: Any) -> None:
+    write_file(path, json.dumps(data, ensure_ascii=False) + "\n")
+
+
+def owner_uid() -> int:
+    settings = read_json(SETTINGS_FILE)
+    uid = settings.get("owner_uid") if isinstance(settings, dict) else None
+    if type(uid) is not int or uid <= 0:
+        raise VpnError("Identitas pemilik tidak valid. Jalankan ulang installer.")
+    return uid
+
+
+@contextmanager
+def change_lock(path: Path = LOCK_FILE) -> Iterator[None]:
+    """Reject a second writer while the active operation talks to systemd."""
+    try:
+        with path.open("a", encoding="ascii") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise BusyError("Ada perubahan VPN yang masih berjalan. Coba lagi.") from None
+            yield
+    except OSError:
+        raise VpnError("Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager.") from None

@@ -2,7 +2,7 @@
 
 Satu proyek Python untuk mengelola VPN di Ubuntu PC dan VPS. Target pertama adalah dua profil 1Browser yang memakai dua proxy SOCKS5 lokal secara bersamaan.
 
-**Status** · Masih tahap perencanaan. Perintah `vpn` belum tersedia.
+**Status** · Fondasi tersedia. Jalankan `vpn doctor` untuk memeriksa Ubuntu.
 
 | Kalau ingin tahu | Baca |
 |---|---|
