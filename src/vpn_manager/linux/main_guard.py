@@ -2,6 +2,7 @@
 
 import json
 import re
+import socket
 from dataclasses import dataclass
 from ipaddress import ip_network
 from pathlib import Path
@@ -274,6 +275,25 @@ def _policy_objects(objects: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return policy
 
 
+def _live_policy(objects: list[dict[str, Any]], index: int | None) -> list[dict[str, Any]]:
+    policy = _policy_objects(objects)
+    if index is None:
+        return policy
+    # nft JSON resolves iif/oif in the live namespace even with -n. The
+    # reference namespace has no tunnel, so it prints the numeric index.
+    for entry in policy:
+        for expr in entry.get("rule", {}).get("expr", []):
+            match = expr.get("match")
+            if not isinstance(match, dict) or match.get("left") not in (
+                {"meta": {"key": "iif"}}, {"meta": {"key": "oif"}},
+            ):
+                continue
+            if match["right"] != DEVICE or socket.if_nametoindex(DEVICE) != index:
+                raise ValueError("Unexpected main VPN interface binding")
+            match["right"] = str(index)
+    return policy
+
+
 def protected(guard: Guard, token: str, index: int | None) -> bool:
     try:
         objects = _table()
@@ -287,8 +307,8 @@ def protected(guard: Guard, token: str, index: int | None) -> bool:
             if sum(item.get("rule", {}).get("chain") == name for item in objects) != len(rules):
                 return False
         expected = _reference(guard, token, index)
-        return _policy_objects(objects) == _policy_objects(expected)
-    except (VpnError, AttributeError, KeyError, TypeError, ValueError):
+        return _live_policy(objects, index) == _policy_objects(expected)
+    except (VpnError, OSError, AttributeError, KeyError, TypeError, ValueError):
         return False
 
 

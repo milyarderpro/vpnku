@@ -125,3 +125,22 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(report["protection"], "unverified")
         self.assertEqual(report["connection"], "unverified")
         probes.lookup_main_probe.assert_not_called()
+
+    @patch.object(main_guard.socket, "if_nametoindex", return_value=7)
+    def test_live_binding_must_resolve_to_expected_index(self, lookup):
+        for key in ("iif", "oif"):
+            with self.subTest(key=key):
+                match = {"op": "==", "left": {"meta": {"key": key}}, "right": "7"}
+                self.output[2]["expr"] = [{"match": match}, {"accept": None}]
+                self.run.return_value.stdout = json.dumps({"nftables": self.entries}).encode()
+                match["right"] = main_guard.DEVICE
+                lookup.return_value = 7
+                self.assertTrue(self.protected())
+                lookup.return_value = 8
+                self.assertFalse(self.protected())
+                lookup.return_value = 7
+                match["right"] = "eth0"
+                self.assertFalse(self.protected())
+                match["right"] = main_guard.DEVICE
+                match["left"]["meta"]["key"] = key + "name"
+                self.assertFalse(self.protected())
