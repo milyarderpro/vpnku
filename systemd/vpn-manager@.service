@@ -1,0 +1,11 @@
+[Unit]
+Description=VPN Manager WireGuard profile %i
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/vpn-manager-worker network-up %i
+ExecStopPost=/usr/local/libexec/vpn-manager-worker network-down %i
+TimeoutStartSec=30
+TimeoutStopSec=15

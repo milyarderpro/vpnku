@@ -23,7 +23,7 @@ class FoundationTests(unittest.TestCase):
                     with config.change_lock(path):
                         self.fail("a second writer took the lock")
 
-    @patch("vpn_manager.admin.owner_uid", return_value=1000)
+    @patch("vpn_manager.admin.config.owner_uid", return_value=1000)
     @patch("vpn_manager.admin.os.geteuid", return_value=0)
     def test_admin_checks_identity(self, _geteuid, _owner):
         with patch.dict("os.environ", {"SUDO_UID": "1000"}):

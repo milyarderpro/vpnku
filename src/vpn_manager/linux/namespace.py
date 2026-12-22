@@ -1,0 +1,128 @@
+import json
+import shutil
+import uuid
+from pathlib import Path
+
+from vpn_manager import config
+from vpn_manager.errors import VpnError
+from vpn_manager.linux.commands import run
+from vpn_manager.wg_config import WireGuardConfig
+
+NETNS_DIR = Path("/run/netns")
+NETNS_CONFIG_DIR = Path("/etc/netns")
+
+
+def _inode(path: Path) -> int | None:
+    try:
+        return path.stat().st_ino
+    except FileNotFoundError:
+        return None
+
+
+def _in_namespace(name: str, *arguments: str) -> None:
+    run(["ip", "-n", name, *arguments])
+
+
+def _configure_device(name: str, wireguard: WireGuardConfig, endpoint: str) -> None:
+    run(["ip", "netns", "exec", name, "wg", "setconf", name, "/dev/stdin"],
+        data=wireguard.setconf(endpoint))
+    _in_namespace(name, "link", "set", "dev", "lo", "up")
+    _in_namespace(name, "link", "set", "dev", name, "addrgenmode", "none")
+    if wireguard.mtu:
+        _in_namespace(name, "link", "set", "dev", name, "mtu", str(wireguard.mtu))
+    for address in wireguard.addresses:
+        if ":" not in address or wireguard.has_ipv6:
+            _in_namespace(name, "address", "add", address, "dev", name)
+    rules = (
+        'table inet vpn_manager { chain output { type filter hook output priority filter; '
+        'policy drop; oifname { "lo", "' + name + '" } accept; } }\n'
+    )
+    run(["ip", "netns", "exec", name, "nft", "-f", "-"], data=rules.encode("ascii"))
+    _in_namespace(name, "link", "set", "dev", name, "up")
+    _in_namespace(name, "-4", "route", "replace", "default", "dev", name)
+    if wireguard.has_ipv6:
+        _in_namespace(name, "-6", "route", "replace", "default", "dev", name)
+
+
+def _remove_host_device(name: str, alias: str) -> None:
+    result = run(["ip", "-j", "-d", "link", "show", "dev", name], check=False)
+    if result.returncode:
+        if b"does not exist" in result.stderr or b"Cannot find device" in result.stderr:
+            return
+        raise VpnError("Antarmuka WireGuard di host tidak dapat diperiksa.")
+    links = json.loads(result.stdout)
+    if links and links[0].get("ifalias") == alias:
+        run(["ip", "link", "delete", "dev", name])
+
+
+def _remove_resources(name: str, resources: dict, marker: Path) -> None:
+    errors = []
+    try:
+        _remove_host_device(name, resources["alias"])
+    except VpnError as error:
+        errors.append(str(error))
+    ns = NETNS_DIR / name
+    try:
+        if resources.get("namespace") is not None and _inode(ns) == resources["namespace"]:
+            run(["ip", "netns", "delete", name])
+    except VpnError as error:
+        errors.append(str(error))
+    resolver_dir = NETNS_CONFIG_DIR / name
+    if resources.get("resolver") is not None and _inode(resolver_dir) == resources["resolver"]:
+        shutil.rmtree(resolver_dir)
+    if errors:
+        raise VpnError("Pembersihan jaringan profil belum tuntas. Periksa vpn logs.")
+    marker.unlink(missing_ok=True)
+
+
+def remove_namespace(name: str) -> None:
+    marker = config.RUNTIME_DIR / (name + ".json")
+    if marker.exists():
+        _remove_resources(name, config.read_json(marker), marker)
+
+
+def create_namespace(name: str, wireguard: WireGuardConfig, endpoint: str) -> None:
+    """Keep the WireGuard transport in the host and application routes in the namespace."""
+    marker = config.RUNTIME_DIR / (name + ".json")
+    ns = NETNS_DIR / name
+    resolver_dir = NETNS_CONFIG_DIR / name
+    remove_namespace(name)
+    if ns.exists() or resolver_dir.exists():
+        raise VpnError("Nama ruang jaringan sudah dipakai. Pilih nama profil lain.")
+    resources = {"alias": "vpn-manager-" + uuid.uuid4().hex}
+    config.write_json(marker, resources)
+    try:
+        NETNS_CONFIG_DIR.mkdir(exist_ok=True)
+        resolver_dir.mkdir(mode=0o755)
+        resources["resolver"] = _inode(resolver_dir)
+        config.write_json(marker, resources)
+        config.write_file(resolver_dir / "resolv.conf", "".join(
+            f"nameserver {server}\n" for server in wireguard.nameservers
+        ) + "options timeout:2 attempts:1\n", mode=0o644)
+        run(["ip", "netns", "add", name])
+        resources["namespace"] = _inode(ns)
+        config.write_json(marker, resources)
+        # WireGuard's UDP socket belongs to the namespace where its device was born.
+        run(["ip", "link", "add", "name", name, "alias", resources["alias"], "type", "wireguard"])
+        run(["ip", "link", "set", "dev", name, "netns", name])
+        _configure_device(name, wireguard, endpoint)
+    except (OSError, VpnError):
+        _remove_resources(name, resources, marker)
+        raise
+
+
+def namespace_exists(name: str) -> bool:
+    marker = config.RUNTIME_DIR / (name + ".json")
+    if not marker.exists():
+        return False
+    inode = config.read_json(marker).get("namespace")
+    return inode is not None and _inode(NETNS_DIR / name) == inode
+
+
+def link_is_up(name: str) -> bool:
+    if not namespace_exists(name):
+        return False
+    result = run(["ip", "-n", name, "-j", "link", "show", "dev", name], check=False)
+    return not result.returncode and any(
+        "UP" in link.get("flags", ()) for link in json.loads(result.stdout)
+    )

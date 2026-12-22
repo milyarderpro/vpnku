@@ -13,21 +13,48 @@ if [[ $# != 0 || ! "$owner_uid" =~ ^[1-9][0-9]*$ ]]; then
     echo "Jalankan bash scripts/install.sh dari akun pemilik dengan akses sudo." >&2
     exit 2
 fi
+owner_name="$(getent passwd "$owner_uid" | cut -d: -f1)"
+if [[ ! "$owner_name" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]; then
+    echo "Nama akun pemilik tidak bisa dipakai untuk konfigurasi sudo VPN Manager." >&2
+    exit 2
+fi
 
 umask 022
 app_dir=/usr/local/lib/vpn-manager
-install -d -m 0755 "$app_dir/vpn_manager" /usr/local/bin /usr/local/libexec
+settings_file=/etc/vpn-manager/settings.json
 install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
+exec 9>/run/vpn-manager/changes.lock
+flock -n 9 || { echo "Ada perubahan VPN yang masih berjalan. Coba lagi." >&2; exit 4; }
+
+if [[ -e "$settings_file" ]]; then
+    installed_uid="$(/usr/bin/python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["owner_uid"])' "$settings_file")"
+    if [[ "$installed_uid" != "$owner_uid" ]]; then
+        echo "Jalankan installer dari akun pemilik VPN Manager yang terdaftar." >&2
+        exit 3
+    fi
+else
+    settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
+    printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
+    mv -T -- "$settings" "$settings_file"
+fi
+
+install -d -m 0755 "$app_dir/vpn_manager" /usr/local/bin /usr/local/libexec
 for package in vpn_manager vpn_manager/linux vpn_manager/services; do
     install -d -m 0755 "$app_dir/$package"
     install -m 0644 "$source_dir/src/$package/"*.py "$app_dir/$package/"
 done
-
-if [[ ! -e /etc/vpn-manager/settings.json ]]; then
-    settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
-    printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
-    mv -T -- "$settings" /etc/vpn-manager/settings.json
-fi
-
 install -m 0755 "$source_dir/scripts/vpn" /usr/local/bin/vpn
+for executable in vpn-manager-admin vpn-manager-worker; do
+    install -m 0755 "$source_dir/scripts/$executable" "/usr/local/libexec/$executable"
+done
+install -m 0644 "$source_dir/systemd/"*.service /etc/systemd/system/
+systemctl daemon-reload
+
+sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"
+trap 'rm -f -- "$sudoers"' EXIT
+printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/vpn-manager-admin\n' "$owner_name" > "$sudoers"
+chmod 0440 "$sudoers"
+visudo -cf "$sudoers"
+mv -T -- "$sudoers" /etc/sudoers.d/vpn-manager
+
 echo "VPN Manager terpasang. Jalankan vpn doctor untuk memeriksa dependensi."

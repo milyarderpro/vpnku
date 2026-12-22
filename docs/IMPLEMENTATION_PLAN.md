@@ -23,18 +23,20 @@ Gunakan satu repositori dan satu paket Python. Tidak perlu database, API web ata
 - [x] Ikuti [struktur proyek dan aturan penempatan kode](../README.md#struktur-proyek). Buat paket Python, titik masuk `vpn`, skrip instalasi awal dan tes. Mulai dengan modul CLI, konfigurasi, eksekusi perintah sistem dan pemeriksaan mesin. Tambah modul lain ketika diperlukan.
 - [x] Implementasikan `vpn doctor` yang hanya membaca kondisi mesin. Catat versi OS, kemampuan WireGuard dan ruang jaringan, dependensi, rute IPv4/IPv6, DNS, firewall, Docker, Tailscale, port terpakai dan layanan admin. Samarkan data sensitif.
 - [x] Gunakan direktori /etc/vpn-manager/ untuk pengaturan permanen, profiles/ di dalamnya untuk rahasia root, /run/vpn-manager/ untuk status sementara dan /var/lib/vpn-manager/ untuk data pemulihan yang harus tahan reboot.
-- [ ] Pisahkan UI biasa dari operasi admin sejak awal. Gunakan daftar tindakan dan parameter yang dibolehkan, jalankan perintah sistem tanpa menyusun perintah shell dari input, batasi waktu tunggu dan kunci perubahan bersamaan.
+- [x] Pisahkan UI biasa dari operasi admin sejak awal. Gunakan daftar tindakan dan parameter yang dibolehkan, jalankan perintah sistem tanpa menyusun perintah shell dari input, batasi waktu tunggu dan kunci perubahan bersamaan.
 - [ ] Siapkan tes menggunakan konfigurasi palsu tanpa kunci asli. Bandingkan rute, DNS dan aturan firewall sebelum dan sesudah instalasi.
 
 **Lulus bila** pemasangan dua kali tidak mengubah jaringan, tidak membuat layanan ganda dan pemeriksaan memberi pesan yang bisa ditindaklanjuti saat dependensi kurang.
 
 ### 1B. Impor dan jalankan dua profil · F02, F03
 
-- [ ] Implementasikan impor, daftar, detail, label, ganti konfigurasi dan hapus. Validasi nama aman, panjang nama antarmuka, format kunci, endpoint, alamat, DNS, AllowedIPs dan port. Dukung konfigurasi Surfshark satu peer terlebih dahulu. Tolak parameter tak dikenal dan hook seperti PostUp.
-- [ ] Baca berkas pilihan dengan izin pengguna pemanggil. Jangan memakai hak root untuk membaca jalur sembarang. Simpan salinan tervalidasi secara atomik. Jangan mengeksekusi berkas impor. Kembalikan konfigurasi lama jika penggantian gagal.
-- [ ] Buat unit systemd per profil. Buat antarmuka WireGuard di host, pindahkan ke ruang jaringan profil, aktifkan loopback, alamat, rute dan DNS khusus profil. Pastikan ruang ini tidak memiliki jalur internet cadangan.
+- [x] Implementasikan impor, daftar, detail, label, ganti konfigurasi dan hapus. Validasi nama aman, panjang nama antarmuka, format kunci, endpoint, alamat, DNS, AllowedIPs dan port. Dukung konfigurasi Surfshark satu peer terlebih dahulu. Tolak parameter tak dikenal dan hook seperti PostUp.
+- [x] Baca berkas pilihan dengan izin pengguna pemanggil. Jangan memakai hak root untuk membaca jalur sembarang. Simpan salinan tervalidasi secara atomik. Jangan mengeksekusi berkas impor. Kembalikan konfigurasi lama jika penggantian gagal.
+- [x] Buat unit systemd per profil. Buat antarmuka WireGuard di host, pindahkan ke ruang jaringan profil, aktifkan loopback, alamat, rute dan DNS khusus profil. Pastikan ruang ini tidak memiliki jalur internet cadangan.
 - [ ] Pisahkan paket terenkripsi pembentuk tunnel dari trafik aplikasi. Siapkan penandaan dan aturan rute agar paket tersebut kelak tetap lewat jaringan fisik ketika VPN utama aktif. Hindari benturan penanda dengan Tailscale dan aturan yang sudah ada.
-- [ ] Implementasikan up, down dan restart yang aman diulang. Bersihkan komponen milik profil jika gagal di tengah proses. Bedakan keinginan pengguna untuk tersambung dari kondisi koneksi aktual.
+- [x] Implementasikan up, down dan restart yang aman diulang. Bersihkan komponen milik profil jika gagal di tengah proses. Bedakan keinginan pengguna untuk tersambung dari kondisi koneksi aktual.
+
+Transport WireGuard memakai socket yang dibuat di host. Rencana Tahap 2 adalah memilih penanda dan tabel rute fisik setelah mengaudit aturan serta penanda yang sudah dipakai, termasuk Tailscale. Tahap 1 belum memasang penanda atau aturan rute host.
 
 **Lulus bila** dua konfigurasi nyata bisa aktif bersamaan, masing-masing bisa mengakses internet lewat jalurnya, mematikan satu tidak memutus yang lain, dan IP host tidak berubah. Uji juga konfigurasi dengan alamat internal yang sama.
 
