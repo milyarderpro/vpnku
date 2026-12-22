@@ -1,3 +1,4 @@
+import asyncio
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -41,3 +42,15 @@ def run(
     if check and result.returncode != 0:
         raise VpnError(f"{program} gagal. Jalankan vpn doctor untuk memeriksa mesin.")
     return result
+
+
+async def start_process(arguments: Sequence[str]) -> asyncio.subprocess.Process:
+    """Start a child supervised by a systemd service and discard its raw logs."""
+    program = arguments[0]
+    path = executable(program)
+    if path is None:
+        raise VpnError(f"Program {program} belum tersedia. Jalankan vpn doctor.")
+    return await asyncio.create_subprocess_exec(
+        path, *arguments[1:], env=SYSTEM_ENV,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )

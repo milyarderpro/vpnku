@@ -74,5 +74,5 @@ class WireGuardValidationTests(unittest.TestCase):
             store = ProfileStore(Path(directory))
             old = store.add("profile-a", wireguard_fixture(), "First", "18001")
             with self.assertRaisesRegex(VpnError, "dipulihkan"):
-                connections.replace_config(store, old, wireguard_fixture(2))
+                connections.replace_config(store, old, wireguard_fixture(2), lambda *_: True)
             self.assertEqual(store.get("profile-a"), old)

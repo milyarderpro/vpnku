@@ -1,29 +1,59 @@
+import asyncio
 import os
+import pwd
 import sys
 
 from vpn_manager import config
 from vpn_manager.errors import VpnError
-from vpn_manager.linux.namespace import remove_namespace
+from vpn_manager.linux import namespace, socks
 from vpn_manager.services.connections import setup_network
-from vpn_manager.services.profiles import ProfileStore, resource_name
+from vpn_manager.services.profiles import ProfileStore, resource_name, validate_profile_name
+from vpn_manager.wg_config import validate_proxy_port
+
+
+def _network(action: str, profile: str) -> None:
+    if os.geteuid() != 0:
+        raise VpnError("VPN Manager: pengaturan jaringan gagal.")
+    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    if action == "network-up":
+        setup_network(ProfileStore().get(profile))
+        print("VPN Manager: jaringan siap.")
+    else:
+        namespace.remove_namespace(resource_name(profile))
+        print("VPN Manager: jaringan dibersihkan.")
+
+
+def _proxy(action: str, profile: str, arguments: list[str]) -> None:
+    if os.geteuid() == 0 or os.geteuid() != pwd.getpwnam("vpn-manager").pw_uid:
+        raise VpnError("VPN Manager: proxy gagal.")
+    if action == "socks-host" and len(arguments) == 1:
+        asyncio.run(socks.serve_host(profile, validate_proxy_port(arguments[0])))
+    elif action == "socks-namespace" and not arguments:
+        asyncio.run(socks.serve_namespace(profile))
+    else:
+        raise VpnError("VPN Manager: proxy gagal.")
 
 
 def main() -> int:
-    if os.geteuid() != 0 or len(sys.argv) != 3 or sys.argv[1] not in {"network-up", "network-down"}:
+    if len(sys.argv) < 3:
         return 2
-    action, profile = sys.argv[1:]
-    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    action, profile, *arguments = sys.argv[1:]
     try:
-        if action == "network-up":
-            setup_network(ProfileStore().get(profile))
-            print("VPN Manager: jaringan siap.")
+        validate_profile_name(profile)
+        if action in {"network-up", "network-down"} and not arguments:
+            _network(action, profile)
+        elif action in {"socks-host", "socks-namespace"}:
+            _proxy(action, profile, arguments)
         else:
-            remove_namespace(resource_name(profile))
-            print("VPN Manager: jaringan dibersihkan.")
-    except (VpnError, OSError):
-        if action == "network-up":
-            print("VPN Manager: pengaturan jaringan gagal.", file=sys.stderr)
-        else:
-            print("VPN Manager: pembersihan gagal.", file=sys.stderr)
+            return 2
+    except (VpnError, OSError, KeyError) as error:
+        messages = {
+            "network-up": "VPN Manager: pengaturan jaringan gagal.",
+            "network-down": "VPN Manager: pembersihan gagal.",
+        }
+        message = messages.get(action, "VPN Manager: proxy gagal.")
+        if str(error) == "VPN Manager: port proxy lokal sudah digunakan.":
+            message = str(error)
+        print(message, file=sys.stderr)
         return 1
     return 0

@@ -38,6 +38,15 @@ def _show_details(payload: dict[str, Any]) -> None:
         "firewall_tables": "Jumlah tabel firewall", "occupied_ports": "Port terpakai",
         "admin_services": "Layanan administrasi", "admin_ports": "Port administrasi",
         "hints": "Langkah perbaikan", "events": "Catatan layanan",
+        "state": "Status", "ready": "Siap", "reasons": "Alasan",
+        "route_protected": "Rute terlindungi", "public_ip": "IP publik",
+        "tunnel_public_ip": "IP dari tunnel", "proxy_public_ip": "IP dari proxy",
+        "proxy": "Alamat SOCKS5", "proxy_unit": "Layanan proxy",
+        "proxy_listening": "Proxy merespons", "dns_check": "Cek DNS tunnel",
+        "proxy_dns_check": "Cek DNS proxy", "verified_at": "Waktu verifikasi",
+        "duplicates": "Profil dengan IP sama", "uniqueness": "Keunikan IP",
+        "last_handshake": "Handshake terakhir (detik Unix)",
+        "checked_at": "Waktu pemeriksaan", "is_connected": "Terbukti tersambung",
     }
     if "message" in payload:
         print(payload["message"])
@@ -97,7 +106,9 @@ def _call_admin(arguments: list[str], data: bytes | None) -> tuple[dict[str, Any
             raise ValueError
     except (UnicodeError, ValueError):
         if response.returncode:
-            raise PermissionError("Akses admin ditolak. Gunakan akun pemilik VPN Manager.") from None
+            raise PermissionError(
+                "Akses admin ditolak. Gunakan akun pemilik VPN Manager."
+            ) from None
         raise VpnError("Komponen admin tidak mengembalikan hasil yang valid.") from None
     return payload, response.returncode
 

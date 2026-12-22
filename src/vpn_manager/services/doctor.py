@@ -14,6 +14,8 @@ REQUIRED_PROGRAMS = {
     "sudo": "sudo",
     "wg": "wireguard-tools",
     "nft": "nftables",
+    "curl": "curl",
+    "microsocks": "microsocks",
 }
 ADMIN_PORTS = {22, 3389, 5900, 5901, 6080}
 

@@ -65,14 +65,16 @@ def owner_uid() -> int:
 
 
 @contextmanager
-def change_lock(path: Path = LOCK_FILE) -> Iterator[None]:
-    """Reject a second writer while the active operation talks to systemd."""
+def change_lock(path: Path = LOCK_FILE, *, shared: bool = False) -> Iterator[None]:
+    """Keep health results tied to one profile state and reject concurrent writers."""
     try:
-        with path.open("a", encoding="ascii") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise BusyError("Ada perubahan VPN yang masih berjalan. Coba lagi.") from None
-            yield
+        lock = path.open("a", encoding="ascii")
     except OSError:
         raise VpnError("Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager.") from None
+    with lock:
+        try:
+            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+            fcntl.flock(lock, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise BusyError("Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi.") from None
+        yield

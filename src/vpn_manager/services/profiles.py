@@ -71,7 +71,9 @@ class ProfileStore:
             if existing.name == candidate.name:
                 continue
             if existing.wireguard.private_key == candidate.wireguard.private_key:
-                raise InputError("Kunci WireGuard sudah dipakai profil lain. Gunakan kunci berbeda.")
+                raise InputError(
+                    "Kunci WireGuard sudah dipakai profil lain. Gunakan kunci berbeda."
+                )
             if candidate.port is not None and existing.port == candidate.port:
                 raise InputError("Port proxy sudah tercatat untuk profil lain.")
 

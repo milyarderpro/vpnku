@@ -1,6 +1,6 @@
 # VPN Manager — Rencana implementasi v1.0
 
-**Status** · Belum diimplementasikan · 22 Desember 2026  
+**Status** · Tahap 1 dalam pengujian · 22 Desember 2026
 **Cakupan** · Ubuntu 24.04 di PC dan VPS XFCE · [Kebutuhan produk dan perintah](PRD.md)
 
 Target pertama adalah dua profil 1Browser dengan dua IP keluar berbeda di PC. Berikutnya tambahkan perlindungan sistem dan pengecualian, lengkapi pengoperasian harian, lalu uji di VPS. Setiap tahap menghasilkan sesuatu yang bisa diuji. Kotak centang hanya diisi setelah ada bukti.
@@ -42,11 +42,13 @@ Transport WireGuard memakai socket yang dibuat di host. Rencana Tahap 2 adalah m
 
 ### 1C. Sambungkan SOCKS5 ke 1Browser · F04, F05, F11
 
-- [ ] Jalankan microsocks dengan pengguna layanan terbatas di dalam ruang jaringan profil. Uji pencarian nama domain dari sana. Jangan memakai resolver loopback host yang tidak tersedia di ruang profil.
-- [ ] Sediakan pendengar di 127.0.0.1 pada port tetap. Uji penghubung melalui socket Unix berizin terbatas ke proses di dalam ruang profil. Penghubung hanya boleh menuju SOCKS5 profil tersebut. Hindari membuat gateway internet tambahan.
-- [ ] Pastikan port gagal dipasang jika sudah terpakai. Jangan memilih port pengganti diam-diam. Tutup sesi terkait ketika proxy dihentikan atau profil diganti.
-- [ ] Buat pemeriksaan IP dari dalam ruang profil dan lewat SOCKS5 dengan resolusi nama di sisi proxy. Bandingkan keluarga alamat yang sama. Tampilkan IP, waktu, hasil DNS dan duplikat. Uji logika duplikat dengan hasil simulasi jika IP nyata selalu berbeda.
+- [x] Jalankan microsocks dengan pengguna layanan terbatas di dalam ruang jaringan profil. Uji pencarian nama domain dari sana. Jangan memakai resolver loopback host yang tidak tersedia di ruang profil.
+- [x] Sediakan pendengar di 127.0.0.1 pada port tetap. Uji penghubung melalui socket Unix berizin terbatas ke proses di dalam ruang profil. Penghubung hanya boleh menuju SOCKS5 profil tersebut. Hindari membuat gateway internet tambahan.
+- [x] Pastikan port gagal dipasang jika sudah terpakai. Jangan memilih port pengganti diam-diam. Tutup sesi terkait ketika proxy dihentikan atau profil diganti.
+- [x] Buat pemeriksaan IP dari dalam ruang profil dan lewat SOCKS5 dengan resolusi nama di sisi proxy. Bandingkan keluarga alamat yang sama. Tampilkan IP, waktu, hasil DNS dan duplikat. Uji logika duplikat dengan hasil simulasi jika IP nyata selalu berbeda.
 - [ ] Siapkan alamat 127.0.0.1 port 1081 dan 1082. Atur manual di M1 dan M2 melalui menu proxy bawaan 1Browser. Jangan memasang SDK atau mengubah data browser.
+
+Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, konflik port, dan perilaku saat putus. Pembandingan IP publik Surfshark dan 1Browser masih terbuka.
 
 **Lulus bila** IP M1 cocok dengan vpn01, IP M2 cocok dengan vpn02, kedua IP berbeda dan port tidak terbuka melalui alamat lain. Jika microsocks gagal memenuhi tes DNS atau pemutusan, uji kandidat lain sebelum lanjut.
 

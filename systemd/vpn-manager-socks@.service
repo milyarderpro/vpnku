@@ -1,0 +1,27 @@
+[Unit]
+Description=VPN Manager isolated SOCKS5 process for %i
+BindsTo=vpn-manager@%i.service
+After=vpn-manager@%i.service
+
+[Service]
+Type=notify
+User=vpn-manager
+Group=vpn-manager
+NetworkNamespacePath=/run/netns/vpm-%i
+BindReadOnlyPaths=/etc/netns/vpm-%i/resolv.conf:/etc/resolv.conf
+BindReadOnlyPaths=/usr/local/lib/vpn-manager/nsswitch.conf:/etc/nsswitch.conf
+InaccessiblePaths=-/run/nscd -/run/systemd/resolve/io.systemd.Resolve
+RuntimeDirectory=vpn-manager-relays/%i
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/libexec/vpn-manager-worker socks-namespace %i
+TimeoutStartSec=10
+TimeoutStopSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LimitNOFILE=1024
+TasksMax=192

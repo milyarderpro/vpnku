@@ -47,6 +47,18 @@ install -m 0755 "$source_dir/scripts/vpn" /usr/local/bin/vpn
 for executable in vpn-manager-admin vpn-manager-worker; do
     install -m 0755 "$source_dir/scripts/$executable" "/usr/local/libexec/$executable"
 done
+if ! getent passwd vpn-manager >/dev/null; then
+    useradd --system --user-group --home-dir /nonexistent --no-create-home \
+        --shell /usr/sbin/nologin vpn-manager
+fi
+service_account="$(getent passwd vpn-manager)"
+if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
+      "$service_account" != *:/nonexistent:/usr/sbin/nologin ||
+      "$(id -gn vpn-manager)" != vpn-manager ]]; then
+    echo "Akun layanan vpn-manager sudah dipakai. Periksa akun tersebut sebelum memasang." >&2
+    exit 3
+fi
+install -m 0644 "$source_dir/systemd/nsswitch.conf" "$app_dir/nsswitch.conf"
 install -m 0644 "$source_dir/systemd/"*.service /etc/systemd/system/
 systemctl daemon-reload
 

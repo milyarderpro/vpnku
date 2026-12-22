@@ -8,6 +8,7 @@ dist/
 .ruff_cache/
 .coverage
 *.conf
+!systemd/nsswitch.conf
 *.key
 *.pem
 .env

@@ -38,6 +38,22 @@ def parser() -> ArgumentParser:
     replace_config = commands.add_parser("replace", help="Ganti konfigurasi dengan nama tetap.")
     replace_config.add_argument("profile")
     replace_config.add_argument("file")
+    for action, text in (("ip", "Periksa IP publik profil."),
+                         ("ready", "Periksa kesiapan profil.")):
+        check_profile = commands.add_parser(action, help=text)
+        check_profile.add_argument("profile")
+        if action == "ready":
+            check_profile.add_argument("--unique", action="store_true")
+    check = commands.add_parser("check", help="Periksa IP dan duplikat antarprofil.")
+    check.add_argument("--duplicates", action="store_true")
+    proxy = commands.add_parser("proxy", help="Kelola SOCKS5 lokal.")
+    proxy_commands = proxy.add_subparsers(dest="proxy_action", required=True)
+    proxy_commands.add_parser("list")
+    for action in ("add", "start", "stop"):
+        proxy_command = proxy_commands.add_parser(action)
+        proxy_command.add_argument("profile")
+        if action == "add":
+            proxy_command.add_argument("port")
     return main
 
 

@@ -1,0 +1,86 @@
+import ipaddress
+import json
+
+from vpn_manager.errors import VpnError
+from vpn_manager.linux.commands import run
+from vpn_manager.linux.socks import LOOPBACK
+
+IP_CHECK_HOST = "api.ipify.org"
+CHECK_TIMEOUT_SECONDS = 7
+
+
+def _read(arguments: list[str]) -> bytes | None:
+    try:
+        result = run(arguments, check=False, timeout_seconds=CHECK_TIMEOUT_SECONDS + 2)
+    except VpnError:
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def _public_v4(data: bytes) -> str | None:
+    try:
+        address = ipaddress.IPv4Address(data.decode("ascii").strip())
+    except (UnicodeError, ValueError):
+        return None
+    return str(address) if address.is_global and not address.is_multicast else None
+
+
+def lookup_probe_host(name: str) -> str | None:
+    response = _read(["ip", "netns", "exec", name, "getent", "-s", "dns", "ahostsv4",
+                      IP_CHECK_HOST])
+    for line in (response or b"").splitlines():
+        fields = line.split()
+        if fields and (address := _public_v4(fields[0])) is not None:
+            return address
+    return None
+
+
+def public_ip(*, namespace: str | None = None, address: str | None = None,
+              port: int | None = None) -> str | None:
+    if namespace and address and port is None:
+        prefix = ["ip", "netns", "exec", namespace]
+        path = ["--resolve", f"{IP_CHECK_HOST}:443:{address}"]
+    elif port is not None and namespace is None and address is None:
+        prefix = []
+        path = ["--socks5-hostname", f"{LOOPBACK}:{port}"]
+    else:
+        raise ValueError("A protected namespace or a local SOCKS5 port is required")
+    result = _read([
+        *prefix, "curl", "-q", "--ipv4", "--fail", "--silent", "--noproxy", "",
+        "--max-time", str(CHECK_TIMEOUT_SECONDS), "--max-filesize", "64",
+        *path, f"https://{IP_CHECK_HOST}/",
+    ])
+    return _public_v4(result) if result else None
+
+
+def last_handshake(name: str) -> int | None:
+    output = _read(["ip", "netns", "exec", name, "wg", "show", name, "latest-handshakes"])
+    if output:
+        fields = output.split()
+        if len(fields) == 2 and fields[1].isdigit():
+            return int(fields[1]) or None
+    return None
+
+
+def route_guard_present(name: str) -> bool:
+    output = _read(["ip", "netns", "exec", name, "nft", "-j",
+                    "list", "chain", "inet", "vpn_manager", "output"])
+    if not output:
+        return False
+    try:
+        objects = json.loads(output)["nftables"]
+        chains = [item["chain"] for item in objects if "chain" in item]
+        rules = [item["rule"] for item in objects if "rule" in item]
+    except (TypeError, KeyError, ValueError):
+        return False
+    expected = [
+        [{"match": {"op": "==", "left": {"meta": {"key": "oifname"}}, "right": device}},
+         {"accept": None}]
+        for device in ("lo", name)
+    ]
+    return (
+        len(chains) == 1
+        and chains[0].get("hook") == "output"
+        and chains[0].get("policy") == "drop"
+        and [rule.get("expr") for rule in rules] == expected
+    )

@@ -33,10 +33,15 @@ def _configure_device(name: str, wireguard: WireGuardConfig, endpoint: str) -> N
     for address in wireguard.addresses:
         if ":" not in address or wireguard.has_ipv6:
             _in_namespace(name, "address", "add", address, "dev", name)
-    rules = (
-        'table inet vpn_manager { chain output { type filter hook output priority filter; '
-        'policy drop; oifname { "lo", "' + name + '" } accept; } }\n'
-    )
+    rules = f"""
+table inet vpn_manager {{
+    chain output {{
+        type filter hook output priority filter; policy drop;
+        oifname "lo" accept
+        oifname "{name}" accept
+    }}
+}}
+"""
     run(["ip", "netns", "exec", name, "nft", "-f", "-"], data=rules.encode("ascii"))
     _in_namespace(name, "link", "set", "dev", name, "up")
     _in_namespace(name, "-4", "route", "replace", "default", "dev", name)
@@ -55,6 +60,18 @@ def _remove_host_device(name: str, alias: str) -> None:
         run(["ip", "link", "delete", "dev", name])
 
 
+def _resolver_paths(name: str) -> tuple[Path, Path]:
+    return NETNS_CONFIG_DIR / name, config.RUNTIME_DIR / (name + ".dns")
+
+
+def _clear_resolver(name: str) -> None:
+    link, target = _resolver_paths(name)
+    if link.is_symlink() and link.readlink() == target:
+        link.unlink()
+    if target.exists():
+        shutil.rmtree(target)
+
+
 def _remove_resources(name: str, resources: dict, marker: Path) -> None:
     errors = []
     try:
@@ -67,9 +84,7 @@ def _remove_resources(name: str, resources: dict, marker: Path) -> None:
             run(["ip", "netns", "delete", name])
     except VpnError as error:
         errors.append(str(error))
-    resolver_dir = NETNS_CONFIG_DIR / name
-    if resources.get("resolver") is not None and _inode(resolver_dir) == resources["resolver"]:
-        shutil.rmtree(resolver_dir)
+    _clear_resolver(name)
     if errors:
         raise VpnError("Pembersihan jaringan profil belum tuntas. Periksa vpn logs.")
     marker.unlink(missing_ok=True)
@@ -85,17 +100,19 @@ def create_namespace(name: str, wireguard: WireGuardConfig, endpoint: str) -> No
     """Keep the WireGuard transport in the host and application routes in the namespace."""
     marker = config.RUNTIME_DIR / (name + ".json")
     ns = NETNS_DIR / name
-    resolver_dir = NETNS_CONFIG_DIR / name
+    resolver_link, resolver_dir = _resolver_paths(name)
     remove_namespace(name)
-    if ns.exists() or resolver_dir.exists():
+    owned_link = resolver_link.is_symlink() and resolver_link.readlink() == resolver_dir
+    if ns.exists() or ((resolver_link.exists() or resolver_link.is_symlink()) and not owned_link):
         raise VpnError("Nama ruang jaringan sudah dipakai. Pilih nama profil lain.")
+    # /run is cleared at reboot. An old managed link in /etc/netns can be reclaimed.
+    _clear_resolver(name)
     resources = {"alias": "vpn-manager-" + uuid.uuid4().hex}
     config.write_json(marker, resources)
     try:
         NETNS_CONFIG_DIR.mkdir(exist_ok=True)
-        resolver_dir.mkdir(mode=0o755)
-        resources["resolver"] = _inode(resolver_dir)
-        config.write_json(marker, resources)
+        resolver_dir.mkdir(mode=0o700)
+        resolver_link.symlink_to(resolver_dir, target_is_directory=True)
         config.write_file(resolver_dir / "resolv.conf", "".join(
             f"nameserver {server}\n" for server in wireguard.nameservers
         ) + "options timeout:2 attempts:1\n", mode=0o644)
