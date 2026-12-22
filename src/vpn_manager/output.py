@@ -98,6 +98,10 @@ def _profiles(console: Console, action: str, payload: Report, verbose: bool) -> 
         ip = host.get("public_ip") or (
             "Check failed" if host["state"] == "failed" else "Not checked"
         )
+        if host["state"] == "mismatch":
+            ip += " (VPN mismatch)"
+        elif host["state"] == "failed" and host.get("public_ip"):
+            ip += " (VPN IP unverified)"
         mode = "Main VPN" if payload.get("main_vpn") else "Default network"
         prefix = f"Host  {mode}  ·  IPv4" if console.width >= 48 else "Host IPv4"
         console.print(f"{prefix}  {ip}")

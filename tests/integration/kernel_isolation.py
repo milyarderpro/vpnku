@@ -581,6 +581,17 @@ def run_main_test(scratch: Path) -> None:
             assert report["main_vpn"]["protection"] == "active"
             _assert_path(MAIN_PROFILE, ports)
             assert_old_session_closed(old_physical)
+            report, code = run_cli(store, "status", "--host-ip")
+            assert code == 0 and report["host_ip_check"]["state"] == "verified", report
+            assert report["host_ip_check"]["public_ip"] == TEST_PUBLIC_IPS[MAIN_PROFILE]
+            # Tighten a bridge rule without changing the count, then roll back normally.
+            entries = main_network.nft_objects(["list", "table", "inet", main_guard.TABLE])
+            handle = next(item["rule"]["handle"] for item in entries
+                          if item.get("rule", {}).get("chain") == "bridge_forward")
+            commands.run(["nft", "replace", "rule", "inet", main_guard.TABLE,
+                          "bridge_forward", "handle", str(handle), "drop"])
+            report, code = run_cli(store, "ready", MAIN_PROFILE)
+            assert code == 1 and not report["ready"] and not report["route_protected"], report
         assert recovery.restore_pending(txn)
         after = network_snapshot()
         assert after == before, [(old, new) for old, new in zip(before, after) if old != new]

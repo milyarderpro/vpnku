@@ -85,6 +85,13 @@ class TerminalOutputTests(unittest.TestCase):
         self.assertIn("dns failed", self.render("up vpn01", down))
         self.assertNotIn("✓", self.render("up vpn01", down))
 
+    def test_host_mismatch_keeps_the_observed_address_visible(self):
+        check = self.status["host_ip_check"]
+        check.update(public_ip="9.9.9.9", state="mismatch")
+        self.assertIn("9.9.9.9 (VPN mismatch)", self.render("status --host-ip", self.status, 1))
+        check.update(state="failed")
+        self.assertIn("VPN IP unverified", self.render("status --host-ip", self.status, 1))
+
     def test_failed_checks_stay_visible(self):
         self.status["host_ip_check"]["state"] = "failed"
         self.assertIn("Check failed", self.render("status --host-ip", self.status, 1))

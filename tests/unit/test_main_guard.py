@@ -1,0 +1,127 @@
+import json
+import tempfile
+import unittest
+from configparser import ConfigParser
+from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import patch
+
+from vpn_manager.errors import VpnError
+from vpn_manager.linux import main_guard, systemd
+from vpn_manager.services import main_vpn
+
+
+class BootTests(unittest.TestCase):
+    def test_boot_failure_blocks_network_managers_without_isolating_desktop(self):
+        unit = ConfigParser()
+        unit.read(Path(__file__).resolve().parents[2] / "systemd" / systemd.RECOVERY_BOOT_UNIT)
+        self.assertNotIn("OnFailure", unit["Unit"])
+        self.assertNotIn("OnFailureJobMode", unit["Unit"])
+        self.assertEqual(unit["Install"]["WantedBy"], "multi-user.target")
+        for target in ("network-pre.target", "NetworkManager.service", "systemd-networkd.service"):
+            self.assertIn(target, unit["Unit"]["Before"].split())
+            self.assertIn(target, unit["Install"]["RequiredBy"].split())
+
+    @patch.object(systemd, "run")
+    def test_old_boot_dependencies_refuse_activation(self, run):
+        run.return_value.stdout = systemd.RECOVERY_BOOT_UNIT.encode()
+        units = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(systemd, "UNIT_DIR", units))
+        service = units / systemd.RECOVERY_BOOT_UNIT
+        service.touch()
+        for manager in ("NetworkManager.service", "systemd-networkd.service"):
+            with self.assertRaises(VpnError):
+                systemd.require_main_boot_guard()
+            directory = units / f"{manager}.requires"
+            directory.mkdir()
+            (directory / service.name).symlink_to(service)
+        systemd.require_main_boot_guard()
+
+
+class GuardTests(unittest.TestCase):
+    def setUp(self):
+        self.guard = main_guard.Guard(("eth0", "eth1"), (), True, False)
+        self.token = "a" * 32
+        table = {"family": "inet", "name": main_guard.TABLE}
+        base = {"family": "inet", "table": main_guard.TABLE}
+        self.entries = [{"table": table}, {"chain": {**base, "name": "owner_" + self.token}}]
+        self.rules = {}
+        for name, lines in main_guard._rules(self.guard, 7).items():
+            kind, hook, priority, policy = main_guard.HOOKS[name]
+            self.entries.append({"chain": {
+                **base, "name": name, "type": kind, "hook": hook,
+                "prio": priority, "policy": policy,
+            }})
+            rules = [{**base, "chain": name, "expr": [{"accept": None}]} for _ in lines]
+            self.rules[name] = rules
+            self.entries.extend({"rule": rule} for rule in rules)
+        self.output = self.rules["host_output"]
+        self.output[3]["expr"] = [
+            {"match": {"op": "==", "left": {"payload": {"protocol": "udp", "field": "dport"}},
+                       "right": {"set": [53, 853, 5353, 5355]}}},
+            {"drop": None},
+        ]
+        self.rules["bridge_post"][0]["expr"] = [{"masquerade": None}]
+        data = json.dumps({"nftables": self.entries}).encode()
+        self.run = self.enterContext(patch.object(
+            main_guard, "run", return_value=CompletedProcess([], 0, data, b""),
+        ))
+        self.enterContext(patch.object(main_guard, "_table", return_value=self.entries))
+
+    def protected(self):
+        return main_guard.protected(self.guard, self.token, 7)
+
+    def test_equal_count_does_not_hide_rule_changes(self):
+        for chain, pos in (("host_output", 3), ("host_input", 1),
+                           ("bridge_forward", 0), ("bridge_post", 0)):
+            with self.subTest(chain=chain):
+                rule = self.rules[chain][pos]
+                original = rule["expr"]
+                rule["expr"] = [{"return": None}]
+                self.assertFalse(self.protected())
+                rule["expr"] = original
+
+    def test_rule_order_matters(self):
+        left, right = self.output[2:4]
+        left["expr"], right["expr"] = right["expr"], left["expr"]
+        self.assertFalse(self.protected())
+
+    def test_membership_and_verdict_matter(self):
+        dns = self.output[3]["expr"]
+        dns[0]["match"]["right"]["set"].remove(53)
+        self.assertFalse(self.protected())
+        dns[0]["match"]["right"]["set"].append(53)
+        dns[-1] = {"accept": None}
+        self.assertFalse(self.protected())
+
+    def test_metadata_and_set_order_do_not_matter(self):
+        self.output[3]["handle"] = 516
+        dns = self.output[3]["expr"]
+        dns[0]["match"]["right"]["set"].reverse()
+        dns.insert(1, {"counter": {"packets": 22, "bytes": 903}})
+        self.assertTrue(self.protected())
+        args = self.run.call_args
+        self.assertEqual(args.args[0][:2], ["unshare", "--net"])
+        self.assertIn(b"oif 7 accept", args.kwargs["data"])
+        self.assertNotIn(b"delete table", args.kwargs["data"])
+
+    def test_dormant_or_unreadable_table_is_not_protection(self):
+        self.entries[0]["table"]["flags"] = ["dormant"]
+        self.assertFalse(self.protected())
+        del self.entries[0]["table"]["flags"]
+        self.run.return_value.stdout = b"invalid"
+        self.assertFalse(self.protected())
+        self.run.side_effect = VpnError("No namespace")
+        self.assertFalse(self.protected())
+
+    def test_changed_guard_prevents_verified_connection(self):
+        self.output[3]["expr"] = [{"accept": None}]
+        state = main_vpn.MainVPN("primary", self.token, "192.0.2.1:51820", self.guard)
+        with (
+            patch.object(main_guard, "index", return_value=7),
+            patch.object(main_vpn, "probes") as probes,
+        ):
+            report = main_vpn._health(state, check_ip=True)
+        self.assertEqual(report["protection"], "unverified")
+        self.assertEqual(report["connection"], "unverified")
+        probes.lookup_main_probe.assert_not_called()

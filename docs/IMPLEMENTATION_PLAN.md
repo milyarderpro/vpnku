@@ -1,6 +1,6 @@
 # VPN Manager · Rencana implementasi
 
-**2B.2 selesai di kode dan lab namespace.** Pengujian boot, Docker, dan Tailscale di VM masih tertunda. [PRD](PRD.md) memuat syarat produk.
+**2B.2 selesai di lab sebelum audit. Perbaikan audit lulus tes unit dan menunggu uji ulang kernel.** Pengujian boot, Docker, dan Tailscale di VM masih tertunda. [PRD](PRD.md) memuat syarat produk.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -31,6 +31,8 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 
 - [x] Gunakan jurnal, ID, dan timer 2A untuk transaksi VPN utama. Tes mock mencakup gagal di tengah aktivasi, batas waktu, konfirmasi, dan percobaan ulang pemulihan. Uji kernel membuktikan rollback dan pelepasan setelah konfirmasi mengembalikan rute, DNS lab, dan firewall awal.
 - [x] Pasang guard nftables milik aplikasi sebelum rute. Uji hostname, blokir IPv6 luar, jalur host dan bridge, dua proxy independen, putus manual, pemulihan, peer diam, serta sesi lama dan baru. Rute Tailscale mesh diuji dengan antarmuka tiruan. Status perlindungan tampil terpisah di CLI dan JSON. [Bukti](TESTING.md#tahap-2b2)
+- [x] Audit 2B.2 · Hapus isolasi darurat, ukur IP host secara mandiri dan bandingkan aturan nftables dengan kebijakan yang diharapkan. Regresi unit dan simulasi migrasi lulus. [Bukti](TESTING.md#perbaikan-audit-2b2)
+- [ ] Ulangi lab kernel dan installer setelah audit. Di VM uji, simulasikan kegagalan guard saat boot. Pastikan desktop dan console lokal tetap bisa dipakai, serta trafik umum host dan bridge tetap diblokir.
 - [ ] Di VM Ubuntu yang disetujui, buktikan timer systemd yang berjalan sendiri, perlindungan sejak boot, DNS systemd-resolved, akses SSH dan Tailscale nyata, serta pengujian kontainer dan restart Docker. Aktivasi nyata menunggu bukti VM.
 
 ### 2C · Pengecualian · F08

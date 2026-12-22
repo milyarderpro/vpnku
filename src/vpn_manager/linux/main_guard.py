@@ -1,5 +1,6 @@
 """App-owned firewall, policy routes and WireGuard link for the main VPN."""
 
+import json
 import re
 from dataclasses import dataclass
 from ipaddress import ip_network
@@ -148,7 +149,7 @@ def _ownership(token: str) -> str:
 
 
 def _table() -> list[dict[str, Any]] | None:
-    return main_network.nft_objects(["list", "table", "inet", TABLE])
+    return main_network.nft_objects(["-n", "list", "table", "inet", TABLE])
 
 
 def _owned(objects: list[dict[str, Any]], token: str) -> bool:
@@ -163,6 +164,16 @@ def _present() -> bool:
                and item["table"].get("name") == TABLE for item in objects)
 
 
+def _create_table(guard: Guard, token: str, index: int | None) -> list[str]:
+    commands = [f"create table inet {TABLE}", f"add chain inet {TABLE} {_ownership(token)}"]
+    for chain, rules in _rules(guard, index).items():
+        kind, hook, priority, policy = HOOKS[chain]
+        commands.append(f"add chain inet {TABLE} {chain} "
+                        f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}")
+        commands.extend(f"add rule inet {TABLE} {chain} {rule}" for rule in rules)
+    return commands
+
+
 def firewall(guard: Guard, token: str, index: int | None = None) -> None:
     """Replace the app table in a single nft transaction."""
     commands = []
@@ -171,32 +182,78 @@ def firewall(guard: Guard, token: str, index: int | None = None) -> None:
         if current is None or not _owned(current, token):
             raise VpnError("The main VPN firewall table is owned by another configuration.")
         commands.append(f"delete table inet {TABLE}")
-    commands.extend((f"create table inet {TABLE}", f"add chain inet {TABLE} {_ownership(token)}"))
-    for chain, rules in _rules(guard, index).items():
-        kind, hook, priority, policy = HOOKS[chain]
-        commands.append(f"add chain inet {TABLE} {chain} "
-                        f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}")
-        commands.extend(f"add rule inet {TABLE} {chain} {rule}" for rule in rules)
+    commands.extend(_create_table(guard, token, index))
     run(["nft", "-f", "-"], data=("\n".join(commands) + "\n").encode("ascii"))
     if not protected(guard, token, index):
         raise VpnError("Main VPN firewall could not be verified.")
 
 
+def _reference(guard: Guard, token: str, index: int | None) -> list[dict[str, Any]]:
+    # Let the same nft/kernel pair compile and list the intended rules. Never
+    # install a second policy in the host namespace or trust a live snapshot.
+    script = f"nft -f - && exec nft -jn list table inet {TABLE}"
+    batch = "\n".join(_create_table(guard, token, index)) + "\n"
+    result = run(["unshare", "--net", "sh", "-c", script], data=batch.encode("ascii"))
+    if result.stderr:
+        raise ValueError("Unexpected nft diagnostic")
+    entries = json.loads(result.stdout)["nftables"]
+    if not isinstance(entries, list):
+        raise ValueError("Invalid nft reference")
+    return entries
+
+
+def _canonical(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_canonical(item) for item in value]
+    if isinstance(value, dict):
+        # Only anonymous set membership is unordered, never rules or expressions.
+        if set(value) == {"set"} and isinstance(value["set"], list):
+            return {"set": sorted((_canonical(v) for v in value["set"]), key=str)}
+        return {key: _canonical(item) for key, item in value.items()}
+    return value
+
+
+def _policy_objects(objects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    policy = []
+    for entry in objects:
+        if not isinstance(entry, dict) or len(entry) != 1:
+            raise ValueError("Invalid nft object")
+        (kind, body), = entry.items()
+        if kind == "metainfo":
+            continue
+        if kind not in {"table", "chain", "rule"} or not isinstance(body, dict):
+            raise ValueError("Unexpected nft object")
+        fields = {k: v for k, v in body.items() if k not in {"handle", "comment"}}
+        if kind == "rule":
+            if not isinstance(body["expr"], list) or not all(
+                isinstance(expr, dict) and len(expr) == 1 for expr in body["expr"]
+            ):
+                raise ValueError("Invalid rule expressions")
+            fields["expr"] = [
+                _canonical(expr) for expr in body["expr"] if set(expr) != {"counter"}
+            ]
+            if not fields["expr"]:
+                raise ValueError("Missing rule expressions")
+        policy.append({kind: fields})
+    return policy
+
+
 def protected(guard: Guard, token: str, index: int | None) -> bool:
-    objects = _table()
-    if objects is None or not _owned(objects, token):
+    try:
+        objects = _table()
+        if not objects or not _owned(objects, token):
+            return False
+        chains = {item["chain"]["name"]: item["chain"] for item in objects if "chain" in item}
+        for name, rules in _rules(guard, index).items():
+            chain = chains[name]
+            if tuple(chain[key] for key in ("type", "hook", "prio", "policy")) != HOOKS[name]:
+                return False
+            if sum(item.get("rule", {}).get("chain") == name for item in objects) != len(rules):
+                return False
+        expected = _reference(guard, token, index)
+        return _policy_objects(objects) == _policy_objects(expected)
+    except (VpnError, AttributeError, KeyError, TypeError, ValueError):
         return False
-    chains = {item["chain"]["name"]: item["chain"] for item in objects if "chain" in item}
-    for name, rules in _rules(guard, index).items():
-        kind, hook, priority, policy = HOOKS[name]
-        chain = chains.get(name, {})
-        if (chain.get("type"), chain.get("hook"), chain.get("prio"), chain.get("policy")) != (
-            kind, hook, priority, policy,
-        ):
-            return False
-        if sum(item.get("rule", {}).get("chain") == name for item in objects) != len(rules):
-            return False
-    return True
 
 
 def _devices(token: str) -> tuple[dict[str, Any] | None, str | None]:

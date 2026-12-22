@@ -106,3 +106,13 @@ Tidak ada uji reboot di Tahap 2A. Sebelum aktivasi jaringan nyata, uji timer di 
 `bash tests/integration/run-isolated.sh main` lulus di namespace Linux terisolasi. WireGuard dan nftables berjalan di kernel dengan tiga peer lokal, satu klien bridge, dan dua proxy SOCKS5. DNS dan HTTPS memakai server lokal. Aturan mesh Tailscale nyata di kernel memakai antarmuka tiruan. DNS per-link dan timer systemd memakai mock. Tes mencakup hostname, trafik host dan bridge, blokir IPv6, putus manual, peer diam, sesi lama dan baru, rute mesh, rollback, penyambungan ulang, serta pelepasan setelah konfirmasi. Snapshot rute, aturan routing, DNS lab, dan firewall cocok setelah pemulihan. Regresi dua proxy lewat `bash tests/integration/run-isolated.sh`, Ruff, sintaks Bash, dan validasi sintaks unit lulus.
 
 **Tertunda di VM** · Urutan aktivasi perlindungan sejak boot, timer systemd saat CLI mati, DNS systemd-resolved, SSH dan Tailscale nyata, serta kontainer dan restart Docker. Seluruh pengujian tahap ini berlangsung di repositori dan lingkungan terisolasi.
+
+### Perbaikan audit 2B.2
+
+96 tes unit lulus dengan Python 3.12 tanpa sudo. Regresi pada kode acuan menunjukkan isolasi darurat, IP host salinan, serta perubahan aturan dengan jumlah sama yang lolos pemeriksaan. Tes baru mencakup dependensi boot, IP cocok, berbeda dan gagal, CLI dan JSON v1, perubahan urutan, port DNS, verdict, aturan bridge dan tabel nonaktif. Perubahan handle, penghitung dan urutan anggota set tidak mengubah hasil.
+
+Aturan pembanding berasal dari konfigurasi guard dan indeks tunnel yang diharapkan. Setiap verifikasi memakai nftables di namespace jaringan sementara untuk menghasilkan JSON numerik dengan versi nft dan kernel yang sama. Kegagalan membaca atau membuat pembanding membuat status tidak terverifikasi.
+
+Sintaks Bash lulus. Di direktori sementara, `systemctl --root` membuat tautan dependensi yang diharapkan. Potongan migrasi installer diuji terpisah untuk instalasi pasif, guard lama dan pengulangan migrasi. Tidak ada layanan host yang diaktifkan.
+
+**Tertunda** · `bash tests/integration/run-isolated.sh main` dan `bash tests/integration/check-installer.sh` berhenti saat memasang tmpfs karena sandbox tidak menyediakan /run. Biner nft juga tidak tersedia dan systemd-analyze tidak dapat menyiapkan direktori kerja. Ulangi kedua skrip di lab yang mendukungnya. Kasus baru mengganti satu aturan bridge dengan drop dan memeriksa penolakan ready sebelum rollback. Bukti kernel sebelum audit tidak mencakup perubahan ini. Verifikasi kegagalan boot, akses desktop, console lokal dan blokir trafik saat gagal tetap menunggu VM yang disetujui.

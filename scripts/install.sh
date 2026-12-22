@@ -76,6 +76,18 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
     exit 3
 fi
 install -m 0644 "$source_dir/systemd/nsswitch.conf" "$app_dir/nsswitch.conf"
+# Upgrade an already enabled guard before replacing its failure policy.
+units=/etc/systemd/system
+guard=vpn-manager-recovery-boot.service
+if [[ "$units/network-pre.target.requires/$guard" -ef "$units/$guard" ]]; then
+    for manager in NetworkManager.service systemd-networkd.service; do
+        directory="$units/$manager.requires"
+        if [[ ! "$directory/$guard" -ef "$units/$guard" ]]; then
+            mkdir -p -- "$directory"
+            ln -sT -- "../$guard" "$directory/$guard"
+        fi
+    done
+fi
 install -m 0644 "$source_dir/systemd/"*.service "$source_dir/systemd/"*.timer /etc/systemd/system/
 systemctl daemon-reload
 

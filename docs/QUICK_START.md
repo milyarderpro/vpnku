@@ -102,7 +102,11 @@ Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jar
 
 ### Aktivasi dan pemulihan di VM uji
 
-Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. Jika guard gagal dipasang saat boot, unit mengarahkan VM ke mode darurat.
+Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. NetworkManager dan systemd-networkd harus menunggu guard berhasil. Jika gagal, unit tidak meminta mode darurat. Gunakan console lokal untuk memeriksa `systemctl status vpn-manager-recovery-boot.service` dan jurnalnya. Perbaiki penyebab kegagalan sebelum mencoba kembali. Pembaruan menambahkan dependensi kedua pengelola jaringan hanya bila guard sebelumnya sudah diaktifkan lewat `network-pre.target`.
+
+Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard tidak terverifikasi atau tunnel turun, pemeriksaan host dilewati dan dilaporkan gagal. Jangan konfirmasi transaksi bila hasilnya belum cocok.
+
+Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. Jika namespace pembanding tidak dapat dibuat atau aturan berbeda, perlindungan dilaporkan `unverified` dan profil utama tidak siap.
 
 1. Jalankan `vpn main vpnmain --dry-run`, lalu `vpn main vpnmain --apply` jika kondisi didukung. Simpan ID yang muncul.
 2. Periksa `vpn status --host-ip`, akses admin yang dipakai, dan proxy. Jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.

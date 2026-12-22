@@ -55,22 +55,26 @@ def _read_action(
             reports.append(_main_health(store.get(main["profile"]), main))
             reports.sort(key=lambda item: item["profile"])
         health.annotate_duplicates(reports, unique=action == "check")
-        host = health.inspect_host(check_ip=action == "status" and options.host_ip and not main)
+        requested = action == "status" and options.host_ip
+        # Never send an unbound probe if the configured guard cannot be verified.
+        safe = not main or (main["protection"] == "active" and main["link_up"])
+        host = health.inspect_host(check_ip=requested and safe)
+        check = host["host_ip_check"]
         result = {**host, "profiles": reports}
         if main:
             result.update(main_vpn=main, host_network="main_vpn",
                           host_network_status=main["protection"])
-            if action == "status" and options.host_ip:
-                result["host_ip_check"] = {
-                    "state": "verified" if main["public_ip"] else "failed",
-                    "public_ip": main["public_ip"],
-                    "checked_at": main["checked_at"],
-                }
+            if requested:
+                if (not check["public_ip"] or not main["public_ip"]
+                        or main["connection"] != "verified"):
+                    check["state"] = "failed"
+                elif check["public_ip"] != main["public_ip"]:
+                    check["state"] = "mismatch"
         if action == "check":
             summary, failed = health.summarize_duplicate_check(reports)
             result["duplicate_check"] = summary
             return result, int(failed)
-        return result, int(host["host_ip_check"]["state"] == "failed")
+        return result, int(requested and check["state"] != "verified")
     profile = store.get(options.profile)
     if action == "logs":
         units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name))
@@ -91,7 +95,7 @@ def _read_action(
 
 
 def _main_health(profile: Profile, status: dict[str, Any]) -> dict[str, Any]:
-    verified = status["connection"] == "verified"
+    verified = status["protection"] == "active" and status["connection"] == "verified"
     state = "healthy" if verified else ("unknown" if status["link_up"] else "blocked")
     return {
         **profile.public(), "state": state, "public_ip": status["public_ip"], "ready": verified,

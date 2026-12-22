@@ -162,3 +162,46 @@ class ReportingCLITests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(output["host_ip_check"]["state"], "not_checked")
         probe.assert_not_called()
+
+    @patch.object(admin.main_vpn, "status")
+    @patch.object(probes, "_read")
+    def test_main_host_check_uses_normal_route_and_requires_matching_ip(self, read, status):
+        self.profile("primary", 1, "8.8.8.8")
+        main = {
+            "profile": "primary", "connection": "verified", "protection": "active",
+            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+        }
+        status.return_value = main
+        for raw, expected, observed in (
+            (b"8.8.8.8", "verified", "8.8.8.8"),
+            (b"9.9.9.9", "mismatch", "9.9.9.9"),
+            (None, "failed", None),
+        ):
+            with self.subTest(expected=expected):
+                read.reset_mock()
+                read.return_value = raw
+                result, code = self.run_cli("status", "--host-ip")
+                check = result["host_ip_check"]
+                self.assertEqual(check["state"], expected)
+                self.assertEqual(check["public_ip"], observed)
+                self.assertNotEqual(check["checked_at"], "then")
+                self.assertEqual(code, int(expected != "verified"))
+                read.assert_called_once()
+                command = read.call_args.args[0]
+                self.assertEqual(command[0], "curl")
+                self.assertNotIn("--interface", command)
+                self.assertNotIn("--resolve", command)
+        read.reset_mock()
+        main.update(connection="unverified", public_ip=None)
+        read.return_value = b"9.9.9.9"
+        result, code = self.run_cli("status", "--host-ip")
+        self.assertEqual(code, 1)
+        self.assertEqual(result["host_ip_check"]["state"], "failed")
+        self.assertEqual(result["host_ip_check"]["public_ip"], "9.9.9.9")
+        read.reset_mock()
+        main.update(protection="unverified")
+        result, code = self.run_cli("status", "--host-ip")
+        self.assertEqual(code, 1)
+        self.assertEqual(result["host_ip_check"]["state"], "failed")
+        self.assertFalse(result["profiles"][0]["ready"])
+        read.assert_not_called()

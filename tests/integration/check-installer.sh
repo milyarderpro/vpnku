@@ -39,6 +39,18 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         cp /etc/vpn-manager/settings.json "$2/settings"
         printf "fixture\n" > /etc/vpn-manager/profiles/preserved
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        units=/etc/systemd/system
+        guard=vpn-manager-recovery-boot.service
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test ! -L "$units/$manager.requires/$guard"
+        done
+        # Simulate an older enabled guard. No system service is started.
+        mkdir -p "$units/network-pre.target.requires"
+        ln -s "../$guard" "$units/network-pre.target.requires/$guard"
+        SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test "$units/$manager.requires/$guard" -ef "$units/$guard"
+        done
         snapshot > "$2/after"
 
         cmp "$2/before" "$2/after"

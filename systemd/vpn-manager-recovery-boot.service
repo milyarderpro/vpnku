@@ -4,10 +4,8 @@ DefaultDependencies=no
 RequiresMountsFor=/var/lib/vpn-manager /usr/local/lib/vpn-manager
 After=local-fs.target
 Wants=network-pre.target
-Before=network-pre.target shutdown.target
+Before=network-pre.target NetworkManager.service systemd-networkd.service shutdown.target
 Conflicts=shutdown.target
-OnFailure=emergency.target
-OnFailureJobMode=isolate
 
 [Service]
 Type=oneshot
@@ -17,5 +15,5 @@ TimeoutStartSec=30s
 UMask=0077
 
 [Install]
-RequiredBy=network-pre.target
+RequiredBy=network-pre.target NetworkManager.service systemd-networkd.service
 WantedBy=multi-user.target

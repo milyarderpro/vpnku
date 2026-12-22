@@ -1,10 +1,12 @@
 import json
+from pathlib import Path
 
 from vpn_manager.errors import VpnError
 from vpn_manager.linux.commands import run
 from vpn_manager.linux.socks import PROXY_FAILURE_MESSAGES
 
 SYSTEMD_TIMEOUT_SECONDS = 45
+UNIT_DIR = Path("/etc/systemd/system")
 RECOVERY_BOOT_UNIT = "vpn-manager-recovery-boot.service"
 WORKER_MESSAGES = PROXY_FAILURE_MESSAGES | {
     "VPN Manager: jaringan siap.",
@@ -56,7 +58,17 @@ def change_services(action: str, *units: str) -> None:
 
 def require_main_boot_guard() -> None:
     result = run(["systemctl", "show", "--property=Requires", "--value", "network-pre.target"])
-    if RECOVERY_BOOT_UNIT.encode("ascii") not in result.stdout.split():
+    # Ordering after network-pre alone does not propagate a failed guard.
+    installed = UNIT_DIR / RECOVERY_BOOT_UNIT
+    managers = ("NetworkManager.service", "systemd-networkd.service")
+    try:
+        required = all(
+            (UNIT_DIR / f"{manager}.requires" / RECOVERY_BOOT_UNIT).samefile(installed)
+            for manager in managers
+        )
+    except OSError:
+        required = False
+    if not required or RECOVERY_BOOT_UNIT.encode("ascii") not in result.stdout.split():
         raise VpnError("The main VPN boot guard must be enabled before activation.")
 
 
