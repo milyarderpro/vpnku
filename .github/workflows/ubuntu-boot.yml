@@ -1,0 +1,37 @@
+name: Ubuntu boot and recovery
+
+on:
+  pull_request:
+    branches: [test/stage-2c-integration]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/ubuntu-boot.yml'
+      - 'tests/**'
+      - 'src/**'
+      - 'systemd/**'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guest:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'test/ubuntu-boot')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install lab dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils genisoimage python3-pexpect wireguard-tools iproute2
+          sudo modprobe wireguard
+          if test -e /dev/kvm; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
+      - name: Provision disposable Ubuntu 24.04 guest
+        run: bash tests/vm/provision.sh
