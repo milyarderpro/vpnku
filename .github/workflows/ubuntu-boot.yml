@@ -35,3 +35,9 @@ jobs:
           if test -e /dev/kvm; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
       - name: Provision disposable Ubuntu 24.04 guest
         run: bash tests/vm/provision.sh
+      - name: Verify boot, recovery, DNS, SSH and Docker
+        run: |
+          cd "$LAB"
+          sudo env ACCEL="$ACCEL" PYTHONPATH="$GITHUB_WORKSPACE/src:$GITHUB_WORKSPACE/tests/integration" \
+            unshare --net --mount --pid --fork --kill-child --propagation private \
+            bash -euc 'mount -t tmpfs tmpfs /run; exec /usr/bin/python3 -Bu "$1/tests/vm/lab.py"' lab "$GITHUB_WORKSPACE"
