@@ -323,6 +323,24 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
     if error:
         message = payload["message"]
         console.print("✗ " + error_text(message), style="red")
+    elif action in {"exclude", "run"}:
+        if "application" in payload:
+            console.print(f"Started {payload['application']} via Direct.", style="green")
+        elif payload["exclusions"]:
+            table = Table("ID", "TYPE", "TARGET", "STATUS", box=box.SIMPLE_HEAD, pad_edge=False)
+            for rule in payload["exclusions"]:
+                kind = rule["type"]
+                table.add_row(f"{rule['id']:02}", "IP" if kind == "ip" else kind.capitalize(),
+                              rule["target"], "Enabled" if rule["enabled"] else "Disabled")
+            console.print(table)
+            if verbose:
+                console.print("Start a saved app with vpn exclude launch ID.")
+        else:
+            console.print("No Direct rules.")
+        console.print(payload["warning"], style="yellow")
+        if "transaction_id" in payload:
+            console.print(f"Run vpn confirm {payload['transaction_id']} "
+                          f"within {payload['timeout_seconds']}s.")
     elif "main_vpn" in payload and action != "status" and "profiles" not in payload:
         _main_status(console, payload["main_vpn"])
         if warning := payload.get("warning"):

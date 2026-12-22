@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager.errors import VpnError
-from vpn_manager.linux import main_network, wireguard
+from vpn_manager.linux import direct, main_network, wireguard
 from vpn_manager.linux.commands import run
 from vpn_manager.wg_config import WireGuardConfig
 
@@ -42,10 +42,16 @@ class Guard:
     local: tuple[tuple[str, str], ...]
     tailscale: bool
     ipv6: bool
+    destinations: tuple[str, ...] = ()
+    app: str | None = None
+    track_direct: bool = False
 
     def __post_init__(self) -> None:
         if (
-            not self.uplinks or not all(IFNAME.fullmatch(name) for name in self.uplinks)
+            (self.app is not None and not direct.NAME.fullmatch(self.app))
+            or any(ip_network(net).version != 4 or str(ip_network(net)) != net
+                   or ip_network(net).prefixlen < 8 for net in self.destinations)
+            or not self.uplinks or not all(IFNAME.fullmatch(name) for name in self.uplinks)
             or type(self.tailscale) is not bool or type(self.ipv6) is not bool
             or not all(IFNAME.fullmatch(device) and _private(network)
                        for device, network in self.local)
@@ -102,6 +108,36 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
     forward = []
     nat = []
+    if guard.app:
+        # Only the dedicated peer may forward to a physical uplink. Do not
+        # expose host services, or allow a fallback to a bridge or the VPN.
+        peer = f'iifname "{guard.app}" ip saddr {direct.PEER} oifname {devices}'
+        inbound.insert(0, f'iifname "{guard.app}" drop')
+        forward.extend((
+            f"{peer} accept",
+            (f'iifname {devices} oifname "{guard.app}" ip daddr {direct.PEER} '
+            'ct direction reply ct state established,related accept'),
+            f'iifname "{guard.app}" drop',
+            f'oifname "{guard.app}" drop',
+        ))
+        nat.append(f"{peer} masquerade")
+    if guard.destinations:
+        targets = "{ " + ", ".join(guard.destinations) + " }"
+        # Never allow host DNS on a physical exception. A transport socket
+        # already passed its own check above.
+        path = f"oifname {devices} ip daddr {targets}"
+        output.extend((
+            f"{path} udp dport {{ 53, 853, 5353, 5355 }} drop",
+            f"{path} tcp dport {{ 53, 853, 5355 }} drop",
+            f"{path} ct state established ct mark & 0x20000000 == 0 drop",
+            f"{path} ct direction original ct mark set ct mark | 0x20000000 accept",
+        ))
+        inbound.append(f"iifname {devices} ip saddr {targets} ct direction reply "
+                       "ct mark & 0x20000000 == 0x20000000 accept")
+    if guard.track_direct:
+        # Revoked sessions must not migrate to the tunnel, even on cached routes.
+        output.append("ct mark & 0x20000000 == 0x20000000 drop")
+        inbound.append("ct mark & 0x20000000 == 0x20000000 drop")
     if index is not None:
         family = "" if guard.ipv6 else "meta nfproto ipv4 "
         output.append(f"{family}oif {index} accept")
@@ -304,10 +340,69 @@ def _policy(*, remove: bool = False) -> None:
                 run(["ip", family, "rule", "del" if remove else "add", *rule])
 
 
+def _selectors(guard: Guard) -> set[tuple[str, str]]:
+    selectors = {("lo", net) for net in guard.destinations}
+    if guard.app:
+        selectors.add((guard.app, "all"))
+    return selectors
+
+
+def _installed() -> set[tuple[str, str]]:
+    rows = main_network.rows(["ip", "-j", "-4", "rule", "show"])
+    if rows is None:
+        raise VpnError("Cannot inspect Direct routing.")
+    result = set()
+    for row in rows:
+        if row.get("priority") != 32759:
+            continue
+        if (row.get("src") != "all" or row.get("table") != "main"
+                or str(row.get("protocol")) != "242" or "iif" not in row
+                or row.keys() - {"src", "priority", "table", "protocol", "iif", "dst", "dstlen"}):
+            raise VpnError("Direct routing priority is occupied.")
+        target = "all"
+        if "dst" in row:
+            try:
+                destination = (row["dst"], row["dstlen"]) if "dstlen" in row else row["dst"]
+                target = str(ip_network(destination))
+            except (TypeError, ValueError):
+                raise VpnError("Invalid Direct policy route.") from None
+        pair = row["iif"], target
+        if pair in result:
+            raise VpnError("Duplicate Direct route.")
+        result.add(pair)
+    return result
+
+
+def direct_routes(before: Guard, after: Guard, *, connected: bool) -> None:
+    """Use iif lo for local sockets only. Never divert forwarded Docker traffic."""
+    known = _selectors(before) | _selectors(after)
+    if not known:
+        return
+    installed = _installed()
+    if not installed <= known:
+        raise VpnError("Unexpected Direct routing policy.")
+    desired = _selectors(after) if connected else set()
+    for action, changes in (("del", installed - desired), ("add", desired - installed)):
+        for device, target in sorted(changes):
+            run(["ip", "-4", "rule", action, "pref", "32759", "iif", device,
+                 "to", target, "lookup", "main", "protocol", "242"])
+    if _installed() != desired:
+        raise VpnError("Direct routing verification failed.")
+
+
+def routes_match(guard: Guard, index: int | None) -> bool:
+    if not _selectors(guard) and not guard.track_direct:
+        return True
+    try:
+        return _installed() == (_selectors(guard) if index is not None else set())
+    except (VpnError, ValueError):
+        return False
+
+
 def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) -> None:
     if any(_devices(token)):
         raise VpnError("The main VPN interface is already configured.")
-    if not protected(guard, token, None):
+    if not protected(guard, token, None) or not routes_match(guard, None):
         raise VpnError("Main VPN firewall must be in place before opening the tunnel.")
     # ip link add does not reliably apply aliases. The token also identifies an interrupted link.
     temporary = "vpm" + token[-12:]
@@ -329,6 +424,7 @@ def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) 
     run(["sysctl", "-q", "-w", f"net.ipv4.conf.{DEVICE}.rp_filter=2"])
     run(["ip", "link", "set", "dev", DEVICE, "up"])
     firewall(guard, token, link["ifindex"])
+    direct_routes(guard, guard, connected=True)
     _policy()
     for family in FAMILIES if settings.has_ipv6 else ("-4",):
         run(["ip", family, "route", "add", "default", "dev", DEVICE, "table", ROUTE_TABLE])
@@ -341,6 +437,7 @@ def disconnect(guard: Guard, token: str) -> None:
     # Deleting the link removes only its routes and per-link resolver state.
     _delete_devices(token)
     firewall(guard, token)
+    direct_routes(guard, guard, connected=False)
     _policy(remove=True)
 
 

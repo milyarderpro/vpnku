@@ -1,5 +1,7 @@
 # VPN Manager · Rencana implementasi
 
+**2C sudah diimplementasikan dan lulus tes unit. Verifikasi kernel dan VM masih tertunda.**
+
 **2B.2 selesai di lab sebelum audit. Perbaikan audit lulus tes unit dan menunggu uji ulang kernel.** Pengujian boot, Docker, dan Tailscale di VM masih tertunda. [PRD](PRD.md) memuat syarat produk.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
@@ -37,8 +39,9 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 
 ### 2C · Pengecualian · F08
 
-- [ ] Satu pengelola aturan untuk `vpn exclude add app|ip|subnet NILAI`, `list`, `enable`, `disable` dan `remove`. Validasi sebelum penerapan. Gunakan pemulihan jaringan 2B.2 untuk perubahan berisiko.
-- [ ] Bagikan logika `vpn run direct APLIKASI` dengan peluncur permanen. Jalankan sebagai pengguna asal, jangan timpa peluncur bawaan. Tolak proses lama yang jalurnya tidak bisa dipastikan.
+- [x] Kode dan tes unit untuk satu pengelola aturan untuk `vpn exclude add app|ip|subnet NILAI`, `list`, `enable`, `disable` dan `remove`. Validasi sebelum penerapan. Gunakan pemulihan jaringan 2B.2 untuk perubahan berisiko.
+- [x] Kode dan tes mock berbagi logika `vpn run direct APLIKASI` dengan peluncur permanen `vpn exclude launch ID`. Jalankan sebagai pengguna asal, jangan timpa peluncur bawaan. Tolak proses lama yang jalurnya tidak bisa dipastikan.
+- [x] 108 tes unit lulus, termasuk 12 tes Direct. [Hasil dan batas bukti](TESTING.md#tahap-2c).
 - [ ] Uji Direct untuk aplikasi, IP dan subnet saat utama hidup dan mati. Periksa DNS, pencabutan sesi lama dan tujuan yang sama lewat SOCKS5. Profil tetap terisolasi.
 
 ## Tahap 3 · Rilis PC

@@ -5,7 +5,7 @@ from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import main_guard, main_network, namespace
 from vpn_manager.linux.inspection import dns_state
-from vpn_manager.services import connections, recovery
+from vpn_manager.services import connections, exclusions, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
 BLOCKERS = {
@@ -147,10 +147,14 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
         with recovery.preview_guard() as recovery_marker:
             if recovery_marker:
                 raise BusyError("A recovery journal or test marker exists. Review local recovery.")
+            destinations = exclusions.load().destinations()
             host = inspect(profile)
             if host.links is not None and resource_name(profile.name) in host.links:
                 raise VpnError("The selected profile interface name is already in use.")
     reasons = blockers(host.checks)
+    warning = recovery.EMERGENCY_WARNING
+    if destinations:
+        warning += f" {len(destinations)} saved Direct destination(s) will use your real IP."
     return {
         "profile": profile.name,
         "dry_run": True,
@@ -159,6 +163,6 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
             profile, host.checks, host.links, sum(item.port is not None for item in profiles)
         ),
         "checks": host.checks,
-        "warning": recovery.EMERGENCY_WARNING,
+        "warning": warning,
         "reasons": reasons,
     }, int(bool(reasons))

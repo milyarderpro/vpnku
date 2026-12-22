@@ -11,7 +11,7 @@ from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import main_guard, main_network, namespace, probes, systemd, wireguard
 from vpn_manager.linux.commands import run
 from vpn_manager.linux.inspection import RESOLVER_FILE
-from vpn_manager.services import main_preview, recovery
+from vpn_manager.services import exclusions, main_preview, recovery
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,
@@ -44,16 +44,16 @@ def current() -> MainVPN | None:
             validate_profile_name(data["profile"]),
             data["token"],
             str(ip_address(data["endpoint"])),
-            main_guard.Guard(
+            exclusions.policy(main_guard.Guard(
                 tuple(guard["uplinks"]), tuple(tuple(entry) for entry in guard["local"]),
                 guard["tailscale"], guard["ipv6"],
-            ),
+            ), exclusions.load()),
         )
     except (KeyError, TypeError, ValueError, InputError):
         raise VpnError("Main VPN state is invalid. Check the local console.") from None
 
 
-def _require(token: str | None = None) -> MainVPN:
+def require(token: str | None = None) -> MainVPN:
     state = current()
     if state is None or token not in (None, state.token):
         raise InputError("Main VPN state does not match the requested operation.")
@@ -74,6 +74,7 @@ def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
     interface = main_guard.index(state.token)
     binding = interface if interface is not None else main_guard.index(state.token, up_only=False)
     protected = main_guard.protected(state.guard, state.token, binding)
+    protected = protected and main_guard.routes_match(state.guard, binding)
     dns, public_ip = "not_checked", None
     if protected and interface is not None and check_ip:
         address = probes.lookup_main_probe(main_guard.DEVICE)
@@ -97,7 +98,7 @@ def status(*, check_ip: bool = True) -> dict[str, Any] | None:
 
 
 def verify(token: str) -> None:
-    if _health(_require(token), check_ip=True)["connection"] != "verified":
+    if _health(require(token), check_ip=True)["connection"] != "verified":
         raise VpnError("Main VPN DNS or public IP is unverified. Check the tunnel or roll back.")
 
 
@@ -145,6 +146,10 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         if endpoint is None:
             raise VpnError("No WireGuard endpoint has a verified physical route.")
 
+        rules = exclusions.load()
+        exclusions.check_profile(rules, profile, endpoint, guard)
+        guard = exclusions.policy(guard, rules)
+
         def activate(token: str) -> dict[str, Any]:
             state = MainVPN(profile.name, token, endpoint, guard)
             config.write_json(_path(), asdict(state))
@@ -160,7 +165,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
 
 def profile_action(action: str, profile: Profile) -> dict[str, Any]:
     with recovery.main_operation():
-        state = _require()
+        state = require()
         if profile.name != state.profile:
             raise InputError("This profile is not the main VPN.")
         if action in {"down", "restart"}:
@@ -181,6 +186,10 @@ def restore(token: str) -> None:
         return
     if state.token != token:
         raise VpnError("Main VPN state does not match the recovery journal.")
+    if state.guard.app:
+        exclusions.stop_app(state)
+        state = require(token)
+    main_guard.direct_routes(state.guard, state.guard, connected=False)
     main_guard.release(state.token)
     _path().unlink(missing_ok=True)
     config.sync_directory(_path().parent)
@@ -189,7 +198,7 @@ def restore(token: str) -> None:
 def release() -> dict[str, Any]:
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
-        state = _require()
+        state = require()
         restore(state.token)
     return {"main_vpn": {"profile": state.profile, "protection": "released", "connection": "down"},
             "warning": recovery.EMERGENCY_WARNING}

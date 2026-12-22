@@ -116,3 +116,15 @@ Aturan pembanding berasal dari konfigurasi guard dan indeks tunnel yang diharapk
 Sintaks Bash lulus. Di direktori sementara, `systemctl --root` membuat tautan dependensi yang diharapkan. Potongan migrasi installer diuji terpisah untuk instalasi pasif, guard lama dan pengulangan migrasi. Tidak ada layanan host yang diaktifkan.
 
 **Tertunda** · `bash tests/integration/run-isolated.sh main` dan `bash tests/integration/check-installer.sh` berhenti saat memasang tmpfs karena sandbox tidak menyediakan /run. Biner nft juga tidak tersedia dan systemd-analyze tidak dapat menyiapkan direktori kerja. Ulangi kedua skrip di lab yang mendukungnya. Kasus baru mengganti satu aturan bridge dengan drop dan memeriksa penolakan ready sebelum rollback. Bukti kernel sebelum audit tidak mencakup perubahan ini. Verifikasi kegagalan boot, akses desktop, console lokal dan blokir trafik saat gagal tetap menunggu VM yang disetujui.
+
+## Tahap 2C
+
+**Unit di Cloud** · 108 lulus, 0 gagal dengan Python 3.12 dan Rich di virtualenv sementara. Dua belas tes baru mencakup CLI dan JSON v1, ID dan persistensi, konflik serta batas agregat, penerapan, konfirmasi dan rollback, pemilihan DNS, izin proses, dua cara peluncuran, pencabutan, pemisahan rute dan perubahan aturan nftables dengan jumlah tetap. Pengujian ini memakai data lokal dan mock. Ruff melaporkan TRY004 pada pemeriksaan referensi nftables yang juga ada di base `bc0b11f`.
+
+**Integrasi tertunda** · `bash tests/integration/run-isolated.sh main` dan `bash tests/integration/check-installer.sh` berhenti sebelum menjalankan skenario. Sandbox menolak penulisan `uid_map`. Percobaan di namespace terpisah di luar sandbox ditolak saat mount sementara di `/run` dan `/etc`. Cloud juga tidak menyediakan nft, wg dan microsocks di PATH.
+
+- [ ] Jalankan ulang lab kernel. Skenario baru memakai veth, DNS dan HTTPS lokal untuk namespace aplikasi dengan peluncuran desktop tiruan. Bandingkan IP literal pada host, bridge dan dua SOCKS5 saat utama aktif dan mati. Periksa sesi lama setelah pencabutan dan snapshot setelah pelepasan.
+- [ ] Jalankan ulang uji installer terisolasi. Pastikan instalasi dan pembaruan tidak mengaktifkan Direct.
+- [ ] Di VM Ubuntu yang disetujui, uji aplikasi native dengan UID pemilik, penolakan proses lama, resolver terpisah, IPv6, SSH, Tailscale, Docker, putus-sambung, pencabutan sesi dan pembersihan. Uji timer systemd, interupsi CLI, boot dan rollback dengan konfigurasi Direct. Pastikan perubahan tujuan atau verdict nftables membuat perlindungan tidak terverifikasi.
+
+Belum ada bukti sistem nyata Tahap 2C. Aktivasi di mesin kerja masih menunggu verifikasi VM.

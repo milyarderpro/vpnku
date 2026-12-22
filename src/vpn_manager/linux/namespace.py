@@ -152,3 +152,35 @@ def link_is_up(name: str) -> bool:
     return not result.returncode and any(
         "UP" in link.get("flags", ()) for link in json.loads(result.stdout)
     )
+
+
+def create_direct(name: str, gateway: str, peer: str, dns: str) -> None:
+    """Use the existing inode/alias ownership checks for cleanup."""
+    marker = config.RUNTIME_DIR / (name + ".json")
+    resources = {"alias": "vpn-manager-" + uuid.uuid4().hex}
+    config.write_json(marker, resources)
+    _, directory = _resolver_paths(name)
+    directory.mkdir(mode=0o700)
+    config.write_file(directory / "resolv.conf", f"nameserver {dns}\n", mode=0o644)
+    run(["ip", "netns", "add", name])
+    resources["namespace"] = _inode(NETNS_DIR / name)
+    config.write_json(marker, resources)
+    run(["ip", "link", "add", name, "type", "veth", "peer", "name", "eth0", "netns", name])
+    run(["ip", "link", "set", "dev", name, "alias", resources["alias"]])
+    run(["ip", "link", "set", "dev", name, "addrgenmode", "none"])
+    run(["ip", "addr", "add", gateway + "/30", "dev", name])
+    run(["ip", "link", "set", name, "up"])
+    _in_namespace(name, "link", "set", "lo", "up")
+    _in_namespace(name, "link", "set", "eth0", "addrgenmode", "none")
+    _in_namespace(name, "address", "add", peer + "/30", "dev", "eth0")
+    _in_namespace(name, "link", "set", "eth0", "up")
+    _in_namespace(name, "route", "add", "default", "via", gateway)
+    run(["ip", "netns", "exec", name, "nft", "-f", "-"], data=b"""
+table inet vpn_manager {
+    chain output {
+        type filter hook output priority filter; policy drop;
+        oifname "lo" accept
+        meta nfproto ipv4 oifname "eth0" accept
+    }
+}
+""")

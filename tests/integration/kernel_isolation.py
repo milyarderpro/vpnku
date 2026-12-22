@@ -18,7 +18,16 @@ from unittest.mock import patch
 
 from vpn_manager import admin, cli, config
 from vpn_manager.errors import VpnError
-from vpn_manager.linux import commands, main_guard, main_network, namespace, probes, socks, systemd
+from vpn_manager.linux import (
+    commands,
+    direct,
+    main_guard,
+    main_network,
+    namespace,
+    probes,
+    socks,
+    systemd,
+)
 from vpn_manager.services import main_vpn, recovery
 from vpn_manager.services.profiles import ProfileStore, resource_name
 from vpn_manager.wg_config import parse_wireguard
@@ -211,7 +220,7 @@ def receive_exact(connection: socket.socket, count: int) -> bytes:
     return bytes(data)
 
 
-def connect(port: int, *, request: int = 1, ipv6: bool = False) -> socket.socket:
+def connect(port: int, *, request: int = 1, ipv6: bool = False, literal: bool = False) -> socket.socket:
     connection = socket.create_connection((socks.LOOPBACK, port), timeout=2)
     try:
         connection.sendall(socks.SOCKS_GREETING)
@@ -220,6 +229,8 @@ def connect(port: int, *, request: int = 1, ipv6: bool = False) -> socket.socket
             b"\x04" + socket.inet_pton(socket.AF_INET6, "2001:db8::10")
             if ipv6 else b"\x03" + bytes([len(DNS_NAME)]) + DNS_NAME
         )
+        if literal:
+            address = b"\x01" + socket.inet_aton(IP_CHECK_ADDRESS)
         connection.sendall(bytes([5, request, 0]) + address + struct.pack("!H", ECHO_PORT))
         response = receive_exact(connection, 4)
         if response[1]:
@@ -489,6 +500,47 @@ def _assert_guarded(ports: list[int]) -> None:
         assert_echo(port, profile)
 
 
+def _assert_app_namespace(store: ProfileStore) -> None:
+    # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
+    name = "vpd0123456789ab"
+    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS)),
+          patch.object(direct, "launch"), patch.object(systemd, "change_services")):
+        report, code = run_cli(store, "exclude", "add", "app", "firefox")
+        assert code == 0, report
+        identifier = str(report["exclusions"][-1]["id"])
+        report, code = run_cli(store, "exclude", "launch", identifier)
+        assert code == 0, report
+        # Emulate systemd's resolver mount with ip netns exec.
+        (namespace.NETNS_CONFIG_DIR / name).symlink_to(config.RUNTIME_DIR / (name + ".dns"))
+        address = probes.lookup_probe_host(name)
+        assert address == IP_CHECK_ADDRESS
+        assert probes.public_ip(namespace=name, address=address) == TEST_PUBLIC_IPS["host"]
+        report, code = run_cli(store, "exclude", "remove", identifier)
+        assert code == 0 and not namespace.resources_present(name), report
+
+
+def _assert_direct(store: ProfileStore, ports: list[int], *, connected: bool) -> None:
+    _assert_app_namespace(store)
+    kind, target = ("ip", IP_CHECK_ADDRESS) if connected else ("subnet", "93.184.215.0/24")
+    report, code = run_cli(store, "exclude", "add", kind, target)
+    assert code == 0, report
+    rule = str(report["exclusions"][-1]["id"])
+    result, code = run_cli(store, "confirm", report["transaction_id"])
+    assert code == 0, result
+    with socket.create_connection((IP_CHECK_ADDRESS, ECHO_PORT), timeout=2) as client:
+        client.sendall(b"direct")
+        assert receive_exact(client, 11) == b"host:direct"
+        assert _bridge_public_ip() == (TEST_PUBLIC_IPS[MAIN_PROFILE] if connected else None)
+        for port, profile in zip(ports, PROFILES, strict=True):
+            with connect(port, literal=True) as proxy:
+                proxy.sendall(b"isolated")
+                expected = profile.encode() + b":isolated"
+                assert receive_exact(proxy, len(expected)) == expected
+        result, code = run_cli(store, "exclude", "remove", rule)
+        assert code == 0, result
+        assert_old_session_closed(client)
+
+
 def run_main_test(scratch: Path) -> None:
     _wired_lab()
     store = ProfileStore(config.RUNTIME_DIR / "main-profiles")
@@ -600,6 +652,8 @@ def run_main_test(scratch: Path) -> None:
         assert code == 0, report
         _, code = run_cli(store, "confirm", report["transaction_id"])
         assert code == 0
+        _assert_direct(store, ports, connected=True)
+        _assert_path(MAIN_PROFILE, ports)
         with socket.create_connection((IP_CHECK_ADDRESS, ECHO_PORT), timeout=1) as old:
             old.sendall(b"main")
             assert old.recv(64) == b"primary:main"
@@ -608,6 +662,7 @@ def run_main_test(scratch: Path) -> None:
             assert_old_session_closed(old)
         report, code = run_cli(store, "down", MAIN_PROFILE)
         assert code == 0 and report["main_vpn"]["protection"] == "active", report
+        _assert_direct(store, ports, connected=False)
         _assert_guarded(ports)
         ip("-n", "test-peer-2", "link", "set", "test-wg-2", "up")
         ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")

@@ -81,6 +81,11 @@ def _read_pending() -> Transaction | None:
             raise ValueError
         if set(changes) == {"main"} and changes["main"] is True:
             return transaction
+        if set(changes) == {"direct"}:
+            from vpn_manager.services import exclusions
+
+            exclusions.validate_snapshot(changes["direct"])
+            return transaction
         marker = changes["test_marker"]
         before = marker["before"]
         if (
@@ -106,7 +111,11 @@ def _set_marker(present: bool) -> None:
 
 
 def _restore(transaction: Transaction) -> None:
-    if "main" in transaction.changes:
+    if "direct" in transaction.changes:
+        from vpn_manager.services.exclusions import restore
+
+        restore(transaction.changes["direct"])
+    elif "main" in transaction.changes:
         from vpn_manager.services.main_vpn import restore
 
         restore(transaction.transaction_id)
@@ -162,18 +171,28 @@ def main_operation() -> Iterator[None]:
 
 def start_main(apply: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
     with main_operation():
-        if _present(_marker()):
-            raise BusyError("A recovery test marker exists. Review local recovery.")
-        transaction = _begin({"main": True})
-        try:
-            report = apply(transaction.transaction_id)
-            if time.monotonic_ns() >= transaction.deadline_ns:
-                raise VpnError("Main VPN application exceeded the recovery deadline.")
-        except (VpnError, OSError):
-            _restore(transaction)
-            systemd.cancel_recovery_timer(transaction.transaction_id)
-            raise
-        return {**report, **_pending_report(transaction), "warning": EMERGENCY_WARNING}
+        return start_network({"main": True}, apply)
+
+
+def start_network(changes: dict[str, Any], apply: Callable[[str], dict[str, Any]],
+                  *, confirm: bool = True) -> dict[str, Any]:
+    """Caller holds main_operation. Journal before any network mutation."""
+    if _present(_marker()):
+        raise BusyError("A recovery test marker exists. Review local recovery.")
+    transaction = _begin(changes)
+    try:
+        report = apply(transaction.transaction_id)
+        if time.monotonic_ns() >= transaction.deadline_ns:
+            raise VpnError("Network application exceeded the recovery deadline.")
+    except (VpnError, OSError):
+        _restore(transaction)
+        systemd.cancel_recovery_timer(transaction.transaction_id)
+        raise
+    if not confirm:
+        _remove(_journal())
+        systemd.cancel_recovery_timer(transaction.transaction_id)
+        return report
+    return {"warning": EMERGENCY_WARNING, **report, **_pending_report(transaction)}
 
 
 def _pending_for(transaction_id: str) -> Transaction:
@@ -195,6 +214,12 @@ def finish(transaction_id: str, *, confirm: bool) -> dict[str, str]:
                 from vpn_manager.services.main_vpn import verify
 
                 verify(transaction.transaction_id)
+                if time.monotonic_ns() >= transaction.deadline_ns:
+                    raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
+            elif "direct" in transaction.changes:
+                from vpn_manager.services.exclusions import verify
+
+                verify(transaction.changes["direct"])
                 if time.monotonic_ns() >= transaction.deadline_ns:
                     raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
             elif _marker().exists() == transaction.marker_before:

@@ -114,3 +114,33 @@ Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. Jika 
 4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
 
 VPN utama mendukung Docker bridge dan Tailscale mesh dengan rute yang dikenali. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
+
+## 7. Direct di VM uji
+
+**Direct memakai IP publik asli.** Gunakan hanya pada VM uji yang disetujui. Instalasi dan pembaruan tidak menambahkan aturan. Aturan tersimpan di `/var/lib/vpn-manager/exclusions.json`. Sebelum perlindungan utama dikonfigurasi, perubahan hanya disimpan. Periksa daftar sebelum mengaktifkan VPN utama.
+
+```bash
+vpn exclude add app firefox
+vpn exclude add ip 203.0.113.10
+vpn exclude add subnet 192.168.1.0/24
+vpn exclude list
+vpn exclude list --json
+vpn exclude disable 03
+vpn exclude enable 03
+vpn exclude remove 02
+```
+
+Gunakan ID dari daftar. Bila muncul **ID transaksi** setelah menambah atau mengaktifkan tujuan, periksa akses admin, status, jalur tujuan dan proxy. Jalankan `vpn confirm ID_TRANSAKSI` dalam 180 detik sebelum perubahan berikutnya. Gunakan `vpn rollback ID_TRANSAKSI` untuk membatalkan atau tunggu timer. ID aturan tetap sama saat dinonaktifkan dan tidak dipakai ulang setelah dihapus.
+
+Tujuan berlaku untuk trafik IPv4 host. DNS umum tetap dilindungi. Akses dengan nama bisa gagal saat tunnel mati. Docker bridge dan SOCKS5 tidak mendapat pengecualian tujuan. Akses LAN yang sudah diizinkan oleh kebijakan lokal tetap tersedia saat aturan Direct dihapus. Hindari mengecualikan alamat layanan cek IP karena hasil host dan tunnel bisa berbeda. IPv6 Direct ditolak. Maksimum 64 tujuan tanpa tumpang tindih dengan jumlah alamat setara satu `/8`, termasuk aturan nonaktif.
+
+### Aplikasi
+
+```bash
+vpn exclude launch 01
+vpn run direct firefox
+```
+
+Perintah pertama memakai aturan aplikasi aktif. Perintah kedua memberi izin sekali jalan tanpa mengubah daftar. Keduanya memakai peluncur CLI yang sama. Peluncur bawaan tetap memakai jalur biasa. Tutup sesi sebelumnya sebelum membuka sesi baru. Menonaktifkan atau menghapus aturan aplikasi yang aktif menghentikan sesi terkait. **Profil aplikasi sementara dihapus ketika layanan berhenti.** Simpan data penting di luar profil itu.
+
+Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Hanya satu sesi native `firefox`, `firefox-esr` atau `thunderbird` lewat Wayland `wayland-0`. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Namespace sesi yang sudah tutup dibersihkan saat peluncuran berikutnya, pencabutan terkait atau pelepasan perlindungan.
