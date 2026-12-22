@@ -111,6 +111,16 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(all(call.args[0][-2:] == ["protocol", "kernel"]
                             for call in self.run.call_args_list))
 
+    def test_dns_selector_handles_iproute_output_without_protocol_database(self):
+        rule = next(rule for rule in main_guard.ROUTE_RULES if rule[1] == "5111")
+        row = {
+            "priority": 5111, "src": "all", "iif": "lo", "table": main_guard.ROUTE_TABLE,
+            "protocol": "kernel", "dport": 53,
+        }
+        for protocol in ("ipproto-17", "17", "udp"):
+            self.assertTrue(main_guard._owned_rule(dict(row, ipproto=protocol), rule))
+        self.assertFalse(main_guard._owned_rule(dict(row, ipproto="ipproto-6"), rule))
+
     @patch.object(main_guard.main_network, "rows")
     def test_legacy_unrestricted_rule_is_removed_without_reinstalling_it(self, rows):
         rows.return_value = [

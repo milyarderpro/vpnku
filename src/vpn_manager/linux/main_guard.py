@@ -367,7 +367,7 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
         return fields == {"action": "unreachable"} and protocol == ROUTE_PROTOCOL
     if priority in DNS_ROUTE_RULES:
         number, port = DNS_ROUTE_RULES[priority]
-        ipproto = str(fields.pop("ipproto", ""))
+        ipproto = str(fields.pop("ipproto", "")).removeprefix("ipproto-")
         return protocol == ROUTE_PROTOCOL and ipproto in (IP_PROTOCOL_NAMES[number], str(number)) and fields == {
             "iif": "lo", "dport": port, "table": ROUTE_TABLE,
         }
