@@ -568,7 +568,14 @@ def run_main_test(scratch: Path) -> None:
             if args[1] == "dns":
                 Path("/etc/resolv.conf").write_text(f"nameserver {args[3]}\n", encoding="ascii")
             return None
-        result = helper(args, **kwargs)
+        if args[0] == "ip":
+            result = helper(args, check=False, **kwargs)
+            if result.returncode:
+                print(f"Lab routing command {args!r}: {result.stderr.decode(errors='replace')}",
+                      file=sys.stderr)
+                raise VpnError("Lab routing command failed")
+        else:
+            result = helper(args, **kwargs)
         if args == ["ip", "link", "delete", "dev", main_guard.DEVICE]:
             Path("/etc/resolv.conf").write_text(f"nameserver {HOST_DNS_ADDRESS}\n", encoding="ascii")
         return result

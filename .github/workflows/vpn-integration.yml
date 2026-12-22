@@ -32,6 +32,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             iproute2 iputils-ping nftables wireguard-tools microsocks python3-rich
           sudo modprobe wireguard
+          # The private user namespace cannot load the discard link driver itself.
+          sudo modprobe dummy numdummies=0
           # Mapped root cannot traverse the runner's private home directory.
           lab=$(sudo mktemp -d /tmp/vpn-lab.XXXXXXXX)
           git archive HEAD | sudo tar -x -C "$lab"
