@@ -86,4 +86,4 @@ Catat tanggal, versi 1Browser, pengaturan proxy, tahap yang lulus, dan ringkasan
 
 54 tes unit lulus, termasuk delapan tes tampilan. Uji mencakup lebar 32–120 kolom, alamat proxy lengkap, warna, keluaran JSON, peringatan, detail dan urutan waktu log. Uji installer menjalankan `vpn doctor --no-color` dari pemasangan sementara. Tes WireGuard terisolasi, Ruff dan sintaks Bash lulus. Log vpn01 diperiksa dari journal PC tanpa memutus layanan.
 
-Setelah memasang pembaruan di PC, bandingkan `vpn status`, `vpn proxy list`, `vpn logs vpn01` dan `vpn status --verbose`. Pastikan alamat dapat disalin lengkap dan `vpn status --json` tetap menghasilkan satu objek.
+Pada 22 Desember 2026, pengguna memasang pembaruan di PC. `vpn status` menampilkan dua profil online, DNS OK dan IP berbeda. `vpn proxy list` menampilkan alamat SOCKS5 lengkap di port 1081 dan 1082. `vpn logs vpn01` menampilkan 12 kejadian berurutan dari waktu terlama ke terbaru. Pemeriksaan IPv4 host tidak diminta. Bukti PC ini mencakup tampilan ringkas. Mode `--verbose` dan `--json` sudah diuji otomatis.

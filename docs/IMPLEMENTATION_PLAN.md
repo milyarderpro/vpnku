@@ -98,7 +98,7 @@ Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji pemulihan A1 dan p
 - [x] Ringkas perintah harian dan tampilkan alamat SOCKS5 yang mudah disalin.
 - [x] Urutkan log tersaring menurut waktu lokal dan bedakan tingkat pesan.
 - [x] Uji keluaran ringkas, detail, JSON, warna dan terminal sempit.
-- [ ] Verifikasi tampilan CLI setelah pembaruan instalasi di PC.
+- [x] Verifikasi tampilan ringkas di PC setelah pembaruan melalui `vpn status`, `vpn proxy list` dan `vpn logs vpn01`.
 
 ## Tahap 2 — VPN utama dan pengecualian di PC
 
