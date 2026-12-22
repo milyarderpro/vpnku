@@ -1,8 +1,6 @@
 # VPN Manager · Rencana implementasi
 
-**2C sudah diimplementasikan dan lulus tes unit. Verifikasi kernel dan VM masih tertunda.**
-
-**2B.2 selesai di lab sebelum audit. Perbaikan audit lulus tes unit dan menunggu uji ulang kernel.** Pengujian boot, Docker, dan Tailscale di VM masih tertunda. [PRD](PRD.md) memuat syarat produk.
+**Installer dan lab kernel 2B.2–2C lulus di GitHub Actions setelah perbaikan verifikasi antarmuka nftables.** Uji boot, desktop, Docker dan Tailscale nyata masih tertunda. [PRD](PRD.md) memuat syarat produk.
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -34,7 +32,8 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 - [x] Gunakan jurnal, ID, dan timer 2A untuk transaksi VPN utama. Tes mock mencakup gagal di tengah aktivasi, batas waktu, konfirmasi, dan percobaan ulang pemulihan. Uji kernel membuktikan rollback dan pelepasan setelah konfirmasi mengembalikan rute, DNS lab, dan firewall awal.
 - [x] Pasang guard nftables milik aplikasi sebelum rute. Uji hostname, blokir IPv6 luar, jalur host dan bridge, dua proxy independen, putus manual, pemulihan, peer diam, serta sesi lama dan baru. Rute Tailscale mesh diuji dengan antarmuka tiruan. Status perlindungan tampil terpisah di CLI dan JSON. [Bukti](TESTING.md#tahap-2b2)
 - [x] Audit 2B.2 · Hapus isolasi darurat, ukur IP host secara mandiri dan bandingkan aturan nftables dengan kebijakan yang diharapkan. Regresi unit dan simulasi migrasi lulus. [Bukti](TESTING.md#perbaikan-audit-2b2)
-- [ ] Ulangi lab kernel dan installer setelah audit. Di VM uji, simulasikan kegagalan guard saat boot. Pastikan desktop dan console lokal tetap bisa dipakai, serta trafik umum host dan bridge tetap diblokir.
+- [x] Uji ulang kernel dan installer setelah audit. [Bukti GitHub Actions](TESTING.md#perbaikan-audit-2b2).
+- [ ] Di VM uji, simulasikan kegagalan guard saat boot. Pastikan desktop dan console lokal tetap bisa dipakai, serta trafik umum host dan bridge tetap diblokir.
 - [ ] Di VM Ubuntu yang disetujui, buktikan timer systemd yang berjalan sendiri, perlindungan sejak boot, DNS systemd-resolved, akses SSH dan Tailscale nyata, serta pengujian kontainer dan restart Docker. Aktivasi nyata menunggu bukti VM.
 
 ### 2C · Pengecualian · F08
@@ -42,7 +41,8 @@ Belum ada pemulihan rute, DNS atau firewall. Timer systemd dan urutan boot nyata
 - [x] Kode dan tes unit untuk satu pengelola aturan untuk `vpn exclude add app|ip|subnet NILAI`, `list`, `enable`, `disable` dan `remove`. Validasi sebelum penerapan. Gunakan pemulihan jaringan 2B.2 untuk perubahan berisiko.
 - [x] Kode dan tes mock berbagi logika `vpn run direct APLIKASI` dengan peluncur permanen `vpn exclude launch ID`. Jalankan sebagai pengguna asal, jangan timpa peluncur bawaan. Tolak proses lama yang jalurnya tidak bisa dipastikan.
 - [x] 108 tes unit lulus, termasuk 12 tes Direct. [Hasil dan batas bukti](TESTING.md#tahap-2c).
-- [ ] Uji Direct untuk aplikasi, IP dan subnet saat utama hidup dan mati. Periksa DNS, pencabutan sesi lama dan tujuan yang sama lewat SOCKS5. Profil tetap terisolasi.
+- [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
+- [ ] Verifikasi peluncuran aplikasi native dan jalur Direct dengan sesi Wayland nyata.
 
 ## Tahap 3 · Rilis PC
 
