@@ -69,10 +69,22 @@ class WireGuardValidationTests(unittest.TestCase):
     @patch("vpn_manager.services.connections.start")
     @patch("vpn_manager.services.connections.systemd.service_state", return_value="active")
     def test_replacement_preserves_old_file_if_service_start_fails(self, _state, start, _stop):
-        start.side_effect = [VpnError("setup failed"), None]
-        with tempfile.TemporaryDirectory() as directory:
-            store = ProfileStore(Path(directory))
-            old = store.add("profile-a", wireguard_fixture(), "First", "18001")
-            with self.assertRaisesRegex(VpnError, "dipulihkan"):
-                connections.replace_config(store, old, wireguard_fixture(2), lambda *_: True)
-            self.assertEqual(store.get("profile-a"), old)
+        for proxy_wanted in (False, True):
+            with self.subTest(proxy_wanted=proxy_wanted), tempfile.TemporaryDirectory() as directory:
+                start.reset_mock()
+                start.side_effect = [VpnError("setup failed"), None]
+                workspace = Path(directory)
+                runtime = workspace / "runtime"
+                runtime.mkdir()
+                store = ProfileStore(workspace)
+                old = store.add("profile-a", wireguard_fixture(), "First", "18001")
+                if proxy_wanted:
+                    (runtime / "profile-a.proxy").write_text("PROXY_PORT=18001\n", encoding="ascii")
+                with (
+                    patch.object(connections.config, "RUNTIME_DIR", runtime),
+                    self.assertRaisesRegex(VpnError, "dipulihkan"),
+                ):
+                    connections.replace_config(store, old, wireguard_fixture(2), lambda *_: True)
+                self.assertEqual(store.get("profile-a"), old)
+                self.assertEqual([call.kwargs["start_proxy"] for call in start.call_args_list],
+                                 [proxy_wanted, proxy_wanted])
