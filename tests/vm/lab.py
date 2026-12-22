@@ -75,7 +75,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     print("PASS serial login, SSH and physical host/bridge paths", flush=True)
     ssh("umask 077; cat >primary.conf && vpn import primary.conf primary && rm primary.conf", config)
     print(ssh("vpn main primary --dry-run --verbose"))
-    applied = json.loads(ssh("vpn main primary --apply --json"))
+    applied = json.loads(ssh("vpn main primary --apply --json || { sudo cat /run/lab-check; exit 1; }"))
     ssh("vpn confirm " + applied["transaction_id"])
     packets(tap)
     ssh(f"{SCRIPT} tunnel")
@@ -99,7 +99,7 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} recovered")
     assert {68, 92} <= packets(tap)
     start = time.monotonic()
-    transaction = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
+    transaction = json.loads(ssh("vpn main primary --apply --json || { sudo cat /run/lab-check; exit 1; }"))["transaction_id"]
     unit = "vpn-manager-recovery@" + transaction
     print("CLI and SSH session ended. Waiting for the independent 180s timer.", flush=True)
     time.sleep(165)

@@ -31,3 +31,6 @@ UNIT
 mkdir -p /tmp/rootfs/bin
 cp /usr/bin/busybox /tmp/rootfs/bin/
 tar -C /tmp/rootfs -cf - bin | docker import - vpn-lab:local
+# Temporary lab diagnostics for synthetic resolver and HTTPS only.
+sed -i '/result = run(arguments, check=False, timeout_seconds=CHECK_TIMEOUT_SECONDS + 2)/a\        print(arguments[0], result.returncode, result.stdout[:250], result.stderr[:250], file=open("/run/lab-check", "a"))' /usr/local/lib/vpn-manager/vpn_manager/linux/probes.py
+sed -i 's/"--silent", "--proto"/"--silent", "--show-error", "--proto"/' /usr/local/lib/vpn-manager/vpn_manager/linux/probes.py
