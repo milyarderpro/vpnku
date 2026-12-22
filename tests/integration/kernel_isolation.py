@@ -546,6 +546,20 @@ def run_main_test(scratch: Path) -> None:
     store = ProfileStore(config.RUNTIME_DIR / "main-profiles")
     store.directory.mkdir()
     helper = main_guard.run
+    original_check = main_guard.protected
+
+    def diagnose_guard(guard, token, index):
+        valid = original_check(guard, token, index)
+        if not valid:
+            print("Unverified binding", index, file=sys.stderr)
+            live = main_guard._policy_objects(main_guard._table())
+            expected = main_guard._policy_objects(main_guard._reference(guard, token, index))
+            for a, b in zip(live, expected, strict=True):
+                if a != b:
+                    print("Policy difference", a, b, file=sys.stderr)
+                    break
+        return valid
+
     probe_helper = probes.run
     host_links = main_network.host_links
 
@@ -583,6 +597,7 @@ def run_main_test(scratch: Path) -> None:
         stack.enter_context(patch.object(main_network, "host_links", side_effect=simulated_tailscale))
         stack.enter_context(patch.object(main_vpn, "_resolved_ready", return_value=True))
         stack.enter_context(patch.object(main_guard, "run", side_effect=simulated_resolved))
+        stack.enter_context(patch.object(main_guard, "protected", side_effect=diagnose_guard))
         stack.enter_context(patch.object(probes, "run", side_effect=simulated_dns_query))
         ports = []
         for index, profile in enumerate((*PROFILES, MAIN_PROFILE)):
