@@ -37,7 +37,8 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Buktikan guard aktif sebelum systemd-networkd, timer systemd berjalan sendiri setelah CLI ditutup, DNS systemd-resolved, login SSH baru di LAN lab, kontainer dan restart Docker. [Bukti VM](TESTING.md#vm-ubuntu-server-2404).
 - [ ] Di VM desktop, pastikan sesi grafis dan console tetap bisa dipakai saat guard gagal, periksa NetworkManager dan uji Tailscale nyata. Aktivasi di PC kerja tetap menunggu verifikasi ini.
 
-- [ ] Perbaikan final F1–F3 · Jalankan regresi status, kompatibilitas nftables, pemulihan guard dan restart Docker pada commit terbaru. [Bukti audit final](TESTING.md#audit-final-2b2-dan-2c)
+- [x] Perbaikan final F1–F3 · Regresi mock untuk status, kompatibilitas nftables dan pelepasan guard lulus.
+- [ ] Cocokkan hasil pemulihan guard dan restart Docker di VM dengan commit terbaru. [Bukti audit final](TESTING.md#audit-final-2b2-dan-2c)
 
 ### 2C · Pengecualian · F08
 

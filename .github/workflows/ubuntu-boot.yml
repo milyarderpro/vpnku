@@ -3,7 +3,7 @@ name: Ubuntu boot and recovery
 on:
   pull_request:
     branches: [main, test/stage-2c-integration, test/ubuntu-boot]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
     paths:
       - '.github/workflows/ubuntu-boot.yml'
       - 'tests/**'

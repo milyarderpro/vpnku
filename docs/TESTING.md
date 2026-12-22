@@ -155,4 +155,6 @@ Bukti lab belum mencakup desktop nyata. Aktivasi di mesin kerja masih menunggu v
 - **F2** · Regresi mock menjalankan rollback di tengah pengukuran profil lain. `status` dan `check --duplicates` mengembalikan kode sibuk 4 tanpa laporan lama. Jalur `status --host-ip` tetap diperiksa.
 - **F3** · VM menguji dua restart dengan tunnel aktif dan restart saat tunnel turun. Probe lama dan baru memiliki assertion masing-masing. Mapping conntrack dan pemantauan TAP memeriksa jalur baru melalui VPN dan ketiadaan paket uji langsung. Kegagalan mencetak status systemd, jurnal Docker dan containerd, rute, dan mapping ICMP.
 
-Workflow yang sama menguji PR #5 dengan base stack saat ini. Pemicu PR juga menerima pasangan branch ini dengan base `main` setelah peninjauan. Hasil commit terbaru dicatat setelah CI selesai.
+Workflow yang sama menguji PR #5 dengan base stack saat ini. Pemicu PR juga menerima pasangan branch ini dengan base `main` setelah peninjauan. Lihat [Checks pada PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks) untuk hasil kandidat terbaru.
+
+121 tes unit lulus secara lokal. Regresi F2 gagal sebelum perbaikan dengan kode keluar 0. [Percobaan VM awal di `97ab183`](https://github.com/milyarderpro/vpnku/actions/runs/51082080913) lulus sampai penolakan nftables, lalu berhenti karena Docker 29 menghapus kolom IP lama. Fixture sekarang membaca IP dari jaringan bridge dan mempertahankan batas bawaan tiga kali start per menit.

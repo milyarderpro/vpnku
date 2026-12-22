@@ -27,7 +27,7 @@ diagnose_failure() {
     exit "$rc"
 }
 
-trap 'diagnose_failure "$?" "$LINENO"' ERR
+trap 'rc=$?; if (( BASH_SUBSHELL == 0 )); then diagnose_failure "$rc" "$LINENO"; fi' ERR
 
 probe() {
     local expected=$1 rc=0 required=0 output
@@ -75,7 +75,7 @@ mapping() {
     local id=$1 entries source tuple reply
     entries=$(conntrack -L -p icmp --orig-dst "$target" --icmp-id "$id") || return 1
     if [[ -z $entries ]]; then return 0; fi
-    source=$(docker inspect -f '{{.NetworkSettings.IPAddress}}' canary) || return 1
+    source=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' canary) || return 1
     tuple="src=$source dst=$target type=8 code=0 id=$id src=$target dst="
     printf '%s\n' "$entries" >&2
     if [[ $entries == *$'\n'* || $entries != *"$tuple"* ]]; then return 1; fi

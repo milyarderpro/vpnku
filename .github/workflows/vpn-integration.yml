@@ -3,7 +3,7 @@ name: VPN integration
 on:
   pull_request:
     branches: [main, feat/stage-2c, test/ubuntu-boot]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
     paths: ['.github/workflows/vpn-integration.yml', 'scripts/**', 'src/**', 'systemd/**', 'tests/**']
   workflow_dispatch:
 
