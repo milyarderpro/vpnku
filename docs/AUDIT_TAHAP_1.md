@@ -63,11 +63,11 @@ Sebelas tes regresi lulus. Kasusnya mencakup penggantian berhasil, kegagalan sta
 
 **Audit ulang A1** · Saat berkas lama sudah kembali tetapi proses pengganti gagal berhenti, kunci pengganti bisa tetap dipakai tanpa tercatat dalam kedua berkas. Dua tes baru membuktikan impor dan penggantian profil lain sebelumnya lolos dalam situasi ini. Sekarang operasi tersebut ditahan selama pemulihan tertunda. Tes juga membuktikan keduanya bisa dilanjutkan setelah pemulihan, dan perubahan port profil lain yang berhenti tetap berfungsi. Ketiga tes tambahan lulus. Pembaruan dan uji systemd di PC masih terbuka.
 
-### A2 · Perbaikan diuji dengan SIGTERM, verifikasi systemd di PC masih terbuka
+### A2 · Penghentian normal vpn01 terverifikasi di systemd pada PC
 
 Pembatalan listener menunggu transport masuk selesai, sementara tugas penerusan masih menunggu data dari kedua sisi. Relay sekarang berhenti menerima sesi, membatalkan seluruh tugas dan menutup kedua sisi koneksi sebelum menunggu server selesai. Proses anak microsocks juga diterminasi dan ditunggu. `vpn logs` menampilkan ringkasan hasil systemd dan timeout dari sumber terverifikasi dengan daftar pesan yang dibolehkan. Jika unit belum berhenti normal, `vpn down` melaporkan kegagalan.
 
-Uji dua tunnel lulus untuk kondisi tanpa sesi, sesi diam, sesi aktif dan beberapa sesi bersamaan. Setiap penghentian yang dinilai harus keluar dengan kode 0 dalam empat detik setelah SIGTERM. Uji juga menutup sesi melalui relay internal, memeriksa proses anak dan socket Unix sudah hilang, memakai ulang port dan memastikan profil sebelah tetap merespons. Tiga tes unit mencakup status setelah down, unit yang gagal, dan penyaringan log. Setelah worker baru dimuat di PC, ulangi penghentian lewat systemd sambil mempertahankan satu profil uji lain aktif.
+Uji dua tunnel lulus untuk kondisi tanpa sesi, sesi diam, sesi aktif dan beberapa sesi bersamaan. Setiap penghentian yang dinilai harus keluar dengan kode 0 dalam empat detik setelah SIGTERM. Uji juga menutup sesi melalui relay internal, memeriksa proses anak dan socket Unix sudah hilang, memakai ulang port dan memastikan profil sebelah tetap merespons. Tiga tes unit mencakup status setelah down, unit yang gagal, dan penyaringan log. Pada 22 Desember 2026, systemd mencatat kedua layanan proxy vpn01 berhenti normal setelah pembaruan. Lihat [bukti PC](TESTING.md#hasil-pc-setelah-pembaruan).
 
 ### A3 · Perbaikan dan regresi lulus
 

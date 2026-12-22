@@ -67,13 +67,14 @@ Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, 
 - [x] A4 · Pisahkan tes penggantian profil dari direktori sistem terpasang.
 - [x] A5 · Bedakan informasi jaringan bawaan dari hasil pengukuran host.
 
-Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji ulang A1 dan A2 melalui systemd di PC uji serta pembandingan IP publik host tetap mengikuti checklist terpisah. Lihat [tindak lanjut audit](AUDIT_TAHAP_1.md#tindak-lanjut-per-temuan).
+Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji pemulihan A1 dan pembandingan IP publik host tanpa profil aktif masih terbuka. Lihat [tindak lanjut audit](AUDIT_TAHAP_1.md#tindak-lanjut-per-temuan).
 
 - [x] Jalankan tes unit untuk impor, tindakan admin, status JSON, penolakan konflik, rollback, DNS dan duplikat IP.
 - [x] Pasang ulang dua kali di lingkungan terisolasi. Bandingkan rute, resolver dan firewall sebelum dan sesudah. Validasi unit systemd dan aturan sudo.
 - [x] Jalankan dua tunnel WireGuard secara bersamaan di namespace terpisah. Ukur DNS, IP HTTPS tunnel dan SOCKS5 serta kesiapan IP unik memakai layanan uji terisolasi.
 - [x] Putuskan tiap tunnel dengan proxy tetap hidup. Hentikan tiap proxy dengan tunnel tetap hidup. Uji koneksi lama, permintaan baru dan profil lain. Pulihkan di port yang sama.
 - [x] Uji IPv6 tanpa rute yang didukung, UDP SOCKS5, konflik port dan akses melalui alamat selain loopback. Bandingkan keadaan jaringan ruang luar sebelum dan sesudah.
+- [x] A2 · Konfirmasi penghentian normal kedua layanan proxy vpn01 di systemd setelah pembaruan, vpn02 tetap sehat dan port 1081 bisa dipakai kembali.
 - [ ] Uji lifecycle unit di systemd yang berjalan, termasuk koneksi yang bertahan setelah terminal ditutup.
 - [x] Dokumentasikan [hasil teknis dan cara uji](TESTING.md#pengujian-teknis-oleh-implementer) serta [cara memasang dan memakai CLI](QUICK_START.md).
 
@@ -81,7 +82,8 @@ Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji ulang A1 dan A2 me
 
 - [x] Dua profil Surfshark nyata aktif. Pengguna mengonfirmasi IP kedua browser cocok dengan SOCKS5 masing-masing dan berbeda satu sama lain.
 - [x] Pengguna mengonfirmasi hasil sesuai harapan saat `vpn down vpn01`. M1 kehilangan akses, M2 dan komputer tetap berjalan. Setelah `vpn up vpn01`, proxy sehat lagi di port yang sama. Lihat A2 untuk proses penghentian.
-- [ ] Bandingkan IP publik host sebelum dan sesudah dua profil aktif.
+- [x] IP publik host sama saat dua profil aktif dan saat hanya vpn02 aktif.
+- [ ] Bandingkan IP publik host tanpa VPN profil aktif dengan kondisi dua profil aktif di PC uji.
 - [ ] Amati DNS, WebRTC, IPv6 dan UDP/QUIC dari browser dengan permintaan baru. Periksa kemungkinan koneksi langsung.
 - [ ] Matikan proxy dan tunnel secara bergantian. Periksa permintaan baru dan lama di kedua profil, lalu pulihkan.
 - [ ] Ulangi setelah restart browser, terminal ditutup dan penggantian konfigurasi. Uji port dari perangkat lain di jaringan yang pengguna kelola.

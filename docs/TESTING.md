@@ -21,7 +21,7 @@ Tes kernel memerlukan dukungan `unshare` untuk user namespace, mount namespace d
 | Proxy mati, tunnel mati dengan proxy hidup, sesi lama dan permintaan baru | Lulus untuk kedua profil. Profil sebelah tetap merespons. |
 | IPv6, UDP SOCKS5, port selain loopback dan konflik port | Lulus di jaringan terisolasi. Permintaan IPv6 tanpa rute tunnel dan UDP ASSOCIATE ditolak. Port juga menolak koneksi ke alamat non-loopback serta bind kedua. |
 | Rute IPv4/IPv6, DNS dan firewall ruang jaringan luar | Snapshot sebelum dan sesudah cocok di uji installer dan uji kernel. |
-| Lifecycle unit systemd sungguhan dan tutup terminal | Pengguna sudah membuktikan dua profil Surfshark dan pemutusan terpisah di 1Browser. Audit mencatat timeout pada worker lama. Verifikasi shutdown ulang dengan worker baru, tutup terminal dan reboot masih terbuka. |
+| Lifecycle unit systemd sungguhan dan tutup terminal | Pengguna sudah membuktikan dua profil Surfshark dan pemutusan terpisah di 1Browser. Audit mencatat timeout pada worker lama. Penghentian worker baru vpn01 lulus di PC. Tutup terminal dan reboot belum diuji. |
 
 ### Bukti otomatis setelah audit
 
@@ -33,7 +33,13 @@ Tes kernel memerlukan dukungan `unshare` untuk user namespace, mount namespace d
 | Shutdown relay dan proses microsocks | Lulus dengan SIGTERM dan exit 0 dalam empat detik untuk setiap penghentian yang dinilai. Kasus tanpa sesi, diam, aktif dan banyak sesi lulus. Penghentian paksa hanya untuk pembersihan tes yang sudah gagal. |
 | Pemeriksaan kualitas | Ruff, sintaks Bash dan `git diff --check` lulus. |
 
-**Audit ulang A1** · 46 tes unit lulus tanpa sudo, termasuk tiga kasus tambahan untuk impor, penggantian konfigurasi dan perubahan port profil lain saat pemulihan tertunda. Uji pemasangan ulang, dua tunnel terisolasi, shutdown, Ruff dan `git diff --check` lulus. Installer PC belum bisa dijalankan dari sesi audit karena sudo dibatasi.
+**Audit ulang A1** · 46 tes unit lulus tanpa sudo, termasuk tiga kasus tambahan untuk impor, penggantian konfigurasi dan perubahan port profil lain saat pemulihan tertunda. Uji pemasangan ulang, dua tunnel terisolasi, shutdown, Ruff dan `git diff --check` lulus. Pengguna kemudian memasang pembaruan melalui terminal PC.
+
+### Hasil PC setelah pembaruan
+
+Pada 22 Desember 2026, pembaruan dipasang pukul 15.49 WIB. Kedua layanan proxy vpn01 mulai pukul 15.51.00 dan mencatat `Deactivated successfully` pukul 15.58.06 tanpa timeout atau penghentian paksa. Jumlah sesi browser terbuka saat itu tidak tercatat. VPN02 tetap sehat di port 1082. VPN01 aktif kembali pukul 15.58.30 dengan port 1081, DNS lulus dan IP proxy cocok dengan tunnel.
+
+IP publik host sama ketika kedua profil aktif dan ketika hanya vpn02 aktif. Belum ada pengukuran saat kedua profil mati. Proses proxy vpn02 yang diperiksa masih berjalan sejak sebelum pembaruan.
 
 ### Verifikasi setelah pembaruan di PC uji
 
