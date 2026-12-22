@@ -29,5 +29,8 @@ ExecStart=-/sbin/agetty --autologin ubuntu --noclear %I 115200 linux
 UNIT
 # Create a local container image without a registry or any remote scripts.
 mkdir -p /tmp/rootfs/bin
-cp /usr/bin/busybox /tmp/rootfs/bin/
-tar -C /tmp/rootfs -cf - bin | docker import - vpn-lab:local
+cp /usr/bin/busybox /usr/bin/ping /tmp/rootfs/bin/
+# iputils supports explicit ICMP identifiers. Include its local runtime libraries.
+ldd /usr/bin/ping | awk '{for (i=1; i<=NF; i++) if ($i ~ /^\//) print $i}' |
+    xargs cp -L --parents -t /tmp/rootfs
+tar -C /tmp/rootfs -cf - . | docker import - vpn-lab:local

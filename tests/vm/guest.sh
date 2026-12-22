@@ -28,11 +28,9 @@ paths() {
     docker exec canary /bin/busybox true
     docker exec canary /bin/busybox ip route | grep '^default '
     probe "$1" ping -c 1 -W 1 -s 40 "$target"
-    conntrack -L -p icmp --orig-dst "$target" >&2
-    probe "$1" docker exec canary /bin/busybox sh -c '
-        echo "BusyBox ping PID $$" >&2
-        exec /bin/busybox ping -c 1 -W 1 -s 64 "$1"
-    ' probe "$target"
+    # BusyBox reuses low PIDs as ICMP IDs when Docker restarts. Each
+    # connectivity assertion needs a new flow, independent of old NAT entries.
+    probe "$1" docker exec canary /bin/ping -n -e "$3" -c 1 -W 1 -s 64 "$target"
 }
 
 case "$1" in
@@ -41,23 +39,30 @@ case "$1" in
         systemctl is-active --quiet systemd-resolved
         docker run -d --restart always --name canary --network bridge vpn-lab:local \
             /bin/busybox sh -c 'while :; do /bin/busybox ping -s 64 -c 1 -W 1 93.184.215.14; /bin/busybox sleep 1; done' >/dev/null
-        paths open "$1"
+        paths open "$1" 51001
         ;;
     tunnel)
         systemctl is-active --quiet systemd-resolved
         resolvectl flush-caches
         resolvectl query --type=A --cache=no api.ipify.org | grep -F "$target"
         test "$(curl -4fsS --max-time 6 https://api.ipify.org/)" = 8.8.4.4
-        paths open tunnel
-        for attempt in 1 2 3; do
-            systemctl restart docker
-            paths open "tunnel after Docker restart $attempt"
-        done
+        paths open tunnel 51002
+        phase="restarting Docker with tunnel"
+        systemctl restart docker
+        paths open "tunnel after Docker restart" 51003
+        # Compare a pre-VPN tuple against the new flow without flushing conntrack.
+        conntrack -L -p icmp --orig-dst "$target" | grep -E 'id=5100[13] ' >&2
+        if docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"; then
+            echo "Pre-VPN ICMP ID received a reply" >&2
+        else
+            echo "Pre-VPN ICMP ID returned $?" >&2
+        fi
+        paths open "fresh flow after comparison" 51004
         ;;
     blocked)
-        paths blocked disconnected
+        paths blocked disconnected 51005
         systemctl restart docker
-        paths blocked "disconnected after Docker restart"
+        paths blocked "disconnected after Docker restart" 51006
         ;;
     direct)
         # Only the disposable guest changes its Docker policy, never VPN Manager.
@@ -98,7 +103,7 @@ UNIT
         start=$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-networkd)
         test "$ready" -gt 0 && test "$ready" -le "$start" || exit 1
         nft list table inet vpn_manager_main >/dev/null
-        paths blocked "$1"
+        paths blocked "$1" 51007
         ;;
     fail-next)
         # Exercise the actual boot worker's error path with unreadable configuration.
@@ -124,7 +129,7 @@ UNIT
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
         test -z "$(ip rule show | grep 51842 || true)"
-        paths open "$1"
+        paths open "$1" 51008
         ;;
     *) exit 2 ;;
 esac
