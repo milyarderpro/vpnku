@@ -7,7 +7,13 @@ trap 'rm -rf -- "$scratch"' EXIT
 
 cat > "$scratch/systemctl" <<'SHIM'
 #!/bin/bash
-[[ $# == 1 && "$1" == daemon-reload ]]
+if [[ $# == 1 && "$1" == daemon-reload ]]; then
+    printf '%s\n' "$1" >>/run/systemctl.log
+elif [[ "$*" == "show --property=LoadState,ActiveState,UnitFileState nftables.service" ]]; then
+    cat /run/nftables.state
+else
+    exit 1
+fi
 SHIM
 chmod 0755 "$scratch/systemctl"
 
@@ -38,6 +44,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
         printf "fixture\n" > /etc/vpn-manager/profiles/preserved
+        printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled > /run/nftables.state
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
         units=/etc/systemd/system
         guard=vpn-manager-recovery-boot.service
@@ -47,7 +54,30 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         # Simulate an older enabled guard. No system service is started.
         mkdir -p "$units/network-pre.target.requires"
         ln -s "../$guard" "$units/network-pre.target.requires/$guard"
+        # Persisted main state from an older installation. Both the old
+        # worker and the enabled boot guard must survive a rejected upgrade.
+        printf "fixture\n" > /var/lib/vpn-manager/main.json
+        printf "# old worker\n" >> /usr/local/libexec/vpn-manager-worker
+        printf "# old guard\n" >> "$units/$guard"
+        files=(/usr/local/bin/vpn /usr/local/libexec/vpn-manager-worker
+               "$units/$guard" /etc/sudoers.d/vpn-manager /var/lib/vpn-manager/main.json)
+        sha256sum "${files[@]}" > "$2/installed"
+        cp /run/systemctl.log "$2/systemctl.log"
+        printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled             > /run/nftables.state
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/install.sh" > "$2/refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "Upgrade blocked.*nftables.service" "$2/refusal"
+        sha256sum -c "$2/installed"
+        cmp "$2/systemctl.log" /run/systemctl.log
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test ! -L "$units/$manager.requires/$guard"
+        done
+        printf "%s\n" LoadState=masked ActiveState=inactive UnitFileState=masked             > /run/nftables.state
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        cmp "$1/scripts/vpn-manager-worker" /usr/local/libexec/vpn-manager-worker
+        cmp "$1/systemd/$guard" "$units/$guard"
+        grep -qx fixture /var/lib/vpn-manager/main.json
         for manager in NetworkManager.service systemd-networkd.service; do
             test "$units/$manager.requires/$guard" -ef "$units/$guard"
         done

@@ -27,16 +27,14 @@ fi
 umask 022
 app_dir=/usr/local/lib/vpn-manager
 settings_file=/etc/vpn-manager/settings.json
-install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
-exec 9>/run/vpn-manager/changes.lock
+mkdir -p -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
+exec 9>>/run/vpn-manager/changes.lock
 flock -n 9 || { echo "Ada perubahan VPN yang masih berjalan. Coba lagi." >&2; exit 4; }
 exec 8>>/var/lib/vpn-manager/recovery.lock
 if ! flock -n 8 || [[ -e /var/lib/vpn-manager/recovery.json ]]; then
     echo "VPN recovery pending or busy. Resolve it before installing." >&2
     exit 4
 fi
-chmod 0600 /var/lib/vpn-manager/recovery.lock
-
 if [[ -e "$settings_file" ]]; then
     installed_uid="$(/usr/bin/python3 -I -c '
 import json
@@ -49,7 +47,24 @@ with open(sys.argv[1], encoding="utf-8") as settings:
         echo "Jalankan installer dari akun pemilik VPN Manager yang terdaftar." >&2
         exit 3
     fi
-else
+fi
+
+if [[ -e /var/lib/vpn-manager/main.json || -L /var/lib/vpn-manager/main.json ]]; then
+    if ! /usr/bin/python3 -I -B -c '
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from vpn_manager.linux.main_network import nftables_service_state
+
+raise SystemExit(nftables_service_state() != "compatible")
+' "$source_dir/src"; then
+        echo "Upgrade blocked. Configured main VPN requires nftables.service to be absent or permanently masked and inactive. Existing installation retained." >&2
+        exit 1
+    fi
+fi
+
+chmod 0600 /var/lib/vpn-manager/recovery.lock
+if [[ ! -e "$settings_file" ]]; then
     settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
     printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
     mv -T -- "$settings" "$settings_file"

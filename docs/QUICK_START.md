@@ -94,6 +94,9 @@ Unit yang masih bisa dijalankan dapat menghapus seluruh aturan firewall saat sta
 atau stop. Jika mesin mengandalkan unit tersebut, biarkan firewall berjalan dan gunakan
 profil VPN terisolasi. Hindari perintah yang mengganti seluruh ruleset saat guard aktif.
 
+Jika VPN utama sudah terkonfigurasi, installer menolak upgrade ketika kondisi
+layanan firewall tersebut tidak memenuhi syarat. Instalasi lama tetap bisa dipakai.
+
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 
 ```bash
