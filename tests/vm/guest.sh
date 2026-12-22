@@ -67,7 +67,7 @@ restart_docker() {
     timeout 25s systemctl restart docker.service
     systemctl is-active --quiet docker.service
     after=$(systemctl show -p InvocationID --value docker.service)
-    test -n "$before" && test -n "$after" && test "$before" != "$after"
+    [[ -n $before && -n $after && $before != "$after" ]]
     echo "Docker restarted successfully ($1)" >&2
 }
 
@@ -84,18 +84,20 @@ mapping() {
 }
 
 old_flow() {
-    local translated
-    translated=$(mapping 51001)
+    local id=$1 translated
+    translated=$(mapping "$id")
     case $translated in
         10.0.2.15)
-            # The retained pre-VPN NAT mapping cannot receive a reply via the tunnel.
-            probe blocked docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"
-            test "$(mapping 51001)" = 10.0.2.15
+            # Netfilter may drop the packet and invalidate MASQUERADE on an
+            # output interface change. The old probe must still be blocked.
+            probe blocked docker exec canary /bin/ping -n -e "$id" -c 1 -W 1 -s 64 "$target"
+            translated=$(mapping "$id")
+            [[ -z $translated || $translated == 10.0.2.15 ]]
             ;;
         ''|10.23.0.2)
             # A purged tuple may be recreated only with the tunnel's address.
-            probe open docker exec canary /bin/ping -n -e 51001 -c 1 -W 1 -s 64 "$target"
-            test "$(mapping 51001)" = 10.23.0.2
+            probe open docker exec canary /bin/ping -n -e "$id" -c 1 -W 1 -s 64 "$target"
+            test "$(mapping "$id")" = 10.23.0.2
             ;;
         *)
             echo "Unexpected translation for old Docker flow: $translated" >&2
@@ -162,6 +164,8 @@ case "$1" in
             /bin/busybox sleep 86400 >/dev/null
         paths open "$1" 51001
         test "$(mapping 51001)" = 10.0.2.15
+        probe open docker exec canary /bin/ping -n -e 51010 -c 1 -W 1 -s 64 "$target"
+        test "$(mapping 51010)" = 10.0.2.15
         ;;
     tunnel)
         systemctl is-active --quiet systemd-resolved
@@ -170,14 +174,17 @@ case "$1" in
         test "$(curl -4fsS --max-time 6 https://api.ipify.org/)" = 8.8.4.4
         paths open tunnel 51002
         test "$(mapping 51002)" = 10.23.0.2
+        # Verify a stale mapping before Docker restarts without consuming
+        # the separate pre-VPN flow reserved for the restart checks.
+        test "$(mapping 51010)" = 10.0.2.15
+        old_flow 51010
         test "$(mapping 51001)" = 10.0.2.15
-        old_flow
         for attempt in 1 2; do
             restart_docker "with tunnel $attempt"
             flow=$((51002 + attempt))
             paths open "tunnel after Docker restart $attempt" "$flow"
             test "$(mapping "$flow")" = 10.23.0.2
-            old_flow
+            old_flow 51001
         done
         ;;
     blocked)
