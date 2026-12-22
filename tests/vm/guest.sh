@@ -28,7 +28,11 @@ paths() {
     docker exec canary /bin/busybox true
     docker exec canary /bin/busybox ip route | grep '^default '
     probe "$1" ping -c 1 -W 1 -s 40 "$target"
-    probe "$1" docker exec canary /bin/busybox ping -c 1 -W 1 -s 64 "$target"
+    conntrack -L -p icmp --orig-dst "$target" >&2
+    probe "$1" docker exec canary /bin/busybox sh -c '
+        echo "BusyBox ping PID $$" >&2
+        exec /bin/busybox ping -c 1 -W 1 -s 64 "$1"
+    ' probe "$target"
 }
 
 case "$1" in
