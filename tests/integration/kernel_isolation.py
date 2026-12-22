@@ -26,7 +26,8 @@ TUNNEL_ADDRESS = "10.23.0.2"
 PEER_ADDRESS = "10.23.0.1"
 ECHO_PORT = 17070
 IP_CHECK_ADDRESS = "93.184.215.14"
-TEST_PUBLIC_IPS = {"lab-a": "8.8.8.8", "lab-b": "1.1.1.1"}
+HOST_DNS_ADDRESS = "192.0.2.53"
+TEST_PUBLIC_IPS = {"lab-a": "8.8.8.8", "lab-b": "1.1.1.1", "host": "9.9.9.9"}
 DNS_NAME = b"echo.vpn-manager.test"
 PROFILES = ("lab-a", "lab-b")
 TRANSPORT_IPS = ("192.0.2.10", "192.0.2.11")
@@ -54,6 +55,13 @@ class Echo(socketserver.BaseRequestHandler):
                 self.request.sendall(self.server.marker + b":" + data)
 
 
+class PublicIPServer(http.server.ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        # The fixture starts its DNS server after binding the HTTPS listener.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class PublicIP(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         body = TEST_PUBLIC_IPS[self.server.marker].encode() + b"\n"
@@ -67,10 +75,11 @@ class PublicIP(http.server.BaseHTTPRequestHandler):
 
 
 def serve_peer(marker: str, scratch: Path) -> None:
+    resolver_address = HOST_DNS_ADDRESS if marker == "host" else PEER_ADDRESS
     with (
-        socketserver.UDPServer((PEER_ADDRESS, 53), Resolver) as resolver,
-        http.server.ThreadingHTTPServer((IP_CHECK_ADDRESS, 443), PublicIP) as api,
-        socketserver.ThreadingTCPServer((PEER_ADDRESS, ECHO_PORT), Echo) as echo,
+        socketserver.UDPServer((resolver_address, 53), Resolver) as resolver,
+        PublicIPServer((IP_CHECK_ADDRESS, 443), PublicIP) as api,
+        socketserver.ThreadingTCPServer((resolver_address, ECHO_PORT), Echo) as echo,
     ):
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(scratch / "certificate.pem", scratch / "key.pem")
@@ -270,6 +279,9 @@ def run_test(scratch: Path) -> None:
     ip("link", "set", "lo", "up")
     for transport in TRANSPORT_IPS:
         ip("address", "add", f"{transport}/32", "dev", "lo")
+    ip("address", "add", f"{HOST_DNS_ADDRESS}/32", "dev", "lo")
+    ip("address", "add", f"{IP_CHECK_ADDRESS}/32", "dev", "lo")
+    Path("/etc/resolv.conf").write_text(f"nameserver {HOST_DNS_ADDRESS}\n", encoding="ascii")
     before = network_snapshot()
     ports = [free_port(), free_port()]
     while ports[0] == ports[1]:
@@ -277,6 +289,8 @@ def run_test(scratch: Path) -> None:
     store = ProfileStore(config.RUNTIME_DIR / "profiles")
     store.directory.mkdir()
     with contextlib.ExitStack() as cleanup:
+        host_api = start_child("peer", "host", str(scratch))
+        cleanup.callback(cleanup_child, host_api)
         inners = []
         for index, profile in enumerate(PROFILES):
             store.add(profile, make_client(index), profile, str(ports[index]))
@@ -305,6 +319,11 @@ def run_test(scratch: Path) -> None:
             assert report["dns_check"] == report["proxy_dns_check"] == "passed"
             expected = TEST_PUBLIC_IPS[profile]
             assert report["tunnel_public_ip"] == report["proxy_public_ip"] == expected
+        report, code = run_cli(store, "status", "--host-ip")
+        assert code == 0 and report["host_ip_check"]["public_ip"] == TEST_PUBLIC_IPS["host"], (
+            report["host_ip_check"], code
+        )
+        assert report["host_network_status"] == "unverified"
         occupied = start_child("host", PROFILES[0], str(ports[0]), str(socks.RELAY_DIRECTORY))
         cleanup.callback(cleanup_child, occupied)
         assert occupied.wait(timeout=5) != 0, "Proxy kedua berhasil mengambil port yang sama"

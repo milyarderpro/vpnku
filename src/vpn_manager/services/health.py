@@ -79,6 +79,21 @@ def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str,
     return report
 
 
+def inspect_host(*, check_ip: bool = False) -> dict[str, Any]:
+    """Report the configured mode and, when requested, the observed public IPv4."""
+    address = probes.host_public_ip() if check_ip else None
+    state = "verified" if address else ("failed" if check_ip else "not_checked")
+    return {
+        "host_network": "jaringan bawaan",
+        "host_network_status": "unverified",
+        "host_ip_check": {
+            "state": state,
+            "public_ip": address,
+            "checked_at": datetime.now(UTC).isoformat() if check_ip else None,
+        },
+    }
+
+
 def _counts_for_uniqueness(report: dict[str, Any]) -> bool:
     return bool(
         report["desired_up"]

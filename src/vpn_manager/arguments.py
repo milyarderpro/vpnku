@@ -24,7 +24,11 @@ def parser() -> ArgumentParser:
     commands = main.add_subparsers(dest="command")
     commands.add_parser("doctor", help="Periksa mesin tanpa mengubah jaringan.")
     commands.add_parser("list", help="Lihat profil yang tersimpan.")
-    commands.add_parser("status", help="Periksa keadaan koneksi.")
+    status = commands.add_parser("status", help="Periksa keadaan koneksi.")
+    status.add_argument(
+        "--host-ip", action="store_true",
+        help="Hubungi api.ipify.org lewat HTTPS untuk mengukur IPv4 publik host.",
+    )
     for name, help_text in PROFILE_COMMANDS.items():
         command = commands.add_parser(name, help=help_text)
         command.add_argument("profile")

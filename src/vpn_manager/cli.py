@@ -32,7 +32,8 @@ def _show_details(payload: dict[str, Any]) -> None:
         "profile": "Profil", "profiles": "Daftar profil", "label": "Label",
         "proxy_port": "Port SOCKS5", "desired_up": "Diminta tersambung",
         "tunnel_unit": "Layanan tunnel", "tunnel_link": "Antarmuka tunnel",
-        "host_network": "Jalur internet komputer", "os": "Sistem operasi",
+        "host_network": "Mode jaringan host", "host_network_status": "Verifikasi jalur host",
+        "os": "Sistem operasi", "replacement_pending": "Pemulihan konfigurasi tertunda",
         "wireguard": "WireGuard", "network_namespace": "Network namespace",
         "missing_packages": "Paket yang perlu dipasang", "dns": "DNS host",
         "firewall_tables": "Jumlah tabel firewall", "occupied_ports": "Port terpakai",
@@ -52,6 +53,26 @@ def _show_details(payload: dict[str, Any]) -> None:
         print(payload["message"])
     for key, value in payload.items():
         if key == "message":
+            continue
+        if key == "host_network_status" and value == "unverified":
+            value = "belum terverifikasi"
+        if key == "host_ip_check":
+            state = {
+                "not_checked": "belum diperiksa",
+                "failed": "pengukuran gagal",
+                "verified": value["public_ip"],
+            }.get(value["state"], "belum diketahui")
+            print(f"IPv4 publik host → {state}")
+            if value["checked_at"]:
+                print(f"Waktu cek IP host → {value['checked_at']}")
+            continue
+        if key == "duplicate_check":
+            state = {
+                "not_checked": "belum diperiksa", "verified": "berbeda",
+                "duplicate": "ada IP duplikat", "unverified": "ada IP belum terverifikasi",
+                "no_active_profiles": "belum ada profil aktif",
+            }.get(value["state"], "belum diketahui")
+            print(f"Pemeriksaan IP unik → {state}")
             continue
         if key == "profiles":
             if not value:

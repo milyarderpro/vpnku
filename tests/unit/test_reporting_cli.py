@@ -11,11 +11,12 @@ from unittest.mock import patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
+from vpn_manager.linux import probes
 from vpn_manager.services import health
 from vpn_manager.services.profiles import ProfileStore
 
 
-class DuplicateCLITests(unittest.TestCase):
+class ReportingCLITests(unittest.TestCase):
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
         self.runtime = Path(temporary)
@@ -120,3 +121,44 @@ class DuplicateCLITests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(output["duplicate_check"]["duplicate_profiles"], ["one", "two"])
         self.assertEqual(output["duplicate_check"]["unverified_profiles"], ["three"])
+
+    @patch.object(probes, "host_public_ip")
+    def test_default_status_keeps_mode_but_has_no_host_measurement(self, probe):
+        self.profile("one", 1, "8.8.8.8")
+        output, code = self.run_cli("status")
+        self.assertEqual(code, 0)
+        self.assertEqual(output["host_network"], "jaringan bawaan")
+        self.assertEqual(output["host_network_status"], "unverified")
+        self.assertEqual(output["host_ip_check"], {
+            "state": "not_checked", "public_ip": None, "checked_at": None,
+        })
+        probe.assert_not_called()
+
+    @patch.object(probes, "host_public_ip", return_value="9.9.9.9")
+    def test_explicit_host_check_measures_ip_without_claiming_route_verification(self, probe):
+        output, code = self.run_cli("status", "--host-ip")
+        self.assertEqual(code, 0)
+        self.assertEqual(output["host_network_status"], "unverified")
+        self.assertEqual(output["host_ip_check"]["state"], "verified")
+        self.assertEqual(output["host_ip_check"]["public_ip"], "9.9.9.9")
+        self.assertIsNotNone(output["host_ip_check"]["checked_at"])
+        probe.assert_called_once_with()
+
+    @patch.object(probes, "host_public_ip", return_value=None)
+    def test_failed_requested_host_check_returns_one_with_no_ip(self, probe):
+        self.profile("one", 1, "8.8.8.8")
+        output, code = self.run_cli("status", "--host-ip")
+        self.assertEqual(code, 1)
+        self.assertEqual(output["host_network_status"], "unverified")
+        self.assertEqual(output["host_ip_check"]["state"], "failed")
+        self.assertIsNone(output["host_ip_check"]["public_ip"])
+        self.assertTrue(output["profiles"][0]["ready"])
+        probe.assert_called_once_with()
+
+    @patch.object(probes, "host_public_ip")
+    def test_duplicate_check_never_requests_host_ip(self, probe):
+        self.profile("one", 1, "8.8.8.8")
+        output, code = self.run_cli("check", "--duplicates")
+        self.assertEqual(code, 0)
+        self.assertEqual(output["host_ip_check"]["state"], "not_checked")
+        probe.assert_not_called()

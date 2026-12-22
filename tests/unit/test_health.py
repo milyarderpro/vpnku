@@ -43,6 +43,20 @@ class HealthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             probes.public_ip()
 
+    @patch("vpn_manager.linux.probes._read", return_value=b"9.9.9.9")
+    def test_explicit_host_probe_uses_https_and_bypasses_proxies(self, read):
+        self.assertEqual(probes.host_public_ip(), "9.9.9.9")
+        args = read.call_args.args[0]
+        self.assertEqual(args[:2], ["curl", "-q"])
+        self.assertIn("=https", args)
+        self.assertEqual(args[args.index("--noproxy") + 1], "*")
+        self.assertEqual(args[-1], "https://api.ipify.org/")
+        self.assertNotIn("--socks5-hostname", args)
+        for bad in (b"127.0.0.1", b"not an IP", b"2001:db8::1", None):
+            with self.subTest(body=bad):
+                read.return_value = bad
+                self.assertIsNone(probes.host_public_ip())
+
     @patch("vpn_manager.linux.probes._read")
     def test_guard_rejects_an_extra_accept_rule(self, read):
         device = "vpm-alpha"

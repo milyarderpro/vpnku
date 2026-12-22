@@ -42,12 +42,13 @@ def _read_action(
         return {"profiles": profiles}, 0
     if action in {"status", "check"}:
         reports = health.measure_all(store.list(), unique=action == "check")
-        result = {"host_network": "jaringan bawaan", "profiles": reports}
+        host = health.inspect_host(check_ip=action == "status" and options.host_ip)
+        result = {**host, "profiles": reports}
         if action == "check":
             summary, failed = health.summarize_duplicate_check(reports)
             result["duplicate_check"] = summary
             return result, int(failed)
-        return result, 0
+        return result, int(host["host_ip_check"]["state"] == "failed")
     profile = store.get(options.profile)
     if action == "logs":
         units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name))

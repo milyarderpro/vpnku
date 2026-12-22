@@ -45,10 +45,19 @@ def public_ip(*, namespace: str | None = None, address: str | None = None,
         path = ["--socks5-hostname", f"{LOOPBACK}:{port}"]
     else:
         raise ValueError("A protected namespace or a local SOCKS5 port is required")
+    return _query_public_ip(prefix, ["--noproxy", "", *path])
+
+
+def host_public_ip() -> str | None:
+    """Measure host egress through HTTPS without a proxy or a stored baseline."""
+    return _query_public_ip([], ["--noproxy", "*"])
+
+
+def _query_public_ip(prefix: list[str], options: list[str]) -> str | None:
     result = _read([
-        *prefix, "curl", "-q", "--ipv4", "--fail", "--silent", "--noproxy", "",
+        *prefix, "curl", "-q", "--ipv4", "--fail", "--silent", "--proto", "=https",
         "--max-time", str(CHECK_TIMEOUT_SECONDS), "--max-filesize", "64",
-        *path, f"https://{IP_CHECK_HOST}/",
+        *options, f"https://{IP_CHECK_HOST}/",
     ])
     return _public_v4(result) if result else None
 
