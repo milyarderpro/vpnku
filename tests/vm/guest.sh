@@ -210,14 +210,23 @@ case "$1" in
         iptables -D DOCKER-USER "${out[@]}" -j ACCEPT
         ;;
     arm-boot)
+        # Keep boot traffic on a separate container and ICMP ID from conntrack tests.
+        docker run -d --restart always --stop-timeout 2 --name boot-canary \
+            --network bridge vpn-lab:local /bin/busybox sh -c '
+                while :; do
+                    /bin/ping -n -e 51100 -s 88 -c 1 -W 1 93.184.215.14
+                    /bin/busybox sleep 1
+                done
+            ' >/dev/null
         cat >/etc/systemd/system/lab-probe.service <<'UNIT'
 [Unit]
 DefaultDependencies=no
-After=local-fs.target
-Before=network-pre.target systemd-networkd.service
+After=local-fs.target nftables.service
+Before=network-pre.target systemd-networkd.service docker.service
 Conflicts=shutdown.target
 Before=shutdown.target
 [Service]
+ExecStartPre=/usr/sbin/nft 'add table inet vpn_lab_boot; add chain inet vpn_lab_boot observe { type filter hook prerouting priority -300; }; add rule inet vpn_lab_boot observe iifname "docker0" ip daddr 93.184.215.14 icmp type echo-request icmp id 51100 counter'
 ExecStart=/bin/bash -c 'while :; do ping -s 40 -c 1 -W 1 93.184.215.14; sleep 0.1; done'
 StandardOutput=null
 StandardError=null
@@ -225,6 +234,18 @@ StandardError=null
 WantedBy=sysinit.target
 UNIT
         systemctl enable lab-probe.service
+        ;;
+    boot-probe)
+        # A packet at prerouting proves the container sent real traffic even
+        # if the guard or routing prevents it from ever reaching TAP.
+        for (( attempt=0; attempt<30; attempt++ )); do
+            if nft list chain inet vpn_lab_boot observe | grep -Eq 'counter packets [1-9][0-9]* '; then
+                exit 0
+            fi
+            sleep 1
+        done
+        echo "No Docker boot probe reached the host" >&2
+        exit 1
         ;;
     protected)
         systemctl is-active --quiet "$guard"

@@ -41,6 +41,10 @@ def reboot(vm: pexpect.spawn) -> None:
     # Wait past the previous shell prompt, then demand a new login.
     vm.expect("Ubuntu 24.04", timeout=150)
     login(vm)
+    # Confirm actual Docker traffic on the console before the first SSH check.
+    vm.sendline(f"{SCRIPT} boot-probe && printf 'DOCKER_BOOT_%s\\n' SEEN")
+    vm.expect_exact("DOCKER_BOOT_SEEN", timeout=40)
+    print("PASS Docker sent its boot probe before SSH checks", flush=True)
 
 
 def packets(tap: socket.socket) -> set[int]:
