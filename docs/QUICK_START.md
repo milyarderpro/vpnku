@@ -11,7 +11,7 @@ bash scripts/install.sh
 vpn doctor
 ```
 
-Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Perintah pemasangan dapat dijalankan lagi untuk memperbarui program. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
+Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
 
 ## 2. Impor konfigurasi dan sambungkan
 
@@ -29,7 +29,7 @@ vpn ready vpn02 --unique --json
 
 Nama dan port di atas adalah contoh. Kalau sudah impor tanpa port, atur lewat `vpn proxy add vpn01 1081`, lalu sambungkan dengan `vpn up vpn01` atau nyalakan proxy dengan `vpn proxy start vpn01` kalau tunnel sudah aktif.
 
-Gunakan informasi dari `vpn status` untuk melihat IP tunnel, IP lewat proxy, DNS, status perlindungan dan duplikat. Untuk pekerjaan yang membutuhkan dua IP berbeda, tunggu sampai kedua perintah `ready --unique` memberi `"ready": true`. Layanan cek IP HTTPS yang sedang bermasalah bisa membuat IP belum terverifikasi. Periksa `vpn logs vpn01` bila layanan gagal menyala.
+Gunakan informasi dari `vpn status` untuk melihat IP tunnel, IP lewat proxy, DNS, status perlindungan dan duplikat. Untuk pekerjaan yang membutuhkan dua IP berbeda, tunggu sampai kedua perintah `ready --unique` memberi `"ready": true`. Layanan cek IP HTTPS yang sedang bermasalah bisa membuat IP belum terverifikasi. `vpn check --duplicates` mengembalikan kode 1 jika IP duplikat atau ada IP profil aktif yang belum terverifikasi. Gunakan `vpn status --host-ip` jika ingin mengukur IPv4 publik host lewat HTTPS ke `api.ipify.org`. Mode jaringan yang ditampilkan `vpn status` adalah pengaturan. Hasil pengukuran IP ditampilkan terpisah. Periksa `vpn logs vpn01` bila layanan gagal menyala.
 
 ## 3. Atur dan verifikasi 1Browser secara manual
 
@@ -58,4 +58,4 @@ Selesaikan [uji manual 1Browser](TESTING.md#pengujian-manual-1browser-oleh-pengg
 | Hapus satu profil | `vpn delete vpn01` |
 | Lihat bantuan | `vpn --help` |
 
-`vpn replace` pada profil aktif memeriksa koneksi pengganti dan mencoba memulihkan konfigurasi sebelumnya jika pemeriksaan gagal. Perintah `vpn down` menghentikan tunnel dan proxy. Jika koneksi hilang saat profil aktif, proxy hanya memiliki jalur tunnel profil tersebut.
+`vpn replace` menyimpan salinan konfigurasi lama sebelum mengubah profil. Pada profil aktif, koneksi pengganti diperiksa sebelum penggantian dinyatakan berhasil. Jika pemulihan tertunda, periksa `vpn logs vpn01`, lalu jalankan `vpn down vpn01` untuk menyelesaikan pemulihan dan menghentikan profil. Setelah itu, gunakan `vpn up vpn01` untuk menyambungkan konfigurasi lama. Perintah `vpn down` menghentikan tunnel dan proxy. Jika koneksi hilang saat profil aktif, proxy hanya memiliki jalur tunnel profil tersebut.

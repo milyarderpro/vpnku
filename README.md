@@ -2,7 +2,7 @@
 
 VPN Manager mengelola profil WireGuard terpisah di Ubuntu 24.04. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. Tahap 1 memakai jaringan bawaan untuk koneksi umum komputer.
 
-Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
+Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
 
 ## Struktur proyek
 

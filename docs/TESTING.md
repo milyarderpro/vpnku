@@ -21,7 +21,27 @@ Tes kernel memerlukan dukungan `unshare` untuk user namespace, mount namespace d
 | Proxy mati, tunnel mati dengan proxy hidup, sesi lama dan permintaan baru | Lulus untuk kedua profil. Profil sebelah tetap merespons. |
 | IPv6, UDP SOCKS5, port selain loopback dan konflik port | Lulus di jaringan terisolasi. Permintaan IPv6 tanpa rute tunnel dan UDP ASSOCIATE ditolak. Port juga menolak koneksi ke alamat non-loopback serta bind kedua. |
 | Rute IPv4/IPv6, DNS dan firewall ruang jaringan luar | Snapshot sebelum dan sesudah cocok di uji installer dan uji kernel. |
-| Lifecycle unit systemd sungguhan dan tutup terminal | Belum teruji di sesi ini. systemd host tidak dapat diakses dan systemd dalam ruang uji tidak dapat menyelesaikan boot. |
+| Lifecycle unit systemd sungguhan dan tutup terminal | Pengguna sudah membuktikan dua profil Surfshark dan pemutusan terpisah di 1Browser. Audit mencatat timeout pada worker lama. Verifikasi shutdown ulang dengan worker baru, tutup terminal dan reboot masih terbuka. |
+
+### Bukti otomatis setelah audit
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Unit test tanpa sudo | 43 lulus, 0 gagal. Meliputi A1–A5. Dijalankan sebagai akun biasa pada PC yang sudah terpasang dan di filesystem terisolasi tanpa instalasi. |
+| Installer dua kali | Lulus dengan pemanggilan `daemon-reload` tiruan. Data contoh, izin, aturan sudo, tiga unit systemd dan snapshot jaringan diperiksa. |
+| Dua tunnel, SOCKS5, DNS, HTTPS, IP unik dan cek host | Lulus dengan kernel WireGuard sungguhan dan server DNS/HTTPS lokal yang dikendalikan. IP host uji diukur dari namespace luar. |
+| Shutdown relay dan proses microsocks | Lulus dengan SIGTERM dan exit 0 dalam empat detik untuk setiap penghentian yang dinilai. Kasus tanpa sesi, diam, aktif dan banyak sesi lulus. Penghentian paksa hanya untuk pembersihan tes yang sudah gagal. |
+| Pemeriksaan kualitas | Ruff, sintaks Bash dan `git diff --check` lulus. |
+
+### Verifikasi setelah pembaruan di PC uji
+
+1. Dari akun pemilik, jalankan `bash scripts/install.sh`. Lihat profil tersimpan dengan `vpn list` dan cek kondisi awal dengan `vpn status --json`. Profil yang aktif saat pemasangan masih menjalankan worker lama hingga dimulai ulang.
+2. Pada waktu uji yang memang boleh memutus satu profil, hentikan lalu nyalakan kembali profil uji agar worker baru dimuat. Jika penghentian pertama melaporkan timeout worker lama, tinjau `vpn logs NAMA` dan pastikan tunnel lama sudah berhenti sebelum menjalankan `vpn up NAMA`. Uji satu profil setiap kali agar profil pembanding tetap berjalan.
+3. Dengan worker baru dan beberapa sesi SOCKS5 masih terbuka, jalankan `vpn down NAMA --json`. Harapkan `tunnel_unit=inactive`, `tunnel_link=down`, `proxy_unit=inactive`, `proxy_listening=false`, `state=inactive` dan `ready=false`. Periksa `systemctl show -p ActiveState -p Result vpn-manager-proxy@NAMA.service vpn-manager-socks@NAMA.service`; harapkan `inactive` dan `success`. Lihat `vpn logs NAMA` bila ada kegagalan. Nyalakan kembali profil dan pastikan port tetap sama serta profil sebelah tetap berfungsi.
+4. Uji `vpn replace` yang gagal dengan data uji dan profil khusus uji. Harapkan nama, label, port dan konfigurasi sebelumnya dipertahankan. Jika `replacement_pending=true`, periksa log lalu jalankan `vpn down NAMA` untuk menyelesaikan pemulihan. Jalankan `vpn up NAMA` setelah pemulihan selesai.
+5. Untuk mengukur IP host, jalankan `vpn status --host-ip --json` sebelum dan sesudah mengaktifkan kedua profil di PC uji. Hanya bandingkan pengukuran dengan `host_ip_check.state=verified`. Mode konfigurasi ada di `host_network`, dan perintah meminta IPv4 publik ke `api.ipify.org` melalui HTTPS. Setelah kedua profil aktif, jalankan juga `vpn check --duplicates --json`.
+
+Catat hasil uji systemd pada worker baru dan perbandingan IP host. Hasil lab di atas tidak menutup checklist manual yang masih terbuka.
 
 ### Verifikasi lifecycle unit di Ubuntu uji
 

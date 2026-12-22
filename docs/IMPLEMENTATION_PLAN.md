@@ -60,11 +60,13 @@ Tes kernel terisolasi memverifikasi dua tunnel, DNS di jalur proxy, port tetap, 
 
 [Audit Tahap 1](AUDIT_TAHAP_1.md) menemukan kasus yang belum dicakup tes awal.
 
-- [ ] A1 · Pertahankan konfigurasi lama ketika verifikasi dan penghentian pengganti sama-sama gagal.
-- [ ] A2 · Hentikan proxy dengan sesi terbuka tanpa penghentian paksa dan pastikan tes membedakan keduanya.
-- [ ] A3 · Gagalkan pemeriksaan keunikan saat IP profil aktif belum diketahui.
-- [ ] A4 · Pisahkan tes penggantian profil dari direktori sistem terpasang.
-- [ ] A5 · Bedakan informasi jaringan bawaan dari hasil pengukuran host.
+- [x] A1 · Pertahankan konfigurasi lama ketika verifikasi dan penghentian pengganti sama-sama gagal.
+- [x] A2 · Hentikan proxy dengan sesi terbuka tanpa penghentian paksa dan pastikan tes membedakan keduanya.
+- [x] A3 · Gagalkan pemeriksaan keunikan saat IP profil aktif belum diketahui.
+- [x] A4 · Pisahkan tes penggantian profil dari direktori sistem terpasang.
+- [x] A5 · Bedakan informasi jaringan bawaan dari hasil pengukuran host.
+
+Kotak A1–A5 mencatat perbaikan kode dan bukti otomatis. Uji ulang A1 dan A2 melalui systemd di PC uji serta pembandingan IP publik host tetap mengikuti checklist terpisah. Lihat [tindak lanjut audit](AUDIT_TAHAP_1.md#tindak-lanjut-per-temuan).
 
 - [x] Jalankan tes unit untuk impor, tindakan admin, status JSON, penolakan konflik, rollback, DNS dan duplikat IP.
 - [x] Pasang ulang dua kali di lingkungan terisolasi. Bandingkan rute, resolver dan firewall sebelum dan sesudah. Validasi unit systemd dan aturan sudo.

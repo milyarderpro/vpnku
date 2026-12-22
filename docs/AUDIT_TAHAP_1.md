@@ -52,3 +52,33 @@ Uji tiga keadaan dengan profil aktif. IP terverifikasi dan berbeda harus menghas
 Pemisahan CLI, logika fitur dan operasi Linux sudah jelas. Pertahankan pemisahan ini, penulisan berkas atomik dan pemeriksaan rute per profil. Penulisan atomik satu berkas belum menjamin pemulihan seluruh rangkaian penggantian profil.
 
 Belum dibuktikan di mesin nyata dalam audit ini adalah ketahanan setelah terminal ditutup atau reboot, perbandingan IP host sebelum dan sesudah, akses port dari perangkat lain, penghentian terpisah proxy dan tunnel dari sisi browser, serta DNS, WebRTC, IPv6 dan UDP/QUIC browser. Pengujian 1Browser tetap dilakukan pengguna. Lihat [checklist](IMPLEMENTATION_PLAN.md#pengujian-manual-1browser-oleh-pengguna).
+
+## Tindak lanjut per temuan
+
+### A1 · Perbaikan diuji, verifikasi systemd di PC masih terbuka
+
+Urutan lama menghentikan layanan pengganti sebelum menyimpan kembali konfigurasi lama. Jika kedua tindakan gagal, proses bisa berakhir dengan berkas pengganti sebagai satu-satunya salinan. Kini berkas lama disalin ke catatan sementara mode `0600` di direktori profil sebelum penghentian layanan. Pemulihan berkas dijalankan terpisah dari penghentian. Program hanya menyalakan ulang layanan lama setelah unit pengganti dan namespace terkonfirmasi berhenti. Nama, label, port dan konfigurasi lama dipertahankan, termasuk saat proses terhenti sebelum rollback. Status profil menandai pemulihan yang tertunda.
+
+Sebelas tes regresi lulus. Kasusnya mencakup penggantian berhasil, kegagalan start, verifikasi gagal, penghentian lama atau pengganti gagal, penulisan ulang gagal, beberapa kegagalan bersamaan, pembersihan catatan gagal, dan pemulihan dari berkas setelah interupsi. Di Ubuntu uji, ulangi penggantian gagal pada profil khusus uji. Jika pemulihan tertunda, periksa `vpn logs`, jalankan `vpn down NAMA` sampai berhasil, lalu `vpn up NAMA` untuk menyalakan konfigurasi lama.
+
+### A2 · Perbaikan diuji dengan SIGTERM, verifikasi systemd di PC masih terbuka
+
+Pembatalan listener menunggu transport masuk selesai, sementara tugas penerusan masih menunggu data dari kedua sisi. Relay sekarang berhenti menerima sesi, membatalkan seluruh tugas dan menutup kedua sisi koneksi sebelum menunggu server selesai. Proses anak microsocks juga diterminasi dan ditunggu. `vpn logs` menampilkan ringkasan hasil systemd dan timeout dari sumber terverifikasi dengan daftar pesan yang dibolehkan. Jika unit belum berhenti normal, `vpn down` melaporkan kegagalan.
+
+Uji dua tunnel lulus untuk kondisi tanpa sesi, sesi diam, sesi aktif dan beberapa sesi bersamaan. Setiap penghentian yang dinilai harus keluar dengan kode 0 dalam empat detik setelah SIGTERM. Uji juga menutup sesi melalui relay internal, memeriksa proses anak dan socket Unix sudah hilang, memakai ulang port dan memastikan profil sebelah tetap merespons. Tiga tes unit mencakup status setelah down, unit yang gagal, dan penyaringan log. Setelah worker baru dimuat di PC, ulangi penghentian lewat systemd sambil mempertahankan satu profil uji lain aktif.
+
+### A3 · Perbaikan dan regresi lulus
+
+Kode keluar lama hanya memeriksa apakah ada duplikat. Sekarang kode 1 juga dipakai saat IP profil aktif belum terverifikasi. Profil yang berhenti dikeluarkan dari pembandingan. Objek `duplicate_check` mencatat profil aktif, duplikat dan profil yang belum terverifikasi. Jika semua profil berhenti, hasilnya `no_active_profiles` dengan kode 0. `vpn status` tetap bisa dibaca dan `vpn ready --unique` tetap menilai kesiapan profil yang ditanya.
+
+Tujuh tes regresi CLI dan JSON lulus. Di PC, pembandingan dua profil sehat seharusnya memberi kode 0 saat IP berbeda. Cocokkan hasil itu dengan `vpn ready NAMA --unique --json`. Kasus IP duplikat dan hasil kosong sudah diuji dengan data terkendali.
+
+### A4 · Perbaikan dan regresi lulus
+
+Tes penggantian memakai direktori sementara untuk profil, tetapi sempat membaca berkas permintaan proxy dari direktori runtime asli. Tes sekarang mengarahkan pembacaan status ke direktori sementara dan mencakup profil dengan maupun tanpa permintaan proxy. Suite lulus dari akun biasa pada PC yang sudah terpasang dengan direktori sistem mode `0700`. Tes juga dijalankan di filesystem terisolasi tanpa instalasi sistem. Tidak diperlukan tindakan manual tambahan untuk memeriksa regresi ini.
+
+### A5 · Perbaikan dan regresi lulus, pembandingan IP publik PC masih terbuka
+
+Nilai jaringan bawaan sebelumnya ditampilkan seperti hasil pengukuran. Field JSON lama `host_network` tetap tersedia sebagai mode konfigurasi. `host_network_status` melaporkan jalur host belum terverifikasi. Pengukuran IPv4 publik tersedia melalui `vpn status --host-ip` dan hanya berjalan saat diminta. Hasil, waktu cek, dan kegagalan dicatat dalam `host_ip_check`. Pengukuran dilakukan lewat HTTPS ke `api.ipify.org` dari host, tanpa proxy. Satu IP terukur belum membuktikan gateway atau perubahan jalur sebelumnya.
+
+Regresi CLI dan uji HTTPS lokal lulus untuk hasil terverifikasi, gagal, serta tanpa permintaan pengukuran. Verifikasi di PC dapat dilakukan dengan membandingkan hasil sebelum dan sesudah dua profil terhubung sesuai [panduan uji](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji).
