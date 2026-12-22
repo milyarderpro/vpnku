@@ -41,8 +41,9 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 - [x] Kode dan tes unit untuk satu pengelola aturan untuk `vpn exclude add app|ip|subnet NILAI`, `list`, `enable`, `disable` dan `remove`. Validasi sebelum penerapan. Gunakan pemulihan jaringan 2B.2 untuk perubahan berisiko.
 - [x] Kode dan tes mock berbagi logika `vpn run direct APLIKASI` dengan peluncur permanen `vpn exclude launch ID`. Jalankan sebagai pengguna asal, jangan timpa peluncur bawaan. Tolak proses lama yang jalurnya tidak bisa dipastikan.
-- [x] 108 tes unit lulus, termasuk 12 tes Direct. [Hasil dan batas bukti](TESTING.md#tahap-2c).
+- [x] 116 tes unit lulus setelah perbaikan audit 2B.2–2C. Cakupan tambahan meliputi rollback serentak, status IP host, SSH di LAN, konflik pratinjau dan pemeriksaan koneksi aplikasi. [Hasil dan batas bukti](TESTING.md#tahap-2c).
 - [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
+- [x] VM Ubuntu Server menguji SSH saat subnet Direct mencakup LAN dan pemeriksaan DNS serta HTTPS aplikasi saat Docker memblokir atau mengizinkan jalur. Proses grafis diganti dengan `sleep`.
 - [ ] Verifikasi peluncuran aplikasi native dan jalur Direct dengan sesi Wayland nyata.
 
 ## Tahap 3 · Rilis PC

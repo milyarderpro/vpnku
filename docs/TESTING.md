@@ -126,7 +126,7 @@ Aturan pembanding berasal dari konfigurasi guard dan indeks tunnel yang diharapk
 
 Sintaks Bash lulus. Di direktori sementara, `systemctl --root` membuat tautan dependensi yang diharapkan. Potongan migrasi installer diuji terpisah untuk instalasi pasif, guard lama dan pengulangan migrasi. Tidak ada layanan host yang diaktifkan.
 
-**Lulus di [GitHub Actions Ubuntu 24.04](https://github.com/milyarderpro/vpnku/actions/runs/51046259580)** · Workflow `VPN integration` menjalankan `check-installer.sh` dan `run-isolated.sh main` dari salinan sementara dengan mount dan jaringan terisolasi. Pemicu otomatis dibatasi pada PR dari `test/stage-2c-integration` ke `feat/stage-2c` di repo ini. Pemicu manual tersedia setelah workflow masuk ke branch default.
+**Lulus di [GitHub Actions Ubuntu 24.04](https://github.com/milyarderpro/vpnku/actions/runs/51046259580)** · Workflow `VPN integration` menjalankan `check-installer.sh` dan `run-isolated.sh main` dari salinan sementara dengan mount dan jaringan terisolasi. Pemicu otomatis awal berlaku pada PR dari `test/stage-2c-integration` ke `feat/stage-2c` di repo ini. Pemicu manual tersedia setelah workflow masuk ke branch default.
 
 Uji awal menemukan nftables menampilkan nama antarmuka untuk `iif` dan `oif` di lab, sedangkan namespace pembanding menampilkan indeks. Perbaikan mencocokkan nama dan indeks kernel sebelum membandingkan aturan. Tes regresi menolak nama, indeks dan jenis pencocokan yang salah. Seluruh 109 tes unit lulus di Cloud.
 
@@ -134,12 +134,17 @@ Pemasangan ulang mempertahankan data, izin dan snapshot jaringan. Uji VPN utama 
 
 ## Tahap 2C
 
-**Unit di Cloud** · 108 lulus, 0 gagal dengan Python 3.12 dan Rich di virtualenv sementara. Dua belas tes baru mencakup CLI dan JSON v1, ID dan persistensi, konflik serta batas agregat, penerapan, konfirmasi dan rollback, pemilihan DNS, izin proses, dua cara peluncuran, pencabutan, pemisahan rute dan perubahan aturan nftables dengan jumlah tetap. Pengujian ini memakai data lokal dan mock. Ruff melaporkan TRY004 pada pemeriksaan referensi nftables yang juga ada di base `bc0b11f`.
+Kedua workflow juga berjalan untuk perubahan kode atau tes pada PR `fix/audit-2b2-2c` ke `test/ubuntu-boot` di repositori ini.
 
-**Integrasi** · Sandbox Cloud membatasi mount. Kedua skrip berhasil di runner GitHub pada pengujian di atas.
+**Unit di Cloud** · 116 lulus, 0 gagal dengan Python 3.12 dan Rich di virtualenv sementara setelah audit 2B.2–2C. Tes mencakup CLI dan JSON v1, ID dan persistensi, konflik serta batas agregat, penerapan, konfirmasi dan rollback, pemilihan DNS, izin proses, dua cara peluncuran, pencabutan, pemisahan rute dan perubahan aturan nftables dengan jumlah tetap. Pengujian ini memakai data lokal dan mock. Ruff melaporkan TRY004 pada pemeriksaan referensi nftables yang juga ada di base `bc0b11f`.
+
+**Regresi audit** · Sebelum perbaikan, sembilan kasus gagal dalam tes terarah. Setelah perbaikan, 42 tes terarah lulus. Rollback tidak boleh menghidupkan lagi tujuan saat aturan lain diubah. Pengukuran IP host memeriksa ulang status dengan kunci pemulihan. Pratinjau menolak konflik tujuan yang sudah diketahui. Tes juga memeriksa prioritas LAN dan pembatalan peluncuran bila DNS atau HTTPS gagal.
+
+**Integrasi** · [Installer dan lab kernel](https://github.com/milyarderpro/vpnku/actions/runs/51060609813) lulus pada `0259cee`.
 
 - [x] Lab kernel menguji veth, DNS dan HTTPS lokal untuk namespace aplikasi dengan peluncuran desktop tiruan. Tujuan IP diuji saat utama aktif dan subnet saat utama mati. Host, bridge dan dua SOCKS5 mengakses tujuan yang sama. Sesi lama diperiksa setelah pencabutan.
 - [x] Installer terisolasi dan migrasi unit lulus dengan `daemon-reload` tiruan.
+- [x] [VM Ubuntu Server 24.04 pada `0259cee`](https://github.com/milyarderpro/vpnku/actions/runs/51060609914) mempertahankan SSH saat subnet Direct mencakup LAN. Saat Docker memblokir forwarding, pemeriksaan DNS gagal dan peluncuran dibatalkan. Setelah lab mengizinkan jalur tersebut, DNS dan HTTPS mencapai layanan lokal di sisi fisik VM. Layanan systemd berjalan dengan UID pengguna dan namespace dibersihkan setelah pencabutan. Tes mengganti prasyarat desktop dan program grafis dengan data uji dan `sleep`. Uji boot, kegagalan guard, restart Docker dan timer 180 detik lulus setelah aturan Direct dihapus.
 - [ ] Di VM Ubuntu yang disetujui, uji aplikasi native dengan UID pemilik, penolakan proses lama, resolver terpisah, IPv6, SSH, Tailscale, Docker, putus-sambung, pencabutan sesi dan pembersihan. Uji timer systemd, interupsi CLI, boot dan rollback dengan konfigurasi Direct. Pastikan perubahan tujuan atau verdict nftables membuat perlindungan tidak terverifikasi.
 
 Bukti lab belum mencakup desktop nyata. Aktivasi di mesin kerja masih menunggu verifikasi VM.

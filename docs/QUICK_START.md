@@ -98,13 +98,13 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
-Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Saat endpoint memakai nama host, pratinjau menampilkan status `hostname`. Penerapan mencari alamatnya lewat DNS awal, memeriksa rute fisiknya, lalu memakai alamat tersebut selama perlindungan aktif.
+Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Tujuan Direct aktif yang bertabrakan dengan alamat VPN, DNS profil, IP endpoint atau jaringan bridge juga menghalangi penerapan. Saat endpoint memakai nama host, pratinjau menampilkan status `hostname`. Penerapan mencari alamatnya lewat DNS awal, memeriksa konflik Direct dan rute fisiknya, lalu memakai alamat tersebut selama perlindungan aktif.
 
 ### Aktivasi dan pemulihan di VM uji
 
 Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. NetworkManager dan systemd-networkd harus menunggu guard berhasil. Jika gagal, unit tidak meminta mode darurat. Gunakan console lokal untuk memeriksa `systemctl status vpn-manager-recovery-boot.service` dan jurnalnya. Perbaiki penyebab kegagalan sebelum mencoba kembali. Pembaruan menambahkan dependensi kedua pengelola jaringan hanya bila guard sebelumnya sudah diaktifkan lewat `network-pre.target`.
 
-Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard tidak terverifikasi atau tunnel turun, pemeriksaan host dilewati dan dilaporkan gagal. Jangan konfirmasi transaksi bila hasilnya belum cocok.
+Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard tidak terverifikasi atau tunnel turun, pemeriksaan host dilewati dan dilaporkan gagal. Jika status utama berubah selama pemeriksaan atau waktu pemulihan tersisa kurang dari 30 detik, perintah bisa berhenti dengan kode 4 sebelum mengukur IP host. Jangan konfirmasi transaksi bila hasilnya belum cocok.
 
 Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. Jika namespace pembanding tidak dapat dibuat atau aturan berbeda, perlindungan dilaporkan `unverified` dan profil utama tidak siap.
 
@@ -134,6 +134,8 @@ Gunakan ID dari daftar. Bila muncul **ID transaksi** setelah menambah atau menga
 
 Tujuan berlaku untuk trafik IPv4 host. DNS umum tetap dilindungi. Akses dengan nama bisa gagal saat tunnel mati. Docker bridge dan SOCKS5 tidak mendapat pengecualian tujuan. Akses LAN yang sudah diizinkan oleh kebijakan lokal tetap tersedia saat aturan Direct dihapus. Hindari mengecualikan alamat layanan cek IP karena hasil host dan tunnel bisa berbeda. IPv6 Direct ditolak. Maksimum 64 tujuan tanpa tumpang tindih dengan jumlah alamat setara satu `/8`, termasuk aturan nonaktif.
 
+Untuk subnet yang mencakup LAN fisik, koneksi lokal seperti SSH tetap mengikuti kebijakan LAN.
+
 ### Aplikasi
 
 ```bash
@@ -144,3 +146,5 @@ vpn run direct firefox
 Perintah pertama memakai aturan aplikasi aktif. Perintah kedua memberi izin sekali jalan tanpa mengubah daftar. Keduanya memakai peluncur CLI yang sama. Peluncur bawaan tetap memakai jalur biasa. Tutup sesi sebelumnya sebelum membuka sesi baru. Menonaktifkan atau menghapus aturan aplikasi yang aktif menghentikan sesi terkait. **Profil aplikasi sementara dihapus ketika layanan berhenti.** Simpan data penting di luar profil itu.
 
 Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Hanya satu sesi native `firefox`, `firefox-esr` atau `thunderbird` lewat Wayland `wayland-0`. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Namespace sesi yang sudah tutup dibersihkan saat peluncuran berikutnya, pencabutan terkait atau pelepasan perlindungan.
+
+Sebelum membuka aplikasi, peluncur menguji DNS dan HTTPS ke `api.ipify.org` dari namespace dan UID aplikasi. **Layanan ini akan melihat IP asli meski aplikasi kemudian gagal dibuka.** Jika DNS, HTTPS atau forwarding diblokir, misalnya oleh kebijakan Docker, peluncuran dibatalkan. VPN Manager tidak mengubah aturan Docker.
