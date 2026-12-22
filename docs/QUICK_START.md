@@ -96,6 +96,7 @@ profil VPN terisolasi. Hindari perintah yang mengganti seluruh ruleset saat guar
 
 Jika VPN utama sudah terkonfigurasi, installer menolak upgrade ketika kondisi
 layanan firewall tersebut tidak memenuhi syarat. Instalasi lama tetap bisa dipakai.
+Pada upgrade yang lolos, pembatasan rute baru berlaku saat guard dipasang kembali.
 
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 

@@ -133,13 +133,20 @@ class MainVPNTests(unittest.TestCase):
         self.release.assert_not_called()
         self.assertTrue(self.state.exists())
         self.assertTrue(main_vpn.boot())
-        self.firewall.assert_called_with(self.guard, confirmed, before_network=True)
+        self.firewall.assert_called_with(self.guard, confirmed, None, before_network=True)
         self.queue_lan.assert_called_once()
         with patch.object(main_guard, "local_policy") as local:
             main_vpn.boot_lan()
         local.assert_called_once_with(self.guard)
         main_vpn.release()
         self.release.assert_called_once_with(self.guard, confirmed)
+
+    def test_boot_guard_restart_keeps_an_existing_tunnel_binding(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        with patch.object(main_guard, "index", return_value=12):
+            self.assertTrue(main_vpn.boot())
+        self.firewall.assert_called_with(self.guard, token, 12, before_network=True)
 
     def test_timer_failure_refuses_all_network_mutation(self):
         self.arm.side_effect = VpnError("timer failed")
