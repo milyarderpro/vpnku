@@ -55,3 +55,11 @@ async def start_process(arguments: Sequence[str]) -> asyncio.subprocess.Process:
         path, *arguments[1:], env=SYSTEM_ENV,
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
+
+
+def start_shortcut_monitor(launcher: str) -> None:
+    """Keep the owner's XFCE environment, independent of terminal lifetime."""
+    subprocess.Popen(
+        [launcher, "--watch-shortcuts"], start_new_session=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )

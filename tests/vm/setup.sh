@@ -23,6 +23,31 @@ if [[ ${1:-active} == inactive ]]; then
     apt-get -o Acquire::Retries=3 update
     apt-get install -y --no-install-recommends google-chrome-stable libnss3-tools xdotool
     google-chrome-stable --version
+    # One real launcher at the left edge of the top panel on the XRDP display.
+    panel=/home/ubuntu/.config/xfce4
+    mkdir -p "$panel/panel/launcher-1" "$panel/xfconf/xfce-perchannel-xml"
+    cp /usr/share/applications/google-chrome.desktop "$panel/panel/launcher-1/123.desktop"
+    cat >"$panel/xfconf/xfce-perchannel-xml/xfce4-panel.xml" <<'PANEL'
+<channel name="xfce4-panel" version="1.0">
+  <property name="configver" type="int" value="2"/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=6;x=0;y=0"/>
+      <property name="length" type="uint" value="100"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="uint" value="36"/>
+      <property name="plugin-ids" type="array"><value type="int" value="1"/></property>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <property name="plugin-1" type="string" value="launcher">
+      <property name="items" type="array"><value type="string" value="123.desktop"/></property>
+    </property>
+  </property>
+</channel>
+PANEL
+    chown -R ubuntu:ubuntu /home/ubuntu/.config
 fi
 adduser xrdp ssl-cert
 sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
