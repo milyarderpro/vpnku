@@ -68,6 +68,17 @@ def parser() -> ArgumentParser:
         proxy_command.add_argument("profile")
         if action == "add":
             proxy_command.add_argument("port")
+    exclude = commands.add_parser("exclude", help="Manage Direct rules (uses your real IP)")
+    actions = exclude.add_subparsers(dest="exclude_action", required=True)
+    add = actions.add_parser("add", help="Allow Direct traffic")
+    add.add_argument("kind", choices=("app", "ip", "subnet"))
+    add.add_argument("target")
+    actions.add_parser("list", help="Show saved rules")
+    for action in ("enable", "disable", "remove", "launch"):
+        actions.add_parser(action, help=f"{action.capitalize()} by rule ID").add_argument("id")
+    run = commands.add_parser("run", help="Start an isolated app using your real IP")
+    run.add_argument("path", choices=("direct",))
+    run.add_argument("target")
     confirm = commands.add_parser("confirm", help="Confirm a pending recovery transaction")
     confirm.add_argument("id")
     rollback = commands.add_parser("rollback", help="Restore a pending transaction")

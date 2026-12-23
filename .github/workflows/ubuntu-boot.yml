@@ -1,0 +1,46 @@
+name: Ubuntu boot and recovery
+
+on:
+  pull_request:
+    branches: [main, test/stage-2c-integration, test/ubuntu-boot]
+    types: [opened, synchronize, reopened, edited]
+    paths:
+      - '.github/workflows/ubuntu-boot.yml'
+      - 'tests/**'
+      - 'src/**'
+      - 'systemd/**'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guest:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       ((github.base_ref == 'test/stage-2c-integration' && github.head_ref == 'test/ubuntu-boot') ||
+        ((github.base_ref == 'test/ubuntu-boot' || github.base_ref == 'main') &&
+         github.head_ref == 'fix/audit-2b2-2c')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install lab dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils genisoimage python3-pexpect wireguard-tools iproute2
+          sudo modprobe wireguard
+          if test -e /dev/kvm; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
+      - name: Provision disposable Ubuntu 24.04 guest
+        run: bash tests/vm/provision.sh
+      - name: Verify boot, recovery, DNS, SSH and Docker
+        run: |
+          cd "$LAB"
+          if [[ $ACCEL == kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
+          sudo env ACCEL="$ACCEL" PYTHONPATH="$GITHUB_WORKSPACE/src:$GITHUB_WORKSPACE/tests/integration" \
+            unshare --net --mount --pid --fork --kill-child --propagation private \
+            bash -euc 'mount -t tmpfs tmpfs /run; exec /usr/bin/python3 -Bu "$1/tests/vm/lab.py"' lab "$GITHUB_WORKSPACE"

@@ -89,6 +89,30 @@ Pemulihan jaringan di versi mendatang dapat mengembalikan IP asli. Pada 2A yang 
 
 ## 6. Lihat pratinjau VPN utama
 
+VPN utama memerlukan `nftables.service` yang absen atau sudah di-mask permanen dan inactive.
+Status disabled masih mengizinkan unit dijalankan. Konfigurasi bawaan Ubuntu dapat
+mengosongkan seluruh ruleset saat dimuat, dan penghentian unit juga dapat mengosongkannya.
+Jika mesin mengandalkan unit tersebut untuk memuat firewall, pertahankan konfigurasi awal
+dan gunakan profil VPN terisolasi.
+
+Untuk VM uji dengan UFW aktif sebagai firewall dan `nftables.service` inactive/disabled,
+catat kondisi awal dan periksa `sudo ufw status`, `systemctl is-active nftables.service`
+serta `systemctl is-enabled nftables.service`. Dari konsol pemulihan, jalankan
+`sudo systemctl mask nftables.service` secara manual. Mask mencegah unit itu dijalankan
+ke depannya. UFW dengan backend iptables-nft memakai unitnya sendiri. Periksa ulang UFW
+dan buka sesi admin baru sebelum mencoba VPN utama. Bila kondisi awalnya disabled/inactive,
+pulihkan dari konsol setelah perlindungan VPN utama dilepas dengan
+`sudo systemctl unmask nftables.service`, lalu periksa kembali kedua status unit, UFW,
+dan sesi admin baru. Biarkan unit disabled dan inactive. Uji Tailscale dan XRDP nyata
+tetap mengikuti syarat rilis VPS.
+
+Pratinjau dan aktivasi memerlukan gateway default pada prefiks LAN privat yang
+terhubung langsung ke uplink. Jika VPN utama sudah terkonfigurasi, installer memeriksa
+layanan firewall dan mencocokkan gateway dengan prefiks LAN yang tersimpan untuk boot.
+Jika pengecekan gagal, installer mempertahankan instalasi lama. Pembaruan rule berlaku
+saat guard berikutnya dipasang kembali, misalnya lewat `vpn down vpnmain` lalu
+`vpn up vpnmain` di lab, atau saat boot.
+
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 
 ```bash
@@ -98,15 +122,57 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
-Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Saat endpoint memakai nama host, pratinjau menampilkan status `hostname`. Penerapan mencari alamatnya lewat DNS awal, memeriksa rute fisiknya, lalu memakai alamat tersebut selama perlindungan aktif.
+Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Tujuan Direct aktif yang bertabrakan dengan alamat VPN, DNS profil, IP endpoint atau jaringan bridge juga menghalangi penerapan. Saat endpoint memakai nama host, pratinjau menampilkan status `hostname`. Penerapan mencari alamatnya lewat DNS awal, memeriksa konflik Direct dan rute fisiknya, lalu memakai alamat tersebut selama perlindungan aktif.
 
 ### Aktivasi dan pemulihan di VM uji
 
-Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. Jika guard gagal dipasang saat boot, unit mengarahkan VM ke mode darurat.
+Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. NetworkManager dan systemd-networkd harus menunggu guard berhasil. Jika gagal, unit tidak meminta mode darurat. Gunakan console lokal untuk memeriksa `systemctl status vpn-manager-recovery-boot.service` dan jurnalnya. Perbaiki penyebab kegagalan sebelum mencoba kembali. Pembaruan menambahkan dependensi kedua pengelola jaringan hanya bila guard sebelumnya sudah diaktifkan lewat `network-pre.target`.
+
+Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard tidak terverifikasi atau tunnel turun, pemeriksaan host dilewati dan dilaporkan gagal. Jika status utama berubah selama pemeriksaan atau waktu pemulihan tersisa kurang dari 30 detik, perintah bisa berhenti dengan kode 4 sebelum mengukur IP host. Jangan konfirmasi transaksi bila hasilnya belum cocok.
+
+Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. VPN Manager
+memeriksa tabel guard utama dan tabel DNS keluaran yang terpisah. Jika salah satu
+tabel hilang, aturannya berbeda, atau namespace pembanding gagal dibuat, perlindungan
+dilaporkan `unverified`. Gunakan `vpn down vpnmain` dari konsol untuk memasang kembali
+perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
 
 1. Jalankan `vpn main vpnmain --dry-run`, lalu `vpn main vpnmain --apply` jika kondisi didukung. Simpan ID yang muncul.
 2. Periksa `vpn status --host-ip`, akses admin yang dipakai, dan proxy. Jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.
 3. Setelah konfirmasi, `vpn down vpnmain` memutus tunnel sambil tetap memblokir trafik internet umum. `vpn up vpnmain` menyambung kembali dengan alamat endpoint yang tersimpan.
 4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
 
-VPN utama mendukung Docker bridge dan Tailscale mesh dengan rute yang dikenali. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
+VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
+
+## 7. Direct di VM uji
+
+**Direct memakai IP publik asli.** Gunakan hanya pada VM uji yang disetujui. Instalasi dan pembaruan tidak menambahkan aturan. Aturan tersimpan di `/var/lib/vpn-manager/exclusions.json`. Sebelum perlindungan utama dikonfigurasi, perubahan hanya disimpan. Periksa daftar sebelum mengaktifkan VPN utama.
+
+```bash
+vpn exclude add app firefox
+vpn exclude add ip 203.0.113.10
+vpn exclude add subnet 192.168.1.0/24
+vpn exclude list
+vpn exclude list --json
+vpn exclude disable 03
+vpn exclude enable 03
+vpn exclude remove 02
+```
+
+Gunakan ID dari daftar. Bila muncul **ID transaksi** setelah menambah atau mengaktifkan tujuan, periksa akses admin, status, jalur tujuan dan proxy. Jalankan `vpn confirm ID_TRANSAKSI` dalam 180 detik sebelum perubahan berikutnya. Gunakan `vpn rollback ID_TRANSAKSI` untuk membatalkan atau tunggu timer. ID aturan tetap sama saat dinonaktifkan dan tidak dipakai ulang setelah dihapus.
+
+Tujuan berlaku untuk trafik IPv4 host. DNS umum tetap dilindungi. Akses dengan nama bisa gagal saat tunnel mati. Docker bridge dan SOCKS5 tidak mendapat pengecualian tujuan. Akses LAN yang sudah diizinkan oleh kebijakan lokal tetap tersedia saat aturan Direct dihapus. Hindari mengecualikan alamat layanan cek IP karena hasil host dan tunnel bisa berbeda. IPv6 Direct ditolak. Maksimum 64 tujuan tanpa tumpang tindih dengan jumlah alamat setara satu `/8`, termasuk aturan nonaktif.
+
+Untuk subnet yang mencakup LAN fisik, koneksi lokal seperti SSH tetap mengikuti kebijakan LAN.
+
+### Aplikasi
+
+```bash
+vpn exclude launch 01
+vpn run direct firefox
+```
+
+Perintah pertama memakai aturan aplikasi aktif. Perintah kedua memberi izin sekali jalan tanpa mengubah daftar. Keduanya memakai peluncur CLI yang sama. Peluncur bawaan tetap memakai jalur biasa. Tutup sesi sebelumnya sebelum membuka sesi baru. Menonaktifkan atau menghapus aturan aplikasi yang aktif menghentikan sesi terkait. **Profil aplikasi sementara dihapus ketika layanan berhenti.** Simpan data penting di luar profil itu.
+
+Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Hanya satu sesi native `firefox`, `firefox-esr` atau `thunderbird` lewat Wayland `wayland-0`. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Namespace sesi yang sudah tutup dibersihkan saat peluncuran berikutnya, pencabutan terkait atau pelepasan perlindungan.
+
+Sebelum membuka aplikasi, peluncur menguji DNS dan HTTPS ke `api.ipify.org` dari namespace dan UID aplikasi. **Layanan ini akan melihat IP asli meski aplikasi kemudian gagal dibuka.** Jika DNS, HTTPS atau forwarding diblokir, misalnya oleh kebijakan Docker, peluncuran dibatalkan. VPN Manager tidak mengubah aturan Docker.

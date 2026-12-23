@@ -4,7 +4,6 @@ import json
 import sys
 import tempfile
 import unittest
-from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,7 +21,11 @@ class ReportingCLITests(unittest.TestCase):
         self.runtime = Path(temporary)
         self.store = ProfileStore(self.runtime)
         self.reports = {}
-        lock = partial(config.change_lock, self.runtime / "changes.lock")
+        original = config.change_lock
+
+        def lock(path=self.runtime / "changes.lock", **options):
+            return original(path, **options)
+
         self.enterContext(patch.multiple(config, RUNTIME_DIR=self.runtime, STATE_DIR=self.runtime))
         self.enterContext(patch.object(config, "change_lock", lock))
         self.enterContext(patch.object(admin, "check_owner"))
@@ -56,6 +59,62 @@ class ReportingCLITests(unittest.TestCase):
         output = json.loads(capture.getvalue())
         self.assertEqual(output["schema_version"], 1)
         return output, code
+
+    @patch.object(probes, "host_public_ip", return_value="9.9.9.9")
+    @patch.object(admin.main_vpn, "status")
+    def test_no_host_probe_after_rollback(self, status, probe):
+        self.profile("primary", 1, "8.8.8.8")
+        status.side_effect = [{
+            "profile": "primary", "connection": "verified", "protection": "active",
+            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+        }, None]
+        result, code = self.run_cli("status", "--host-ip")
+        probe.assert_not_called()
+        self.assertEqual(code, 4)
+        self.assertNotIn("main_vpn", result)
+
+    @patch.object(admin.main_vpn, "status")
+    def test_status_and_check_reject_main_report_after_rollback_during_scan(self, status):
+        self.store.directory = self.runtime / "profiles"
+        self.store.directory.mkdir()
+        self.profile("primary", 1, "8.8.8.8")
+        self.profile("other", 2, "9.9.9.9")
+        main = {
+            "profile": "primary", "connection": "verified", "protection": "active",
+            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+        }
+
+        def measure(profile):
+            self.assertEqual(profile.name, "other")
+            self.assertTrue(admin.recovery.restore_pending())
+            return self.measure(profile)
+
+        def restore_main(_token):
+            status.return_value = None
+
+        for arguments in (("status",), ("check", "--duplicates")):
+            with (
+                self.subTest(arguments=arguments),
+                patch.object(admin.recovery.systemd, "arm_recovery_timer"),
+                patch.object(admin.main_vpn, "restore", side_effect=restore_main) as restore,
+                patch.object(health, "measure", side_effect=measure),
+            ):
+                status.return_value = main
+                admin.recovery.start_main(lambda _: {})
+                result, code = self.run_cli(*arguments)
+                restore.assert_called_once()
+                self.assertEqual(code, 4)
+                self.assertNotIn("main_vpn", result)
+                self.assertNotIn("profiles", result)
+
+    def test_host_probe_holds_shared_recovery_lock(self):
+        def probe():
+            with self.assertRaises(admin.recovery.BusyError):
+                admin.recovery.restore_pending()
+            return "9.9.9.9"
+
+        with patch.object(probes, "host_public_ip", side_effect=probe):
+            self.assertEqual(self.run_cli("status", "--host-ip")[1], 0)
 
     def test_different_verified_ips_return_zero(self):
         self.profile("one", 1, "8.8.8.8")
@@ -162,3 +221,46 @@ class ReportingCLITests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(output["host_ip_check"]["state"], "not_checked")
         probe.assert_not_called()
+
+    @patch.object(admin.main_vpn, "status")
+    @patch.object(probes, "_read")
+    def test_main_host_check_uses_normal_route_and_requires_matching_ip(self, read, status):
+        self.profile("primary", 1, "8.8.8.8")
+        main = {
+            "profile": "primary", "connection": "verified", "protection": "active",
+            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+        }
+        status.return_value = main
+        for raw, expected, observed in (
+            (b"8.8.8.8", "verified", "8.8.8.8"),
+            (b"9.9.9.9", "mismatch", "9.9.9.9"),
+            (None, "failed", None),
+        ):
+            with self.subTest(expected=expected):
+                read.reset_mock()
+                read.return_value = raw
+                result, code = self.run_cli("status", "--host-ip")
+                check = result["host_ip_check"]
+                self.assertEqual(check["state"], expected)
+                self.assertEqual(check["public_ip"], observed)
+                self.assertNotEqual(check["checked_at"], "then")
+                self.assertEqual(code, int(expected != "verified"))
+                read.assert_called_once()
+                command = read.call_args.args[0]
+                self.assertEqual(command[0], "curl")
+                self.assertNotIn("--interface", command)
+                self.assertNotIn("--resolve", command)
+        read.reset_mock()
+        main.update(connection="unverified", public_ip=None)
+        read.return_value = b"9.9.9.9"
+        result, code = self.run_cli("status", "--host-ip")
+        self.assertEqual(code, 1)
+        self.assertEqual(result["host_ip_check"]["state"], "failed")
+        self.assertEqual(result["host_ip_check"]["public_ip"], "9.9.9.9")
+        read.reset_mock()
+        main.update(protection="unverified")
+        result, code = self.run_cli("status", "--host-ip")
+        self.assertEqual(code, 1)
+        self.assertEqual(result["host_ip_check"]["state"], "failed")
+        self.assertFalse(result["profiles"][0]["ready"])
+        read.assert_not_called()

@@ -105,4 +105,119 @@ Tidak ada uji reboot di Tahap 2A. Sebelum aktivasi jaringan nyata, uji timer di 
 
 `bash tests/integration/run-isolated.sh main` lulus di namespace Linux terisolasi. WireGuard dan nftables berjalan di kernel dengan tiga peer lokal, satu klien bridge, dan dua proxy SOCKS5. DNS dan HTTPS memakai server lokal. Aturan mesh Tailscale nyata di kernel memakai antarmuka tiruan. DNS per-link dan timer systemd memakai mock. Tes mencakup hostname, trafik host dan bridge, blokir IPv6, putus manual, peer diam, sesi lama dan baru, rute mesh, rollback, penyambungan ulang, serta pelepasan setelah konfirmasi. Snapshot rute, aturan routing, DNS lab, dan firewall cocok setelah pemulihan. Regresi dua proxy lewat `bash tests/integration/run-isolated.sh`, Ruff, sintaks Bash, dan validasi sintaks unit lulus.
 
-**Tertunda di VM** · Urutan aktivasi perlindungan sejak boot, timer systemd saat CLI mati, DNS systemd-resolved, SSH dan Tailscale nyata, serta kontainer dan restart Docker. Seluruh pengujian tahap ini berlangsung di repositori dan lingkungan terisolasi.
+### VM Ubuntu Server 24.04
+
+**Lulus** · [GitHub Actions di commit 6c42008](https://github.com/milyarderpro/vpnku/actions/runs/51052464892) menggunakan QEMU dengan akselerasi KVM. Workflow `Ubuntu boot and recovery` dipicu oleh perubahan kode atau tes pada PR `test/ubuntu-boot` ke `test/stage-2c-integration`. Pemicu manual tersedia setelah workflow masuk ke branch default. Gunakan runner sementara. Skrip `tests/vm/` memasang paket, mengaktifkan layanan dan melakukan reboot khusus di VM lab. Jangan menjalankan skrip tamu di mesin kerja.
+
+Setelah persiapan image Ubuntu, VM dipasang ke TAP di namespace tanpa rute keluar. Peer WireGuard, server DNS dan HTTPS memakai data sintetis. Pemantau di luar VM mendeteksi paket IPv4 ke tujuan lab dan DNS biasa port 53. Sebelum aktivasi dan setelah pemulihan, pemantau melihat paket host dan kontainer dengan ukuran berbeda. Saat perlindungan diuji, tidak ada paket uji langsung yang terdeteksi dan tidak ada paket tangkapan yang dibuang.
+
+- Koneksi SSH baru dari LAN lab, kueri melalui systemd-resolved dan HTTPS lewat tunnel berhasil. Host serta kontainer Docker bridge mencapai tujuan lewat VPN dan terblokir saat tunnel turun, termasuk setelah restart Docker pada kedua kondisi.
+- Setelah reboot, guard aktif sebelum systemd-networkd. Uji berikutnya merusak sementara isi `main.json` di VM. Worker boot gagal, networkd tidak aktif, rute default tidak tersedia dan trafik uji host serta bridge terblokir. Shell serial lokal dengan login otomatis tetap berfungsi untuk mengembalikan berkas. Guard aktif kembali setelah reboot berikutnya.
+- Pada aktivasi tanpa konfirmasi, CLI dan sesi SSH pemanggil berakhir. Timer 180 detik masih aktif pada pemeriksaan setelah 165 detik. Jurnal systemd mencatat pemulihan untuk ID transaksi yang sama. Berkas status dan jurnal transaksi hilang, tabel guard dilepas dan jalur host serta kontainer pulih.
+- [Uji awal](https://github.com/milyarderpro/vpnku/actions/runs/51052099438) menemukan penolakan `Invalid flags parameter`. Kueri record A sudah mengabaikan domain pencarian. Opsi `--search=no` yang ditolak systemd 255 dihapus. Pemilihan antarmuka, protokol DNS dan kueri tanpa cache tetap wajib. Seluruh 110 tes unit lulus di Cloud.
+
+Bukti ini terbatas pada Ubuntu Server dengan systemd-networkd dan trafik uji lab. Desktop, NetworkManager, Wayland dan Tailscale nyata masih tertunda. Uji timer di sini tidak mencakup reboot di tengah transaksi yang belum dikonfirmasi.
+
+### Perbaikan audit 2B.2
+
+96 tes unit lulus dengan Python 3.12 tanpa sudo. Regresi pada kode acuan menunjukkan isolasi darurat, IP host salinan, serta perubahan aturan dengan jumlah sama yang lolos pemeriksaan. Tes baru mencakup dependensi boot, IP cocok, berbeda dan gagal, CLI dan JSON v1, perubahan urutan, port DNS, verdict, aturan bridge dan tabel nonaktif. Perubahan handle, penghitung dan urutan anggota set tidak mengubah hasil.
+
+Aturan pembanding berasal dari konfigurasi guard dan indeks tunnel yang diharapkan. Setiap verifikasi memakai nftables di namespace jaringan sementara untuk menghasilkan JSON numerik dengan versi nft dan kernel yang sama. Kegagalan membaca atau membuat pembanding membuat status tidak terverifikasi.
+
+Sintaks Bash lulus. Di direktori sementara, `systemctl --root` membuat tautan dependensi yang diharapkan. Potongan migrasi installer diuji terpisah untuk instalasi pasif, guard lama dan pengulangan migrasi. Tidak ada layanan host yang diaktifkan.
+
+**Lulus di [GitHub Actions Ubuntu 24.04](https://github.com/milyarderpro/vpnku/actions/runs/51046259580)** · Workflow `VPN integration` menjalankan `check-installer.sh` dan `run-isolated.sh main` dari salinan sementara dengan mount dan jaringan terisolasi. Pemicu otomatis awal berlaku pada PR dari `test/stage-2c-integration` ke `feat/stage-2c` di repo ini. Pemicu manual tersedia setelah workflow masuk ke branch default.
+
+Uji awal menemukan nftables menampilkan nama antarmuka untuk `iif` dan `oif` di lab, sedangkan namespace pembanding menampilkan indeks. Perbaikan mencocokkan nama dan indeks kernel sebelum membandingkan aturan. Tes regresi menolak nama, indeks dan jenis pencocokan yang salah. Seluruh 109 tes unit lulus di Cloud.
+
+Pemasangan ulang mempertahankan data, izin dan snapshot jaringan. Uji VPN utama memeriksa IP host, DNS lab, blokir IPv6, bridge dan sesi saat tunnel putus. Mengganti aturan bridge dengan drop membuat pemeriksaan kesiapan gagal sesuai harapan. Rollback dan pelepasan perlindungan mengembalikan snapshot awal. Timer dan resolver systemd masih disimulasikan.
+
+## Tahap 2C
+
+Kedua workflow juga berjalan untuk perubahan kode atau tes pada PR `fix/audit-2b2-2c` ke `test/ubuntu-boot` di repositori ini.
+
+**Unit di Cloud** · 116 lulus, 0 gagal dengan Python 3.12 dan Rich di virtualenv sementara setelah audit 2B.2–2C. Tes mencakup CLI dan JSON v1, ID dan persistensi, konflik serta batas agregat, penerapan, konfirmasi dan rollback, pemilihan DNS, izin proses, dua cara peluncuran, pencabutan, pemisahan rute dan perubahan aturan nftables dengan jumlah tetap. Pengujian ini memakai data lokal dan mock. Ruff melaporkan TRY004 pada pemeriksaan referensi nftables yang juga ada di base `bc0b11f`.
+
+**Regresi audit** · Sebelum perbaikan, sembilan kasus gagal dalam tes terarah. Setelah perbaikan, 42 tes terarah lulus. Rollback tidak boleh menghidupkan lagi tujuan saat aturan lain diubah. Pengukuran IP host memeriksa ulang status dengan kunci pemulihan. Pratinjau menolak konflik tujuan yang sudah diketahui. Tes juga memeriksa prioritas LAN dan pembatalan peluncuran bila DNS atau HTTPS gagal.
+
+**Integrasi** · [Installer dan lab kernel](https://github.com/milyarderpro/vpnku/actions/runs/51060609813) lulus pada `0259cee`.
+
+- [x] Lab kernel menguji veth, DNS dan HTTPS lokal untuk namespace aplikasi dengan peluncuran desktop tiruan. Tujuan IP diuji saat utama aktif dan subnet saat utama mati. Host, bridge dan dua SOCKS5 mengakses tujuan yang sama. Sesi lama diperiksa setelah pencabutan.
+- [x] Installer terisolasi dan migrasi unit lulus dengan `daemon-reload` tiruan.
+- [x] [VM Ubuntu Server 24.04 pada `0259cee`](https://github.com/milyarderpro/vpnku/actions/runs/51060609914) mempertahankan SSH saat subnet Direct mencakup LAN. Saat Docker memblokir forwarding, pemeriksaan DNS gagal dan peluncuran dibatalkan. Setelah lab mengizinkan jalur tersebut, DNS dan HTTPS mencapai layanan lokal di sisi fisik VM. Layanan systemd berjalan dengan UID pengguna dan namespace dibersihkan setelah pencabutan. Tes mengganti prasyarat desktop dan program grafis dengan data uji dan `sleep`. Uji boot, kegagalan guard, restart Docker dan timer 180 detik lulus setelah aturan Direct dihapus.
+- [ ] Di VM Ubuntu yang disetujui, uji aplikasi native dengan UID pemilik, penolakan proses lama, resolver terpisah, IPv6, SSH, Tailscale, Docker, putus-sambung, pencabutan sesi dan pembersihan. Uji timer systemd, interupsi CLI, boot dan rollback dengan konfigurasi Direct. Pastikan perubahan tujuan atau verdict nftables membuat perlindungan tidak terverifikasi.
+
+Bukti lab belum mencakup desktop nyata. Aktivasi di mesin kerja masih menunggu verifikasi VM.
+
+### Audit final 2B.2 dan 2C
+
+- **F1** · Regresi mock memeriksa penolakan yang sama pada pratinjau dan aktivasi serta pembersihan routing saat tabel hilang. VM menguji reload layanan firewall Ubuntu, kegagalan boot dengan akses konsol, pemblokiran rute default saat tabel hilang, dan pelepasan tanpa menghapus tabel pihak lain. Pengaman rute default melengkapi guard nftables. Penyuntingan ruleset secara global saat VPN aktif berada di luar konfigurasi yang didukung.
+- **F2** · Regresi mock menjalankan rollback di tengah pengukuran profil lain. `status` dan `check --duplicates` mengembalikan kode sibuk 4 tanpa laporan lama. Jalur `status --host-ip` tetap diperiksa.
+- **F3** · VM menguji dua restart dengan tunnel aktif dan restart saat tunnel turun. Probe lama dan baru memiliki assertion masing-masing. Mapping conntrack dan pemantauan TAP memeriksa jalur baru melalui VPN dan ketiadaan paket uji langsung. Kegagalan mencetak status systemd, jurnal Docker dan containerd, rute, dan mapping ICMP.
+
+Workflow yang sama menguji PR #5 dengan base stack saat ini. Pemicu PR juga menerima pasangan branch ini dengan base `main` setelah peninjauan. Lihat [Checks pada PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks) untuk hasil kandidat terbaru.
+
+122 tes unit lulus secara lokal. Regresi F2 gagal sebelum perbaikan dengan kode keluar 0. [Percobaan VM awal di `97ab183`](https://github.com/milyarderpro/vpnku/actions/runs/51082080913) lulus sampai penolakan nftables, lalu berhenti karena Docker 29 menghapus kolom IP lama. Fixture sekarang membaca IP dari jaringan bridge dan mempertahankan batas bawaan tiga kali start per menit.
+
+Di [VM pada `a957e52`](https://github.com/milyarderpro/vpnku/actions/runs/51082849549),
+probe ke ID lama gagal menerima balasan dan kernel menghapus mapping MASQUERADE fisik.
+Uji berikutnya menuntut probe lama terblokir saat masih memakai mapping fisik.
+Jika mapping telah hilang, probe harus berhasil memakai alamat tunnel. TAP tetap harus
+mendeteksi nol paket uji langsung pada kedua kondisi.
+
+Di [VM pada `e57a392`](https://github.com/milyarderpro/vpnku/actions/runs/51084053940),
+ketiga restart Docker, probe lama dan baru, serta kegagalan boot dengan konsol lokal lulus.
+Uji penghapusan tabel menemukan bahwa networkd membersihkan aturan routing cadangan
+saat mulai. Aturan cadangan dan Direct sekarang memakai protokol yang dipertahankan
+networkd. Pelepasan tetap mencocokkan selector dan prioritas milik VPN Manager.
+
+#### Tindak lanjut review independen
+
+- **R1** · Installer terisolasi menguji upgrade konfigurasi lama dengan unit nftables disabled/inactive dan dengan mask permanen. Tes memeriksa isi file lama dan memastikan penolakan terjadi sebelum reload unit.
+- **R2** · Mock menguji penolakan rute publik non-default dan pelepasan aturan lama. VM menambah rute publik via uplink setelah proteksi aktif, menghapus tabel guard saat tunnel turun, lalu menguji host dan Docker. Rute lab harus tetap ada setelah pelepasan. Jalur LAN dipatok ke antarmuka yang disetujui.
+- **R3** · Kontainer khusus mengirim probe boot dengan ID terpisah. Penghitung paket pada VM harus bertambah sebelum pemeriksaan lewat SSH. TAP memantau kebocoran sejak reboot.
+
+Hasil untuk commit terbaru tersedia di [Checks PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks).
+
+Rute LAN terikat antarmuka dipasang setelah jaringan siap. Guard firewall dan rute
+pembuangan sudah berlaku lebih awal, sebelum pengelola jaringan dimulai.
+
+#### Regresi DNS, gateway, Docker dan UFW
+
+[Uji VM awal](https://github.com/milyarderpro/vpnku/actions/runs/51229991666) menemukan
+bahwa soket IPv4 yang terikat ke uplink masih dapat mengirim setelah rule `unreachable`.
+Kernel dapat membentuk rute langsung ke link tersebut setelah lookup gagal.
+Rule routing DNS kini berhenti sebelum pengecualian LAN dan Direct. Tabel nftables
+`vpn_manager_dns` memeriksa jalur keluaran dan tetap berlaku saat tabel
+`vpn_manager_main` hilang. Trafik terusan dari namespace Direct mengikuti aturan
+forwarding yang sudah ada.
+
+Kandidat kode `add2e54` lulus 131 tes unit tanpa sudo. Kedua workflow
+menguji checkout gabungan `921f5bc` dengan isi yang identik dengan kandidat.
+[VPN integration](https://github.com/milyarderpro/vpnku/actions/runs/51231529800) ·
+[Ubuntu boot and recovery](https://github.com/milyarderpro/vpnku/actions/runs/51231529817)
+
+- **DNS** · Resolver LAN menjawab kueri IPv4 yang diikat ke uplink pada kontrol positif.
+  Saat tunnel turun dan tabel guard utama dihapus, percobaan kirim kueri yang sama
+  ditolak oleh firewall keluaran. TAP melihat nol paket DNS dan nol paket tangkapan
+  yang dibuang. DNS lewat WireGuard dan DNS Direct aplikasi lulus.
+- **Gateway** · VM menolak gateway publik di preview dan apply, lalu memakai gateway
+  privat statis untuk aktivasi, akses SSH LAN, boot dan rollback timer. Installer
+  terisolasi menolak upgrade yang memakai gateway publik. Hash berkas instalasi,
+  tautan unit dan snapshot jaringan tetap cocok. Upgrade dengan gateway privat
+  mempertahankan konfigurasi lama dan memperbarui dependensi guard.
+- **Docker** · Kontainer pada bridge baru berhasil membuat pemetaan NAT tunnel
+  tetapi kehilangan konektivitas karena rute balik belum ada. TAP melihat nol
+  paket uji langsung saat tunnel aktif, saat turun dan saat tabel guard utama hilang
+  dengan tunnel turun. Setelah pelepasan, probe bridge baru kembali berhasil
+  lewat jalur fisik. Docker bridge standar, conntrack, restart dan probe boot lulus.
+- **Firewall** · UFW dengan backend iptables-nft lulus reload, SSH LAN, boot dan
+  rollback 180 detik dengan nftables.service yang di-mask permanen secara manual.
+  Kondisi UFW aktif dengan unit nftables disabled/inactive ditolak. Lab membuktikan
+  reload nftables menghapus tabel uji dan guard menahan boot jaringan jika unit
+  itu aktif. Setelah melepas proteksi, unmask manual mengembalikan disabled/inactive
+  dengan UFW tetap aktif dan login SSH baru berhasil.
+
+Uji lab memakai Ubuntu Server dengan systemd-networkd dan systemd-resolved.
+Validasi Tailscale nyata untuk SSH/XRDP, jenis sesi XFCE dan kesiapan VPS produksi
+tetap masuk Tahap 3.

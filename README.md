@@ -21,7 +21,8 @@ vpn-manager/
 ├── systemd/                        # Unit tunnel, SOCKS5 dan pendengar localhost
 ├── tests/
 │   ├── unit/                       # Tes tanpa root dan internet
-│   └── integration/                # Uji namespace kernel dan installer terisolasi
+│   ├── integration/                # Uji namespace kernel dan installer terisolasi
+│   └── vm/                         # Uji boot dan pemulihan di VM Ubuntu sementara
 └── docs/                           # PRD, rencana, panduan pakai dan catatan uji
 ```
 
@@ -35,6 +36,6 @@ Gunakan mesin dengan satu pemilik tepercaya. Aplikasi lokal yang bisa mengakses 
 | `/etc/netns/` | Tautan resolver untuk profil yang aktif. |
 | `/run/vpn-manager/` | Status, resolver sementara dan kunci perubahan. |
 | `/run/vpn-manager-relays/` | Socket Unix proxy. |
-| `/var/lib/vpn-manager/` | Jurnal pemulihan, status VPN utama, dan alamat endpoint terakhir. |
+| `/var/lib/vpn-manager/` | Jurnal pemulihan, status VPN utama, aturan Direct, dan alamat endpoint terakhir. |
 
 Simpan konfigurasi asli dan bukti uji pribadi di luar repositori. Lihat pembagian tanggung jawab modul dan aturan perubahan jaringan di [AGENTS.md](AGENTS.md).

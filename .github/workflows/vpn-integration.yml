@@ -1,0 +1,48 @@
+name: VPN integration
+
+on:
+  pull_request:
+    branches: [main, feat/stage-2c, test/ubuntu-boot]
+    types: [opened, synchronize, reopened, edited]
+    paths: ['.github/workflows/vpn-integration.yml', 'scripts/**', 'src/**', 'systemd/**', 'tests/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       ((github.base_ref == 'feat/stage-2c' && github.head_ref == 'test/stage-2c-integration') ||
+        ((github.base_ref == 'test/ubuntu-boot' || github.base_ref == 'main') &&
+         github.head_ref == 'fix/audit-2b2-2c')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install lab tools
+        id: tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            iproute2 iputils-ping nftables wireguard-tools microsocks python3-rich
+          sudo modprobe wireguard
+          # The private user namespace cannot load the discard link driver itself.
+          sudo modprobe dummy numdummies=0
+          # Mapped root cannot traverse the runner's private home directory.
+          lab=$(sudo mktemp -d /tmp/vpn-lab.XXXXXXXX)
+          git archive HEAD | sudo tar -x -C "$lab"
+          echo "lab=$lab" >> "$GITHUB_OUTPUT"
+
+      # Both scripts require private mount and network namespaces before making changes.
+      - name: Installer and recovery units
+        run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/check-installer.sh
+
+      - name: Main VPN, kill switch and network rollback
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/run-isolated.sh main

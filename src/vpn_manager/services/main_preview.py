@@ -5,12 +5,13 @@ from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import main_guard, main_network, namespace
 from vpn_manager.linux.inspection import dns_state
-from vpn_manager.services import connections, recovery
+from vpn_manager.services import connections, exclusions, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
 BLOCKERS = {
     "host_routes": {
         "conflict": "Conflicting host routes or policy rules.",
+        "gateway_unsupported": "The default gateway must use a connected private LAN on its uplink.",
         "unknown": "Host routes or policy rules could not be verified.",
     },
     "endpoint": {
@@ -22,7 +23,8 @@ BLOCKERS = {
         "unconfigured": "Host DNS has no configured resolver.",
     },
     "firewall": {
-        "unknown": "Host firewall tables could not be checked.",
+        "unknown": "Host firewall tables or service could not be checked.",
+        "service_unsupported": "A startable or active nftables.service is unsupported.",
         "conflict": "A VPN Manager table already exists in the host firewall.",
         "unverified": "Compatibility with existing host firewall tables is unknown.",
     },
@@ -47,6 +49,7 @@ class Host:
     uplinks: tuple[str | None, str | None]
     links: dict[str, str] | None
     tailscale: bool
+    local: tuple[tuple[str, str], ...] = ()
 
 
 def inspect(profile: Profile) -> Host:
@@ -55,7 +58,8 @@ def inspect(profile: Profile) -> Host:
         raise VpnError("The main VPN interface name is already in use.")
     tail_state = main_network.tailscale_state(links)
     tailscale = tail_state == "mesh"
-    trusted = tuple(network for _, network in main_guard.local_routes()) if links else ()
+    local = main_guard.local_routes() if links else ()
+    trusted = tuple(network for _, network in local)
     if tailscale:
         trusted += main_guard.TAIL_NETWORKS
     wireguard = profile.wireguard
@@ -64,6 +68,8 @@ def inspect(profile: Profile) -> Host:
     ipv6, uplink_v6 = main_network.routing("-6", tunnel_addresses, tailscale=tailscale)
     if "conflict" in (ipv4, ipv6):
         routes = "conflict"
+    elif "gateway_unsupported" in (ipv4, ipv6):
+        routes = "gateway_unsupported"
     elif "unknown" in (ipv4, ipv6):
         routes = "unknown"
     else:
@@ -83,7 +89,7 @@ def inspect(profile: Profile) -> Host:
         "ssh": main_network.admin_access(trusted),
         "tailscale": tail_state,
     }
-    return Host(checks, (uplink_v4, uplink_v6), links, tailscale)
+    return Host(checks, (uplink_v4, uplink_v6), links, tailscale, local)
 
 
 def blockers(checks: dict[str, str]) -> list[dict[str, str]]:
@@ -147,10 +153,23 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
         with recovery.preview_guard() as recovery_marker:
             if recovery_marker:
                 raise BusyError("A recovery journal or test marker exists. Review local recovery.")
+            rules = exclusions.load()
             host = inspect(profile)
             if host.links is not None and resource_name(profile.name) in host.links:
                 raise VpnError("The selected profile interface name is already in use.")
     reasons = blockers(host.checks)
+    warning = recovery.EMERGENCY_WARNING
+    if destinations := rules.destinations():
+        warning += f" {len(destinations)} saved Direct destination(s) will use your real IP."
+        endpoint = profile.wireguard.endpoint_host
+        if host.checks["endpoint"] == "hostname":
+            endpoint = None
+            warning += " Endpoint address conflicts will be checked during activation."
+        try:
+            exclusions.check_profile(rules, profile, endpoint, host.local,
+                                     tuple(dev for dev in host.uplinks if dev))
+        except InputError as error:
+            reasons.append({"check": "direct", "state": "conflict", "message": str(error)})
     return {
         "profile": profile.name,
         "dry_run": True,
@@ -159,6 +178,6 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
             profile, host.checks, host.links, sum(item.port is not None for item in profiles)
         ),
         "checks": host.checks,
-        "warning": recovery.EMERGENCY_WARNING,
+        "warning": warning,
         "reasons": reasons,
     }, int(bool(reasons))

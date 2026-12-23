@@ -2,6 +2,8 @@
 
 Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahasa Inggris singkat untuk kode, tampilan terminal dan log teknis.
 
+**Target rilis tunggal** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Gunakan topologi jaringan, jalur admin dan sesi grafis VPS target sebagai acuan. Jangan mensyaratkan rilis PC atau mengasumsikan gateway privat, NetworkManager maupun Wayland.
+
 ## Cara kerja hemat waktu
 
 1. Periksa status Git. Pertahankan pekerjaan pengguna. Ikuti instruksi terbaru pengguna, lalu bagian aktif [plan](docs/IMPLEMENTATION_PLAN.md), ID terkait di [PRD](docs/PRD.md) dan modul yang terdampak. Baca [README](README.md) bila perlu memeriksa struktur. Buka audit lama hanya untuk masalah yang terkait.
@@ -10,10 +12,17 @@ Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahas
 4. Centang hanya yang terbukti. Catat hasil singkat di plan atau tautkan bukti di [TESTING.md](docs/TESTING.md) tanpa menduplikasi. Perbarui panduan bila cara pakai berubah, README bila struktur berubah dan PRD bila keputusan produk berubah.
 5. Periksa diff, berkas baru dan rahasia. Kelompokkan perubahan yang sudah diuji dalam satu commit lokal per subtahap implementasi, kecuali diminta lain. Jangan push tanpa instruksi. Laporkan hasil, tes, sisa risiko dan tindakan pengguna bila diperlukan. Hindari daftar panjang dan log mentah.
 
+## Kapan pekerjaan selesai
+
+- Untuk tahap baru, gunakan satu PR per tahap. Perbaikan, tes dan dokumentasi tetap di branch yang sama. Lanjutkan PR yang sudah ada tanpa membuat PR tambahan.
+- Sebelum menulis kode, ambil kriteria selesai dari plan dan PRD. Jika ada yang kurang, lengkapi di checklist yang sama. Tolak konfigurasi yang belum didukung secara aman tanpa mengubah sistem pengguna.
+- Setelah review utama, periksa hanya temuan dan regresi yang berkaitan langsung. Gunakan kembali bukti yang masih berlaku. Untuk perubahan kode, cocokkan hasil CI dengan kandidat yang diperiksa.
+- Tahan merge jika ada bukti risiko keamanan, kehilangan akses atau data, kegagalan fungsi inti, atau bukti wajib untuk cakupan perubahan belum tersedia. Catat penyempurnaan lain di backlog. Pisahkan keputusan merge dari kesiapan rilis dan aktivasi VPS sesuai PRD.
+
 ## Batas pengujian dan pemasangan
 
 - PC kerja dan VPS aktif bukan mesin uji. AI tidak boleh reboot, shutdown, memutus koneksi aktif atau mengubah boot, rute, DNS maupun firewall di sana untuk pengujian. Jangan meminta pengguna melakukan hal tersebut sebagai jalan pintas.
-- Pengujian sistem yang berdampak luas hanya di VM uji terpisah yang disetujui pengguna. Jika belum tersedia, tandai tertunda dan lanjutkan pekerjaan terisolasi. Pengujian boot dilakukan sekali saat perlindungan sistem siap diuji. AI tidak memulai reboot perangkat pengguna.
+- Gunakan GitHub Actions untuk installer, kernel dan pengujian sistem terisolasi. Uji boot dan perubahan berdampak luas hanya di VM uji terpisah yang disetujui pengguna. Jangan membuat VM atau Docker lokal untuk tes. Jika belum tersedia, tandai tertunda dan lanjutkan pekerjaan terisolasi. Ulangi uji boot hanya bila perubahan atau kegagalan memengaruhi buktinya. AI tidak memulai reboot perangkat pengguna.
 - Instalasi dan pembaruan tidak boleh mengaktifkan layanan boot baru, VPN utama atau Direct secara otomatis. Pisahkan aktivasi dari instalasi. Perubahan jaringan nyata membutuhkan persetujuan spesifik pengguna, pratinjau dampak dan pemulihan yang sudah terbukti.
 
 ## Pembagian tugas
@@ -24,7 +33,7 @@ Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahas
 
 ## Kode
 
-- CLI dan Gum membaca pilihan serta menampilkan hasil. Gunakan ulang logika di `services/`. Tindakan Ubuntu ada di `linux/` tanpa impor UI. Simpan pengaturan melalui `config.py`, validasi izin di sisi admin. Bash untuk instalasi dan pencopotan. PC dan VPS memakai satu paket.
+- CLI membaca pilihan serta menampilkan hasil. Gunakan ulang logika di `services/`. Tindakan Ubuntu ada di `linux/` tanpa impor UI. Simpan pengaturan melalui `config.py`, validasi izin di sisi admin. Bash untuk instalasi dan pencopotan. Pertahankan satu paket untuk pengembangan dan rilis VPS.
 - Ikuti PEP 8, empat spasi, impor eksplisit dan tipe pada fungsi publik. Satu fungsi punya satu tujuan. Pisahkan keputusan dari efek samping. Komentar menjelaskan alasan yang sulit terlihat. Jangan menjalankan operasi sistem saat impor.
 - Nama modul, fungsi dan variabel memakai `snake_case`, kelas `PascalCase`, konstanta `UPPER_SNAKE_CASE`. Contoh yang jelas adalah `validate_profile_name`, `is_ready`, `timeout_seconds` dan `test_import_rejects_duplicate_port`. Hindari nama samar, berkas serbaguna dan salinan kode berversi.
 - Gunakan modul yang ada sebelum menambah dependensi atau lapisan baru. Hindari duplikasi, nilai khusus mesin dan kerangka kosong. Tangani kegagalan secara eksplisit. Pertahankan CLI ringkas, detail opsional, JSON versi 1 satu objek tanpa dialog, dan kode keluar 0–4.

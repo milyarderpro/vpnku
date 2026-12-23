@@ -34,6 +34,10 @@ class MainVPNTests(unittest.TestCase):
             {}, ("eth-test", None), {"lo": "loopback", "eth-test": "ether"}, False,
         )))
         self.enterContext(patch.object(systemd, "require_main_boot_guard"))
+        self.queue_lan = self.enterContext(patch.object(systemd, "queue_main_lan"))
+        self.enterContext(patch.object(
+            main_vpn.main_network, "nftables_service_state", return_value="compatible",
+        ))
         self.enterContext(patch.object(main_vpn, "_resolved_ready", return_value=True))
         self.enterContext(patch.object(main_vpn, "_verify_proxy_transport"))
         self.guard = main_guard.Guard(("eth-test",), (), False, False)
@@ -44,7 +48,7 @@ class MainVPNTests(unittest.TestCase):
         self.enterContext(patch("vpn_manager.linux.main_network.endpoint_state", return_value="uplink"))
         self.arm = self.enterContext(patch.object(systemd, "arm_recovery_timer"))
         self.cancel = self.enterContext(patch.object(systemd, "cancel_recovery_timer"))
-        self.firewall = self.enterContext(patch.object(main_guard, "firewall"))
+        self.firewall = self.enterContext(patch.object(main_guard, "arm"))
         self.connect = self.enterContext(patch.object(main_guard, "connect"))
         self.disconnect = self.enterContext(patch.object(main_guard, "disconnect"))
         self.release = self.enterContext(patch.object(main_guard, "release"))
@@ -83,7 +87,7 @@ class MainVPNTests(unittest.TestCase):
         self.connect.side_effect = VpnError("link failed")
         with self.assertRaisesRegex(VpnError, "link failed"):
             self.apply()
-        self.release.assert_called_once_with(self.arm.call_args.args[0])
+        self.release.assert_called_once_with(self.guard, self.arm.call_args.args[0])
         self.cancel.assert_called_once()
         self.assertFalse(self.state.exists())
         self.assertFalse(self.journal.exists())
@@ -120,7 +124,7 @@ class MainVPNTests(unittest.TestCase):
         with self.assertRaises(BusyError):
             main_vpn.profile_action("down", self.profile)
         self.assertTrue(recovery.restore_pending(token))
-        self.release.assert_called_once_with(token)
+        self.release.assert_called_once_with(self.guard, token)
         self.release.reset_mock()
         confirmed = self.apply()
         recovery.finish(confirmed, confirm=True)
@@ -129,8 +133,20 @@ class MainVPNTests(unittest.TestCase):
         self.release.assert_not_called()
         self.assertTrue(self.state.exists())
         self.assertTrue(main_vpn.boot())
+        self.firewall.assert_called_with(self.guard, confirmed, None, before_network=True)
+        self.queue_lan.assert_called_once()
+        with patch.object(main_guard, "local_policy") as local:
+            main_vpn.boot_lan()
+        local.assert_called_once_with(self.guard)
         main_vpn.release()
-        self.release.assert_called_once_with(confirmed)
+        self.release.assert_called_once_with(self.guard, confirmed)
+
+    def test_boot_guard_restart_keeps_an_existing_tunnel_binding(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        with patch.object(main_guard, "index", return_value=12):
+            self.assertTrue(main_vpn.boot())
+        self.firewall.assert_called_with(self.guard, token, 12, before_network=True)
 
     def test_timer_failure_refuses_all_network_mutation(self):
         self.arm.side_effect = VpnError("timer failed")

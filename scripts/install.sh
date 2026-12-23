@@ -27,16 +27,14 @@ fi
 umask 022
 app_dir=/usr/local/lib/vpn-manager
 settings_file=/etc/vpn-manager/settings.json
-install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
-exec 9>/run/vpn-manager/changes.lock
+mkdir -p -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
+exec 9>>/run/vpn-manager/changes.lock
 flock -n 9 || { echo "Ada perubahan VPN yang masih berjalan. Coba lagi." >&2; exit 4; }
 exec 8>>/var/lib/vpn-manager/recovery.lock
 if ! flock -n 8 || [[ -e /var/lib/vpn-manager/recovery.json ]]; then
     echo "VPN recovery pending or busy. Resolve it before installing." >&2
     exit 4
 fi
-chmod 0600 /var/lib/vpn-manager/recovery.lock
-
 if [[ -e "$settings_file" ]]; then
     installed_uid="$(/usr/bin/python3 -I -c '
 import json
@@ -49,7 +47,34 @@ with open(sys.argv[1], encoding="utf-8") as settings:
         echo "Jalankan installer dari akun pemilik VPN Manager yang terdaftar." >&2
         exit 3
     fi
-else
+fi
+
+if [[ -e /var/lib/vpn-manager/main.json || -L /var/lib/vpn-manager/main.json ]]; then
+    if ! /usr/bin/python3 -I -B -c '
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from vpn_manager.errors import VpnError
+from vpn_manager.linux.main_network import nftables_service_state, upgrade_gateways_supported
+from vpn_manager.services.main_vpn import require
+
+if nftables_service_state() != "compatible":
+    raise SystemExit("Upgrade blocked. Configured main VPN requires nftables.service to be absent or permanently masked and inactive.")
+try:
+    guard = require().guard
+except (VpnError, OSError):
+    raise SystemExit("Upgrade blocked. Configured main VPN state could not be verified.") from None
+if not upgrade_gateways_supported(guard.uplinks, guard.local):
+    raise SystemExit("Upgrade blocked. The default gateway must use a saved connected private LAN on its uplink.")
+' "$source_dir/src"; then
+        echo "Existing installation retained." >&2
+        exit 1
+    fi
+fi
+
+install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
+chmod 0600 /var/lib/vpn-manager/recovery.lock
+if [[ ! -e "$settings_file" ]]; then
     settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
     printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
     mv -T -- "$settings" "$settings_file"
@@ -76,6 +101,18 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
     exit 3
 fi
 install -m 0644 "$source_dir/systemd/nsswitch.conf" "$app_dir/nsswitch.conf"
+# Upgrade an already enabled guard before replacing its failure policy.
+units=/etc/systemd/system
+guard=vpn-manager-recovery-boot.service
+if [[ "$units/network-pre.target.requires/$guard" -ef "$units/$guard" ]]; then
+    for manager in NetworkManager.service systemd-networkd.service; do
+        directory="$units/$manager.requires"
+        if [[ ! "$directory/$guard" -ef "$units/$guard" ]]; then
+            mkdir -p -- "$directory"
+            ln -sT -- "../$guard" "$directory/$guard"
+        fi
+    done
+fi
 install -m 0644 "$source_dir/systemd/"*.service "$source_dir/systemd/"*.timer /etc/systemd/system/
 systemctl daemon-reload
 

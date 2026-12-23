@@ -97,3 +97,13 @@ class HealthTests(unittest.TestCase):
         }, require_proxy=True)
         self.assertEqual(state, "unknown")
         self.assertEqual(reasons, ["tunnel_ip_unverified"])
+
+    @patch.object(probes, "_read", return_value=b"api.ipify.org IN A 93.184.215.14\n")
+    def test_resolved_record_query_uses_only_supported_flags(self, read):
+        self.assertEqual(probes.lookup_main_probe("vpmmain0"), "93.184.215.14")
+        command = read.call_args.args[0]
+        self.assertIn("--type=A", command)
+        self.assertNotIn("--search=no", command)
+        self.assertIn("--interface=vpmmain0", command)
+        self.assertIn("--protocol=dns", command)
+        self.assertIn("--cache=no", command)

@@ -1,0 +1,13 @@
+[Unit]
+Description=VPN Manager LAN routes after networking
+Requires=vpn-manager-recovery-boot.service
+Wants=network-online.target
+After=network-online.target vpn-manager-recovery-boot.service
+ConditionPathExists=/var/lib/vpn-manager/main.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/vpn-manager-worker recover-lan
+RemainAfterExit=yes
+TimeoutStartSec=30s
+UMask=0077

@@ -7,7 +7,13 @@ trap 'rm -rf -- "$scratch"' EXIT
 
 cat > "$scratch/systemctl" <<'SHIM'
 #!/bin/bash
-[[ $# == 1 && "$1" == daemon-reload ]]
+if [[ $# == 1 && "$1" == daemon-reload ]]; then
+    printf '%s\n' "$1" >>/run/systemctl.log
+elif [[ "$*" == "show --property=LoadState,ActiveState,UnitFileState nftables.service" ]]; then
+    cat /run/nftables.state
+else
+    exit 1
+fi
 SHIM
 chmod 0755 "$scratch/systemctl"
 
@@ -26,6 +32,12 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         printf "hosts: files dns\npasswd: files\ngroup: files\n" > /etc/nsswitch.conf
         printf "nameserver 192.0.2.53\n" > /etc/resolv.conf
         ip link set lo up
+        ip link add uplink type veth peer name gateway
+        ip link set uplink up
+        ip link set gateway up
+        ip -4 addr add 10.0.2.15/24 dev uplink
+        ip -4 addr add 192.0.2.15/24 dev uplink
+        ip -4 route add default via 10.0.2.2 dev uplink
 
         snapshot() {
             ip -j -4 route show table all
@@ -38,7 +50,58 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
         printf "fixture\n" > /etc/vpn-manager/profiles/preserved
+        printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled > /run/nftables.state
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        units=/etc/systemd/system
+        guard=vpn-manager-recovery-boot.service
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test ! -L "$units/$manager.requires/$guard"
+        done
+        # Simulate an older enabled guard. No system service is started.
+        mkdir -p "$units/network-pre.target.requires"
+        ln -s "../$guard" "$units/network-pre.target.requires/$guard"
+        # Persisted main state from an older installation. Both the old
+        # worker and the enabled boot guard must survive a rejected upgrade.
+        printf "%s\n" "{\"profile\":\"primary\",\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"endpoint\":\"198.51.100.1\",\"guard\":{\"uplinks\":[\"uplink\"],\"local\":[[\"uplink\",\"10.0.2.0/24\"]],\"tailscale\":false,\"ipv6\":false}}" \
+            > /var/lib/vpn-manager/main.json
+        cp /var/lib/vpn-manager/main.json "$2/main.json"
+        printf "# old worker\n" >> /usr/local/libexec/vpn-manager-worker
+        printf "# old guard\n" >> "$units/$guard"
+        files=(/usr/local/bin/vpn /usr/local/libexec/vpn-manager-worker
+               "$units/$guard" /etc/sudoers.d/vpn-manager /var/lib/vpn-manager/main.json)
+        sha256sum "${files[@]}" > "$2/installed"
+        cp /run/systemctl.log "$2/systemctl.log"
+        printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled > /run/nftables.state
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/install.sh" > "$2/refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "Upgrade blocked.*nftables.service" "$2/refusal"
+        sha256sum -c "$2/installed"
+        cmp "$2/systemctl.log" /run/systemctl.log
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test ! -L "$units/$manager.requires/$guard"
+        done
+        printf "%s\n" LoadState=masked ActiveState=inactive UnitFileState=masked > /run/nftables.state
+        ip -4 route replace default via 192.0.2.2 dev uplink
+        snapshot > "$2/public-gateway"
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/install.sh" > "$2/refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "Upgrade blocked.*default gateway" "$2/refusal"
+        sha256sum -c "$2/installed"
+        cmp "$2/systemctl.log" /run/systemctl.log
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test ! -L "$units/$manager.requires/$guard"
+        done
+        snapshot | cmp "$2/public-gateway"
+        ip -4 route replace default via 10.0.2.2 dev uplink
+        SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        cmp "$1/scripts/vpn-manager-worker" /usr/local/libexec/vpn-manager-worker
+        cmp "$1/systemd/$guard" "$units/$guard"
+        cmp "$2/main.json" /var/lib/vpn-manager/main.json
+        for manager in NetworkManager.service systemd-networkd.service; do
+            test "$units/$manager.requires/$guard" -ef "$units/$guard"
+        done
         snapshot > "$2/after"
 
         cmp "$2/before" "$2/after"
@@ -46,7 +109,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         grep -qx fixture /etc/vpn-manager/profiles/preserved
         test "$(stat -c %a /etc/vpn-manager/profiles)" = 700
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
-        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 5
+        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 6
         test -f /etc/systemd/system/vpn-manager-recovery@.timer
         test ! -L /etc/systemd/system/multi-user.target.wants/vpn-manager-recovery-boot.service
         test "$(ls -A /etc/sudoers.d)" = vpn-manager

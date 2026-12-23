@@ -6,9 +6,17 @@ from typing import Any
 
 from vpn_manager import config
 from vpn_manager.arguments import parse_arguments
-from vpn_manager.errors import InputError, PermissionError, VpnError
+from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
-from vpn_manager.services import connections, health, main_preview, main_vpn, proxy, recovery
+from vpn_manager.services import (
+    connections,
+    exclusions,
+    health,
+    main_preview,
+    main_vpn,
+    proxy,
+    recovery,
+)
 from vpn_manager.services.profiles import Profile, ProfileStore
 from vpn_manager.wg_config import MAX_CONFIG_BYTES
 
@@ -51,26 +59,36 @@ def _read_action(
         main = main_vpn.status()
         profiles = [profile for profile in store.list() if not main or profile.name != main["profile"]]
         reports = health.measure_all(profiles)
+        requested = action == "status" and options.host_ip
+        # The profile scan can outlive the rollback deadline. Only serialize
+        # the final state check and optional unbound host probe with recovery.
+        with recovery.observation():
+            latest = main_vpn.status(check_ip=False)
+            fields = ("profile", "protection", "link_up")
+            if any((main or {}).get(key) != (latest or {}).get(key) for key in fields):
+                raise BusyError("VPN state changed. Retry the status check.")
+            safe = not latest or (latest["protection"] == "active" and latest["link_up"])
+            host = health.inspect_host(check_ip=requested and safe)
         if main:
             reports.append(_main_health(store.get(main["profile"]), main))
             reports.sort(key=lambda item: item["profile"])
         health.annotate_duplicates(reports, unique=action == "check")
-        host = health.inspect_host(check_ip=action == "status" and options.host_ip and not main)
+        check = host["host_ip_check"]
         result = {**host, "profiles": reports}
         if main:
             result.update(main_vpn=main, host_network="main_vpn",
                           host_network_status=main["protection"])
-            if action == "status" and options.host_ip:
-                result["host_ip_check"] = {
-                    "state": "verified" if main["public_ip"] else "failed",
-                    "public_ip": main["public_ip"],
-                    "checked_at": main["checked_at"],
-                }
+            if requested:
+                if (not check["public_ip"] or not main["public_ip"]
+                        or main["connection"] != "verified"):
+                    check["state"] = "failed"
+                elif check["public_ip"] != main["public_ip"]:
+                    check["state"] = "mismatch"
         if action == "check":
             summary, failed = health.summarize_duplicate_check(reports)
             result["duplicate_check"] = summary
             return result, int(failed)
-        return result, int(host["host_ip_check"]["state"] == "failed")
+        return result, int(requested and check["state"] != "verified")
     profile = store.get(options.profile)
     if action == "logs":
         units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name))
@@ -91,7 +109,7 @@ def _read_action(
 
 
 def _main_health(profile: Profile, status: dict[str, Any]) -> dict[str, Any]:
-    verified = status["connection"] == "verified"
+    verified = status["protection"] == "active" and status["connection"] == "verified"
     state = "healthy" if verified else ("unknown" if status["link_up"] else "blocked")
     return {
         **profile.public(), "state": state, "public_ip": status["public_ip"], "ready": verified,
@@ -193,6 +211,8 @@ def main() -> int:
                 result, code = main_preview.preview(options.profile, ProfileStore())
             else:
                 result, code = main_vpn.apply(options.profile, ProfileStore()), 0
+        elif action in {"exclude", "run"}:
+            result, code = exclusions.execute(options, ProfileStore()), 0
         elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0
         elif action in READ_ACTIONS | CHANGE_ACTIONS:
