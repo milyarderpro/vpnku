@@ -396,8 +396,10 @@ def main() -> None:
             mesh = subprocess.Popen(["/usr/bin/python3", str(Path(__file__).with_name("mesh.py")), "host"])
             stack.callback(fixtures.cleanup_child, mesh)
         tap = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)))
+        # Skip runner-to-guest transfers (including client binaries) at capture time.
+        tap.setsockopt(263, 23, 1)  # SOL_PACKET, PACKET_IGNORE_OUTGOING
         # SO_RCVBUFFORCE is per socket and does not change the runner sysctls.
-        tap.setsockopt(socket.SOL_SOCKET, 33, 8 * 1024 * 1024)
+        tap.setsockopt(socket.SOL_SOCKET, 33, 128 * 1024 * 1024)
         tap.bind(("tap0", 0))
         tap.setblocking(False)
         vm = pexpect.spawn("/usr/bin/setpriv", [
