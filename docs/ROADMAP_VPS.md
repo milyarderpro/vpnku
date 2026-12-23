@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 06, 3 dari 5 langkah selesai.** Lanjutkan dengan [uji manual 1Browser di VPS](#06-socks5-dan-1browser). Biarkan `vpnmain` mati.
+**Posisi sekarang · Tahap 07.** Lanjutkan dengan [autostart profil yang dipilih](#07-autostart-dan-sambung-ulang). Biarkan `vpnmain` mati.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -47,16 +47,14 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
 - [x] IPv4 awal host sudah diukur dengan `vpn status --host-ip` saat kedua proxy offline dan jaringan bawaan aktif. Bandingkan dengan hasil di terminal pengguna.
 - [x] `vpn01` dan `vpn02` online, DNS keduanya OK. IPv4 host tetap sama dengan pengukuran awal dan `vpnmain` offline.
 - [x] `vpn check --duplicates` mengonfirmasi kedua IP aktif berbeda. `vpn proxy list` menunjukkan kedua layanan aktif di port 1081 dan 1082.
-- [ ] Pengguna memasang proxy di dua profil 1Browser pada VPS dan mencocokkan IP di browser dengan hasil CLI.
+- [x] Pengguna melaporkan 1Browser di VPS berhasil dibuka dan IP berubah. Kecocokan IP setiap profil dengan CLI belum dikonfirmasi.
 
   | Profil | Alamat proxy |
   |---|---|
   | vpn01 · US LTM | `socks5://127.0.0.1:1081` |
   | vpn02 · US DTW | `socks5://127.0.0.1:1082` |
 
-- [ ] Saat profil uji tidak dipakai untuk pekerjaan lain, pengguna menjalankan `vpn down vpn01`. Pastikan profil browser pertama gagal terhubung tanpa beralih ke IP asli dan profil kedua tetap berfungsi. Pulihkan dengan `vpn up vpn01`.
-
-**Selesai** bila kedua profil bisa dipakai secara independen. Hanya pengguna menguji 1Browser. Ikuti [uji manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna) sebelum menyimpulkan seluruh trafik browser terisolasi.
+**Dilewati atas pilihan pengguna** · Uji putus-sambung 1Browser sudah dilakukan di PC lokal menurut pengguna. Tidak perlu mengulangnya untuk lanjut ke Tahap 07. Perilaku browser saat proxy VPS putus belum terverifikasi. [Panduan manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna)
 
 ## 07. Autostart dan sambung ulang
 
@@ -102,7 +100,7 @@ Uji di VPS uji pada Tahap 08. Setelah aktivasi, terapkan hanya pengecualian yang
 Gunakan kembali hasil tahap sebelumnya. Catat lingkungan dan versi yang diuji. Jangan sengaja memutus akses produksi untuk mengulang tes lab.
 
 - [ ] Sistem dan DNS melalui VPN utama. Saat tunnel putus, trafik umum terblokir.
-- [ ] Dua profil 1Browser memakai IP VPN masing-masing. Putus satu profil tidak mengganggu profil lain.
+- [ ] Catat hasil penggunaan 1Browser dan batas bukti isolasi VPS sesuai Tahap 06. Tidak perlu mengulang uji putus-sambung.
 - [ ] Direct hanya berlaku sesuai izin. Autostart dan sambung ulang mengikuti pilihan pemilik.
 - [ ] SSH dan XRDP melalui Tailscale tetap berfungsi. Pemulihan melalui konsol dan rollback terbukti.
 - [ ] Pemilik memverifikasi hasil akhir dan mencatat batas yang tersisa.
