@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 04, 3 dari 5 langkah selesai.** Lanjutkan dengan [pemeriksaan dependensi dan CLI](#04-instalasi-vpn-manager).
+**Posisi sekarang · Tahap 05, 0 dari 3 langkah selesai.** Lanjutkan dengan [menyiapkan profil WireGuard](#05-impor-profil-wireguard).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -31,8 +31,8 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
   ```
 
 - [x] Pemilik menjalankan `bash scripts/install.sh` di VPS. Validasi sudoers lulus dan installer melaporkan VPN Manager terpasang.
-- [ ] Jalankan `vpn doctor`. Pastikan dependensi profil SOCKS5 tersedia.
-- [ ] Jalankan `vpn list` dan `vpn status`. Pastikan CLI merespons dan VPN utama belum aktif.
+- [x] `vpn doctor` mendeteksi WireGuard dan namespace jaringan tanpa laporan paket yang kurang.
+- [x] `vpn list` dan `vpn status` menampilkan `No profiles`. Host memakai jaringan bawaan. IPv4 publik belum diukur.
 
 **Selesai** bila CLI siap dan tidak ada dependensi SOCKS5 yang kurang. [Panduan instalasi](QUICK_START.md#1-pasang-di-ubuntu-2404)
 
