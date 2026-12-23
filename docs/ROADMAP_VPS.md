@@ -71,13 +71,13 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 - [x] Pratinjau awal `vpn main vpnmain --dry-run` selesai dengan hasil `Preview blocked`. VPN Manager mendeteksi `nftables.service` aktif atau masih bisa dijalankan. Tidak ada perubahan jaringan.
 - [x] Inventaris awal · `sudo nft list tables` menampilkan `filter`, `nat` dan `mangle` untuk IPv4 dan IPv6. Nama tabel saja belum menunjukkan isi aturan atau konflik iptables lama.
 - [x] `iptables v1.8.10 (nf_tables)` terkonfirmasi. Pemeriksaan tabel lama tidak menampilkan `mangle`. Karena pesan galat disembunyikan, hasil kosong belum memastikan kedua berkas bisa dibaca. Pratinjau berhenti di pemeriksaan layanan sebelum memeriksa aturan.
-- [x] PR #7 membuktikan mask permanen, boot dan pemulihan untuk UFW aktif maupun nonaktif. Di VPS target, UFW inactive, `nftables.service` loaded/inactive/disabled dan `/etc/nftables.conf` memuat `flush ruleset`. [Bukti lab](TESTING.md#firewall-ufw-pr-7)
-- [x] Pratinjau baru di `9583ff9` lulus CI dengan mesh simulasi. Installer sama dengan `a0670ff`. Pembaruan VPS dan verifikasi dua proses `tailscaled` masih menunggu.
+- [x] PR #7 membuktikan mask permanen, boot dan pemulihan untuk UFW aktif maupun nonaktif. Saat inventaris awal VPS, UFW inactive, `nftables.service` loaded/inactive/disabled dan `/etc/nftables.conf` memuat `flush ruleset`. [Bukti lab](TESTING.md#firewall-ufw-pr-7)
+- [x] Pratinjau baru di `9583ff9` lulus CI dengan mesh simulasi. Installer sama dengan `a0670ff`. VPS kemudian diperbarui ke `ee6dfc8` lalu `ad1c784`.
 - [ ] Cek semua penghalang sebelum mengubah unit. Pastikan VPS tidak bergantung pada `nftables.service`, catat keadaan awal, dan ikuti langkah mask serta enable recovery boot dari konsol setelah syarat aktivasi dipenuhi. [Persiapan dan cara membatalkan](QUICK_START.md#persiapan-vps-dari-konsol)
-- [x] Terminal XFCE melalui Remmina menunjukkan `x11 :10.0`. Format DISPLAY didukung. Peluncuran aplikasi Direct masih perlu diuji.
+- [x] Terminal XFCE melalui Remmina menunjukkan `x11 :10.0`. Format DISPLAY didukung.
 - [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
 - [x] Chrome native lulus di VM XFCE/XRDP. VPN Manager mengelola izin forwarding sementara pada kebijakan Docker yang mewakili VPS. [Bukti forwarding otomatis](TESTING.md#forwarding-otomatis-chrome-direct)
-- [ ] Review hasil implementasi Chrome Direct sebelum menggunakannya di VPS.
+- [x] PR #8 selesai ditinjau dan digabung. Setelah pembaruan VPS ke `ad1c784`, VPN utama terverifikasi, perlindungan aktif, kedua SOCKS5 aktif dan ketiga profil memantau sambung ulang.
 - [ ] Dapatkan persetujuan khusus pemilik untuk aktivasi produksi sesuai [PRD](PRD.md#keputusan-terpisah).
 
 ## 09. Aktivasi VPN utama
@@ -86,7 +86,7 @@ Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi 
 
 - [ ] Pertahankan SSH dan XRDP awal. Siapkan konsol provider. Ulangi pratinjau dan pastikan recovery boot `ready`. Timer baru dipasang oleh `--apply` sebelum jaringan berubah.
 - [ ] Pemilik menjalankan `vpn main vpnmain --apply` dan mencatat ID transaksi.
-- [ ] Periksa `vpn status --host-ip`. Pastikan perlindungan aktif, DNS lulus, IP host terverifikasi cocok dengan VPN utama dan dua SOCKS5 tetap independen.
+- [x] Setelah pembaruan, `vpn status --host-ip` menunjukkan perlindungan aktif, DNS lulus, IP host sama dengan VPN utama dan tiga IP profil berbeda.
 - [ ] Pastikan sesi lama responsif. Buka SSH baru dan login XRDP baru melalui IP Tailscale.
 - [ ] Hanya jika semua pemeriksaan lulus sebelum 180 detik, jalankan `vpn confirm ID` dengan ID transaksi yang benar.
 
@@ -96,6 +96,7 @@ Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi 
 
 Uji di VPS uji pada Tahap 08. Setelah aktivasi, terapkan hanya pengecualian yang dibutuhkan pemilik. **Direct memakai IP asli.**
 
+- [x] Pemilik memeriksa IPv4 publik di XFCE pada `ad1c784`. Chrome Direct sekali jalan memakai IP asli VPS dan Chrome biasa memakai IP VPN utama saat keduanya terbuka. Pemeriksaan ini hanya mencakup IPv4 publik.
 - [ ] Gunakan [panduan Direct](QUICK_START.md#7-direct-di-vm-uji) untuk aplikasi native yang didukung, satu IP dan satu subnet yang diizinkan.
 - [ ] Periksa `vpn exclude list`. Uji nonaktifkan, aktifkan dan hapus aturan memakai ID yang benar. Periksa pula sesi lama setelah pencabutan.
 - [ ] Pastikan hanya tujuan yang diizinkan memakai jalur asli. Trafik lain tetap melalui VPN utama, DNS terlindungi dan kedua proxy tetap terisolasi.

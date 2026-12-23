@@ -81,6 +81,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [ ] Buktikan konsol provider independen, kompatibilitas firewall dan pemulihan di VPS uji.
 - [ ] Buktikan sesi dan login baru SSH serta XRDP melalui Tailscale nyata saat aktivasi, putus, sambung ulang dan login baru setelah boot.
 - [x] Jenis sesi XFCE melalui XRDP terkonfirmasi X11 dengan DISPLAY `:10.0`.
+- [x] F08 · Pemilik memverifikasi IPv4 Chrome Direct dan Chrome biasa di [VPS target](ROADMAP_VPS.md#10-exclude-aplikasi-ip-dan-subnet) pada `ad1c784`.
 - [ ] Uji Direct dengan aplikasi target yang didukung di VPS uji.
 - [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan menguji di PC kerja atau VPS aktif.
 
