@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 07.** Lanjutkan dengan [autostart profil yang dipilih](#07-autostart-dan-sambung-ulang). Biarkan `vpnmain` mati.
+**Posisi sekarang · Tahap 08.** Lanjutkan dengan [pratinjau VPN utama](#08-verifikasi-sebelum-aktivasi-vpn-utama). Biarkan `vpnmain` mati.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -58,9 +58,9 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
 
 ## 07. Autostart dan sambung ulang
 
-- [ ] Aktifkan hanya profil yang dipilih, misalnya `vpn autostart vpn01 on`. Ulangi untuk `vpn02` bila diinginkan.
-- [ ] Periksa `vpn autostart vpn01 status --json`. Pastikan `autostart_armed` sesuai pilihan.
-- [ ] Cocokkan perilaku dengan [bukti lab](TESTING.md#tahap-3). Gangguan memicu percobaan terbatas. Putus manual menghentikan percobaan pada boot ini. Gunakan `vpn autostart vpn01 off` jika profil juga harus tetap mati pada boot berikutnya.
+- [x] Pengguna mengaktifkan autostart untuk `vpn01` dan `vpn02`.
+- [x] Status kedua profil di VPS menunjukkan `Autostart: profile` dan `Reconnect: monitoring`. CLI sudah memeriksa timer boot lewat systemd.
+- [x] Gunakan [bukti lab](TESTING.md#tahap-3) untuk boot dan sambung ulang terbatas. Putus manual menghentikan percobaan pada boot ini. Tidak ada uji reboot atau gangguan paksa di VPS produksi.
 
 Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_START.md#8-autostart-dan-sambung-ulang)
 
