@@ -4,14 +4,17 @@
 
 ## Aktif · Cocokkan dengan VPS sebelum mengubah routing
 
-- [ ] Catat dari informasi yang tersedia atau pemeriksaan baca-saja yang diizinkan jenis gateway dan rute, pengelola jaringan, jalur SSH dan desktop, serta jenis sesi XFCE (X11 atau Wayland). Catat penggunaan Docker dan Tailscale jika relevan. Jangan menyalin rahasia. Bila data belum ada, tandai belum diketahui dan lanjutkan pekerjaan independen.
+- [x] Data pengguna · Ubuntu 24.04.5 LTS, satu rute default IPv4 statis melalui gateway LAN privat /24, systemd-networkd dan systemd-resolved aktif. NetworkManager tidak aktif. Gunakan topologi ini di lab. Dukungan gateway publik di luar cakupan VPS ini.
+- [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit UFW aktif. Unit nftables.service inactive dan disabled.
+- [ ] Sebelum aktivasi · Versi sekarang menolak nftables.service yang disabled. Uji kompatibilitas dan prosedur persiapan di lab dengan UFW dan Tailscale. Pertahankan perlindungan firewall, tanpa mask otomatis atau perubahan pada VPS aktif.
+- [ ] Pastikan jalur masuk SSH dan desktop yang dipakai, peran Tailscale dan jenis sesi XFCE. Hasil tty hanya menjelaskan terminal pemeriksaan. Status layanan saja belum membuktikan jalur akses.
 
 ## Syarat merge Tahap 2B.2 dan 2C
 
 Lanjutkan di PR #5. Review atas `0cea092` menerima R1 dan R3. R2 lulus untuk rute publik tambahan yang diuji. Selesaikan hanya poin berikut dan regresi terkait.
 
 - [ ] DNS · Jika pencarian DNS sistem melalui VPN gagal, hentikan sebelum aturan LAN dan Direct. Di VM, uji resolver LAN yang terikat ke antarmuka fisik saat tunnel turun dan tabel guard hilang. Pastikan probe berjalan dan tidak ada paket DNS keluar lewat jalur fisik.
-- [ ] Gateway · Cocokkan pratinjau, aktivasi, upgrade dan boot dengan gateway VPS target. Jika gateway publik diperlukan, dukung dan uji jalur tersebut dalam MVP. Tolak jalur yang belum aman sebelum perubahan. Buktikan instalasi lama tetap utuh jika ditolak. Penolakan gateway target belum memenuhi syarat rilis VPS.
+- [ ] Gateway · Cocokkan pratinjau, aktivasi, upgrade dan boot dengan gateway VPS target. Uji gateway privat statis dan penolakan gateway publik yang belum didukung. Tolak jalur yang belum aman sebelum perubahan. Buktikan instalasi lama tetap utuh jika ditolak. Penolakan gateway target belum memenuhi syarat rilis VPS.
 - [ ] Docker · Uji bridge yang muncul setelah aktivasi. Buktikan trafik umum tidak bocor saat tunnel turun. Jika hanya konektivitas yang gagal, dokumentasikan batasnya dan tunda dukungan dinamis. Pertahankan konektivitas bridge standar yang sudah ada saat aktivasi dan uji restart.
 - [ ] Cocokkan tes unit, integrasi dan VM GitHub Actions dengan kandidat kode gabungan. Tinjau perubahan dan regresi terkait saja. Jika syarat merge di [PRD](PRD.md#keputusan-terpisah) terpenuhi, tutup review teknis. Merge tetap menunggu instruksi pengguna.
 
