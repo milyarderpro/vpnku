@@ -31,7 +31,8 @@ NFTABLES_SERVICE = (
     "systemctl", "show", "--property=LoadState,ActiveState,UnitFileState", "nftables.service",
 )
 ENDPOINT = ("ip", "-j", "-4", "route", "get", "fibmatch", "198.51.100.10")
-DEFAULT_ROUTE = {"dst": "default", "dev": "test-eth", "gateway": "192.0.2.1"}
+DEFAULT_ROUTE = {"dst": "default", "dev": "test-eth", "gateway": "10.0.2.1"}
+LAN_ROUTE = {"dst": "10.0.2.0/24", "dev": "test-eth", "protocol": "kernel", "scope": "link"}
 HOST_LINKS = [{"ifname": "lo", "link_type": "loopback"}, {"ifname": "test-eth"}]
 
 
@@ -69,9 +70,9 @@ class MainPreviewTests(unittest.TestCase):
         self.enterContext(patch.object(commands, "executable", lambda program: program))
         self.enterContext(patch.object(inspection, "executable", lambda program: program))
         self.responses = {
-            ROUTES4: [DEFAULT_ROUTE, {"dst": "192.0.2.0/24", "dev": "test-eth"}],
+            ROUTES4: [DEFAULT_ROUTE, LAN_ROUTE],
             ROUTES6: [{"dst": "::1", "table": "local", "type": "local", "dev": "lo"}],
-            ("ip", "-j", "-4", "route", "show", "table", "main"): [DEFAULT_ROUTE],
+            ("ip", "-j", "-4", "route", "show", "table", "main"): [DEFAULT_ROUTE, LAN_ROUTE],
             ("ip", "-j", "-6", "route", "show", "table", "main"): [],
             RULES4: [*RULES, {"priority": 32767, "src": "all", "table": "default"}],
             ("ip", "-j", "-6", "rule", "show"): RULES,
@@ -260,6 +261,24 @@ class MainPreviewTests(unittest.TestCase):
         applied, code = self.call_admin(["main", "primary", "--apply", "--json"], None)
         self.assertEqual(code, 1)
         self.assertEqual(applied["message"], preview["reasons"][0]["message"])
+
+    def test_unapproved_default_gateway_blocks_preview_and_apply(self):
+        for default in (
+            dict(DEFAULT_ROUTE, gateway="192.0.2.1"),
+            dict(DEFAULT_ROUTE, gateway="10.1.2.1"),
+            dict(DEFAULT_ROUTE, flags=["onlink"]),
+            {"dst": "default", "dev": "test-eth"},
+        ):
+            with self.subTest(default=default), patch.dict(self.responses, {
+                ROUTES4: [default, LAN_ROUTE],
+            }):
+                preview = self.run_cli(code=1)
+                self.assertEqual(preview["checks"]["host_routes"], "gateway_unsupported")
+                applied, code = self.call_admin(["main", "primary", "--apply", "--json"], None)
+                self.assertEqual(code, 1)
+                self.assertEqual(applied["message"], preview["reasons"][0]["message"])
+                self.assertFalse((self.state / "main.json").exists())
+                self.assertFalse((self.state / "recovery.json").exists())
 
     def test_nftables_service_blocks_preview_and_apply(self):
         for active, unit_file in (("active", "enabled"), ("inactive", "disabled"),

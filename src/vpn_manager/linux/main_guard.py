@@ -84,14 +84,8 @@ def local_routes() -> tuple[tuple[str, str], ...]:
         if routes is None:
             raise VpnError("Local routes could not be inspected.")
         for route in routes:
-            network, device = route.get("dst"), route.get("dev")
-            if (
-                isinstance(network, str) and network != "default"
-                and isinstance(device, str) and IFNAME.fullmatch(device)
-                and route.get("protocol") == "kernel" and "gateway" not in route
-                and main_network.private_lan(network)
-            ):
-                entries.append((device, str(ip_network(network))))
+            if (entry := main_network.connected_lan_route(route)) and IFNAME.fullmatch(entry[0]):
+                entries.append(entry)
     return tuple(sorted(set(entries)))
 
 

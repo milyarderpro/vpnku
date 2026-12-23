@@ -11,6 +11,7 @@ from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 BLOCKERS = {
     "host_routes": {
         "conflict": "Conflicting host routes or policy rules.",
+        "gateway_unsupported": "The default gateway must use a connected private LAN on its uplink.",
         "unknown": "Host routes or policy rules could not be verified.",
     },
     "endpoint": {
@@ -67,6 +68,8 @@ def inspect(profile: Profile) -> Host:
     ipv6, uplink_v6 = main_network.routing("-6", tunnel_addresses, tailscale=tailscale)
     if "conflict" in (ipv4, ipv6):
         routes = "conflict"
+    elif "gateway_unsupported" in (ipv4, ipv6):
+        routes = "gateway_unsupported"
     elif "unknown" in (ipv4, ipv6):
         routes = "unknown"
     else:

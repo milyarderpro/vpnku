@@ -49,6 +49,74 @@ def _ordinary_route(route: dict[str, Any]) -> bool:
     )
 
 
+def connected_lan_route(route: dict[str, Any]) -> tuple[str, str] | None:
+    device, network = route.get("dev"), route.get("dst")
+    if (
+        route.get("table", "main") == "main" and route.get("type", "unicast") == "unicast"
+        and route.get("protocol") == "kernel"
+        and not route.keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
+        and isinstance(device, str) and device and isinstance(network, str) and network != "default"
+    ):
+        try:
+            if private_lan(network):
+                return device, str(ip_network(network))
+        except ValueError:
+            pass
+    return None
+
+
+def _default_uplink(
+    family: str, routes: list[dict[str, Any]], approved_lan: set[tuple[str, str]] | None = None,
+) -> tuple[str, str | None]:
+    defaults = [route for route in routes if route.get("dst") == "default"]
+    if len(defaults) > 1:
+        return "conflict", None
+    if not defaults:
+        return ("unknown" if family == "-4" else "no_default"), None
+    route = defaults[0]
+    device = route.get("dev")
+    if not isinstance(device, str) or not device or not _ordinary_route(route):
+        return "conflict", None
+    try:
+        gateway = ip_address(route.get("gateway"))
+    except ValueError:
+        return "gateway_unsupported", None
+    if (
+        gateway.version != int(family[-1]) or "via" in route or "onlink" in route.get("flags", [])
+        or gateway.is_unspecified or getattr(gateway, "scope_id", None) is not None
+    ):
+        return "gateway_unsupported", None
+    # Boot can validate the gateway only through a saved, connected LAN
+    # prefix on this uplink. Reject recursive or off-link gateway routes.
+    for candidate in routes:
+        if not _ordinary_route(candidate):
+            continue
+        if (
+            (lan := connected_lan_route(candidate)) and lan[0] == device
+            and (approved_lan is None or lan in approved_lan) and gateway in ip_network(lan[1])
+        ):
+            return "standard", device
+    return "gateway_unsupported", None
+
+
+def upgrade_gateways_supported(
+    uplinks: tuple[str, ...], local: tuple[tuple[str, str], ...],
+) -> bool:
+    """Check live main-table defaults against the LAN prefixes saved for boot."""
+    approved_lan = set(local)
+    observed_uplinks = set()
+    for family in ("-4", "-6"):
+        routes = rows(["ip", "-j", family, "route", "show", "table", "main"])
+        if routes is None:
+            return False
+        state, device = _default_uplink(family, routes, approved_lan)
+        if device is not None:
+            observed_uplinks.add(device)
+        elif state != "no_default":
+            return False
+    return observed_uplinks == set(uplinks)
+
+
 def routing(
     family: str, addresses: Iterable[str], *, tailscale: bool = False
 ) -> tuple[str, str | None]:
@@ -89,17 +157,14 @@ def routing(
     if not {("local", 0), ("main", 32766)} <= standard:
         return "unknown", None
     tunnel_networks = [ip_interface(address).network for address in addresses]
-    devices = []
     for route in routes:
         table = route.get("table", "main")
         destination = route.get("dst")
         if table not in ("main", "local", "52") or (table == "52" and not tail_rules):
             return "conflict", None
         if destination == "default":
-            device = route.get("dev")
-            if not isinstance(device, str) or not device or not _ordinary_route(route):
+            if table != "main":
                 return "conflict", None
-            devices.append(device)
             continue
         if not isinstance(destination, str):
             return "unknown", None
@@ -122,11 +187,7 @@ def routing(
             return "conflict", None
     if tailscale and version == 4 and not tail_rules:
         return "conflict", None
-    if len(devices) > 1:
-        return "conflict", None
-    if not devices:
-        return ("unknown" if version == 4 else "no_default"), None
-    return "standard", devices[0]
+    return _default_uplink(family, routes)
 
 
 def endpoint_state(

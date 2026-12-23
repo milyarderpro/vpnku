@@ -54,11 +54,20 @@ if [[ -e /var/lib/vpn-manager/main.json || -L /var/lib/vpn-manager/main.json ]];
 import sys
 
 sys.path.insert(0, sys.argv[1])
-from vpn_manager.linux.main_network import nftables_service_state
+from vpn_manager.errors import VpnError
+from vpn_manager.linux.main_network import nftables_service_state, upgrade_gateways_supported
+from vpn_manager.services.main_vpn import require
 
-raise SystemExit(nftables_service_state() != "compatible")
+if nftables_service_state() != "compatible":
+    raise SystemExit("Upgrade blocked. Configured main VPN requires nftables.service to be absent or permanently masked and inactive.")
+try:
+    guard = require().guard
+except (VpnError, OSError):
+    raise SystemExit("Upgrade blocked. Configured main VPN state could not be verified.") from None
+if not upgrade_gateways_supported(guard.uplinks, guard.local):
+    raise SystemExit("Upgrade blocked. The default gateway must use a saved connected private LAN on its uplink.")
 ' "$source_dir/src"; then
-        echo "Upgrade blocked. Configured main VPN requires nftables.service to be absent or permanently masked and inactive. Existing installation retained." >&2
+        echo "Existing installation retained." >&2
         exit 1
     fi
 fi
