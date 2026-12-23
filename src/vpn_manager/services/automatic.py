@@ -151,8 +151,9 @@ def tick(name: str) -> None:
                 main = main_vpn.require()
                 if main.profile != name:
                     return
-                _check(name, state, main_vpn.automatic_healthy(main),
-                       lambda: main_vpn.reconnect(main, profile), immediate=boot)
+                link, healthy = main_vpn.automatic_health(main)
+                _check(name, state, healthy, lambda: main_vpn.reconnect(main, profile),
+                       immediate=boot or not link)
         else:
             if boot and profile.port is not None:
                 proxy.record_request(profile)

@@ -2,6 +2,7 @@ import asyncio
 import os
 import pwd
 import sys
+import time
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, VpnError
@@ -72,10 +73,14 @@ def main() -> int:
     try:
         validate_profile_name(profile)
         if action == "automatic" and not arguments and os.geteuid() == 0:
-            try:
-                automatic.tick(profile)
-            except BusyError:
-                pass  # Retry at the next tick without consuming a reconnect attempt.
+            for delay in (0, 0.5, 1, 2):
+                if delay:
+                    time.sleep(delay)
+                try:
+                    automatic.tick(profile)
+                except BusyError:
+                    continue
+                break
         elif action in {"network-up", "network-down"} and not arguments:
             _network(action, profile)
         elif action in {"socks-host", "socks-namespace"}:

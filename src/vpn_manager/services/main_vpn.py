@@ -184,10 +184,13 @@ def profile_action(action: str, profile: Profile) -> dict[str, Any]:
         return {"main_vpn": _health(state, check_ip=action != "down")}
 
 
-def automatic_healthy(state: MainVPN) -> bool:
-    status = _health(state, check_ip=False)
-    return (
-        status["link_up"] and status["protection"] == "active"
+def automatic_health(state: MainVPN) -> tuple[bool, bool]:
+    index = main_guard.index(state.token)
+    if index is None:
+        return False, False
+    return True, (
+        main_guard.protected(state.guard, state.token, index)
+        and main_guard.routes_match(state.guard)
         and probes.lookup_main_probe(main_guard.DEVICE) is not None
     )
 

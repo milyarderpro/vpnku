@@ -189,7 +189,7 @@ vpn autostart vpnmain status --json
 
 Saat boot, systemd menjalankan profil terpilih setelah jaringan siap. VPN utama memakai endpoint numerik yang disimpan saat aktivasi dan guard tetap berlaku saat endpoint tidak dapat dihubungi. Jika proxy memakai nama endpoint dan DNS host tertahan, proxy bisa memakai alamat terakhir bila sudah pernah disimpan.
 
-Saat koneksi aktif kehilangan link atau gagal menjawab pemeriksaan DNS lewat tunnel, VPN Manager mencoba ulang dengan jeda minimum 20, 40, 80 dan 120 detik. Setelah empat upaya gagal, lihat `vpn autostart PROFIL status`, `vpn logs PROFIL` dan `vpn status`. Gunakan `vpn up PROFIL` untuk memulai percobaan lagi. Proxy yang dihentikan dengan `vpn proxy stop PROFIL` tetap berhenti saat tunnel disambungkan ulang pada boot yang sama.
+VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, percobaan pertama dimulai saat gangguan terdeteksi. Gangguan koneksi lain menunggu pemeriksaan berikutnya setelah jeda 20 detik. Jeda percobaan berikutnya bertambah hingga 120 detik. Setelah empat upaya gagal, lihat `vpn autostart PROFIL status`, `vpn logs PROFIL` dan `vpn status`. Gunakan `vpn up PROFIL` untuk memulai percobaan lagi. Proxy yang dihentikan dengan `vpn proxy stop PROFIL` tetap berhenti saat tunnel disambungkan ulang pada boot yang sama.
 
 `vpn down PROFIL` menghentikan sambung ulang sampai kamu menyambungkan profil lagi atau boot berikutnya. Jika profil juga perlu tetap mati setelah boot, jalankan `vpn autostart PROFIL off` sebelum `vpn down PROFIL`. Untuk VPN utama, kedua perintah ini mempertahankan kill switch. Setelah pelepasan guard, pilihan boot khusus utama tidak menjalankan profil sebagai tunnel terpisah.
 

@@ -50,6 +50,9 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
             nft list ruleset
         }
 
+        # Compare a settled baseline. IPv6 duplicate address detection can
+        # finish between the two snapshots after the virtual uplink comes up.
+        timeout 10s bash -c "while ip -6 addr show tentative | grep -q tentative; do sleep 0.1; done"
         snapshot > "$2/before"
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
@@ -145,7 +148,8 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         test ! -e /etc/systemd/system/vpn-manager-auto@.timer
         cmp "$2/settings" /etc/vpn-manager/settings.json
         grep -qx fixture /etc/vpn-manager/profiles/preserved
-        snapshot | cmp "$2/before"
+        snapshot > "$2/after-uninstall"
+        diff -u "$2/before" "$2/after-uninstall"
         SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh"
         echo "Lulus: instalasi, upgrade, uninstall, izin, unit dan snapshot jaringan."
     ' vpn-manager-test "$repo" "$scratch"

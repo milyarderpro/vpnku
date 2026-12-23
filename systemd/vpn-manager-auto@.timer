@@ -5,6 +5,7 @@ Description=VPN Manager connection checks for %i
 OnActiveSec=15s
 OnUnitInactiveSec=20s
 AccuracySec=1s
+RandomizedDelaySec=3s
 
 [Install]
 WantedBy=timers.target

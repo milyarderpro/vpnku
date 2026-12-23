@@ -216,10 +216,15 @@ def scenarios(
     ssh("sudo ip -n vpm-lab-a link delete vpm-lab-a")
     ssh(proxy_check.format(1081, "1.1.1.1"))
     wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null 2>/dev/null")
-    ssh("sudo ip link delete vpmmain0")
-    mesh_check(existing=True)
-    ssh(f"{SCRIPT} link-loss")
-    no_leak(tap, "admin survives link loss while host and Docker remain blocked")
+    endpoint = fixtures.TRANSPORT_IPS[2] + "/32"
+    fixtures.ip("addr", "del", endpoint, "dev", "tap0")
+    try:
+        ssh("sudo ip link delete vpmmain0")
+        mesh_check(existing=True)
+        ssh(f"{SCRIPT} link-loss")
+        no_leak(tap, "admin survives link loss while host and Docker remain blocked")
+    finally:
+        fixtures.ip("addr", "add", endpoint, "dev", "tap0")
     try:
         # Wait without acquiring the CLI's profile lock on every poll.
         wait_for("ip link show vpmmain0 >/dev/null 2>&1", seconds=65)
