@@ -74,11 +74,18 @@ fi
 
 owned_cli() {
     local installed_manifest=/var/lib/vpn-manager/installed.sha256
-    if [[ -f "$installed_manifest" ]]; then
-        awk '$2 == "/usr/local/bin/vpn"' "$installed_manifest" | sha256sum --check --status
-    else
+    local checksum file
+    if [[ ! -f "$installed_manifest" ]]; then
         cmp -s "$source_dir/scripts/vpn" /usr/local/bin/vpn
+        return
     fi
+    while read -r checksum file; do
+        if [[ "$file" == /usr/local/bin/vpn ]]; then
+            printf '%s  %s\n' "$checksum" "$file" | sha256sum --check --status
+            return
+        fi
+    done < "$installed_manifest"
+    return 1
 }
 
 # The public CLI name can belong to another application.

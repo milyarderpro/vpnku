@@ -22,6 +22,9 @@ diagnose_failure() {
             -p StartLimitIntervalUSec -p StartLimitBurst docker.service
         journalctl -b -u docker.service -u docker.socket -u containerd.service --no-pager -n 100
         timeout 5s docker ps -a
+        if [[ $phase == direct ]]; then
+            journalctl -b --no-pager -n 80 -u 'vpn-manager-vpd*' -u 'vpn-manager-direct-cleanup@*'
+        fi
         ip -4 rule show
         ip -4 route show table all
         conntrack -L -p icmp --orig-dst "$target"
@@ -192,7 +195,8 @@ case "$1" in
         chpasswd
         ufw allow from 10.0.2.2 to 10.0.2.15 port 41641 proto udp
         ufw allow in on tailscale0 from 100.64.10.2 to 100.64.10.1 port 22,3389 proto tcp
-        systemctl enable --now lab-mesh.service xrdp.service
+        systemctl enable --now lab-mesh.service
+        systemctl enable --now xrdp-sesman.service xrdp.service
         ;;
     firewall-reload)
         ufw reload

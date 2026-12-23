@@ -43,8 +43,13 @@ def wait_for(command: str, *, seconds: int = 65) -> None:
 
 def mesh_check(existing: bool = False) -> None:
     ssh("true", mesh=True)
-    with socket.create_connection(("100.64.10.1", 3389), timeout=5):
-        pass
+    try:
+        with socket.create_connection(("100.64.10.1", 3389), timeout=5):
+            pass
+    except OSError:
+        print(ssh("ss -Hltn; sudo journalctl -b -u xrdp -u xrdp-sesman --no-pager -n 50"),
+              flush=True)
+        raise
     if existing:
         subprocess.run(
             ["ssh", "-S", str(LAB / "mesh-ssh"), "-O", "check", "ubuntu@100.64.10.1"],
@@ -52,6 +57,14 @@ def mesh_check(existing: bool = False) -> None:
         )
         ssh("true", mesh=True, control=True)
         ssh("ss -Htn state established sport = :3389 | grep -Ff /home/ubuntu/lab-rdp-peer")
+
+
+def wait_for_xrdp() -> None:
+    try:
+        wait_for("ss -Hltn sport = :3389 | grep -q :3389", seconds=25)
+    except RuntimeError:
+        print(ssh("sudo journalctl -b -u xrdp -u xrdp-sesman --no-pager -n 50"), flush=True)
+        raise
 
 
 def start_desktop(stack: ExitStack, password: str) -> None:
@@ -77,6 +90,7 @@ def start_desktop(stack: ExitStack, password: str) -> None:
 def start_mesh_session(stack: ExitStack, password: str) -> None:
     ssh(f"{SCRIPT} mesh-start", f"ubuntu:{password}\n".encode())
     wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
+    wait_for_xrdp()
     mesh_check()
     master = subprocess.Popen(
         ["ssh", "-M", "-S", str(LAB / "mesh-ssh"), "-i", "owner", "-o", "BatchMode=yes",
@@ -227,6 +241,7 @@ def scenarios(
     try:
         reboot(vm)
         wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
+        wait_for_xrdp()
         mesh_check()
         start_desktop(stack, password)
         wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
