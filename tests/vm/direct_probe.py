@@ -70,10 +70,15 @@ def verify_window(uid: int, owner: str, environment: dict[str, str]) -> None:
         time.sleep(0.3)
     else:
         raise AssertionError("Direct window was not displayed in the XRDP desktop")
+    exit_seen = None
     for _ in range(50):
         if direct.interface() is None:
             assert not namespace.resources_present(name)
+            seconds = 0 if exit_seen is None else time.monotonic() - exit_seen
+            print(f"PASS X11 Direct cleanup after {seconds:.1f}s", flush=True)
             return
+        if exit_seen is None and not direct.running(name):
+            exit_seen = time.monotonic()
         time.sleep(1)
     raise AssertionError("Direct namespace was not cleaned up after normal exit")
 

@@ -15,7 +15,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab'))
+       github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab' ||
+        github.head_ref == 'codex/direct-chrome'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -37,10 +38,10 @@ jobs:
           git archive HEAD | sudo tar -x -C "$lab"
           echo "lab=$lab" >> "$GITHUB_OUTPUT"
 
-      - name: Main VPN preview and recovery unit tests
+      - name: Unit tests
         env:
-          PYTHONPATH: src:tests/unit
-        run: /usr/bin/python3 -B -m unittest test_main_preview test_main_guard test_main_vpn
+          PYTHONPATH: src
+        run: /usr/bin/python3 -B -m unittest discover -s tests/unit
 
       # Both scripts require private mount and network namespaces before making changes.
       - name: Installer and recovery units

@@ -9,6 +9,7 @@ import struct
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -24,17 +25,17 @@ REAL = os.environ.get("LAB_UFW") == "inactive"
 
 def ssh(
     command: str, data: bytes | None = None, *, code: int = 0, mesh: bool = False,
-    control: bool = False,
+    control: bool = False, timeout: int = 70,
 ) -> str:
     result = subprocess.run(
         ["ssh", "-i", "owner", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
          "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={LAB}/hosts",
          *(["-S", str(LAB / "mesh-ssh")] if control else []),
-         "ubuntu@100.64.10.1" if mesh else GUEST, command], check=False, input=data, stdout=subprocess.PIPE, timeout=70,
+         "ubuntu@100.64.10.1" if mesh else GUEST, command], check=False, input=data, stdout=subprocess.PIPE, timeout=timeout,
     )
     output = result.stdout.decode().strip()
     if result.returncode != code:
-        print(output[-1200:])
+        print(output[-4000:])
         raise RuntimeError(f"Guest command failed: {command}")
     return output
 
@@ -155,9 +156,10 @@ def reboot(vm: pexpect.spawn, *, expect_lan: bool = True) -> None:
         vm.expect_exact("BOOT_LAN_READY", timeout=40)
 
 
-def packets(tap: socket.socket) -> set[int]:
+def packets(tap: socket.socket, *, chrome_dns: bool = False) -> set[int]:
     """Include every inbound guest packet since the last check, including boot."""
     sizes = set()
+    chrome_query = False
     while True:
         try:
             packet, address = tap.recvfrom(65535)
@@ -165,6 +167,7 @@ def packets(tap: socket.socket) -> set[int]:
             # Linux SOL_PACKET / PACKET_STATISTICS returns received and dropped counts.
             _, dropped = struct.unpack("II", tap.getsockopt(263, 6, 8))
             assert dropped == 0, "Incomplete TAP observation"
+            assert not chrome_dns or chrome_query, "Missing Chrome Direct DNS query on the uplink"
             return sizes
         if address[2] == socket.PACKET_OUTGOING or packet[12:14] != b"\x08\x00":
             continue
@@ -175,6 +178,8 @@ def packets(tap: socket.socket) -> set[int]:
             sizes.add(size)
         if packet[23] in (6, 17) and packet[36:38] == b"\x00\x35":
             sizes.add(0)
+            if b"\x06direct\x05ipify\x03org\x00" in packet.lower():
+                chrome_query = True
 
 
 def no_leak(tap: socket.socket, stage: str) -> None:
@@ -271,11 +276,35 @@ def scenarios(
     ssh("vpn confirm " + added["transaction_id"])
     ssh("vpn exclude remove " + str(added["exclusions"][-1]["id"]))
     no_leak(tap, "SSH across overlapping Direct subnet")
-    ssh(f"{SCRIPT} direct")
-    observed = packets(tap)
-    assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
-    print("PASS native Direct window and cleanup in XRDP XFCE, with separate DNS and HTTPS",
-          flush=True)
+    if REAL:
+        print(ssh(f"{SCRIPT} direct-chrome-blocked"), flush=True)
+        no_leak(tap, "external firewall blocks Direct without physical DNS or HTTPS")
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            chrome = executor.submit(ssh, f"{SCRIPT} direct-chrome-allowed", timeout=155)
+            try:
+                wait_for("test -e /run/vpn-lab-chrome-ready")
+            except RuntimeError:
+                if chrome.done():
+                    chrome.result()
+                raise
+            mesh_check(existing=True)
+            fresh_login("chromelive")
+            ssh("sudo touch /run/vpn-lab-chrome-checked")
+            print(chrome.result(), flush=True)
+        observed = packets(tap, chrome_dns=True)
+        assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
+        print("PASS real Chrome Direct DNS on the physical TAP", flush=True)
+        ssh(f"{SCRIPT} direct-chrome-finish")
+        for port, address in ((1080, "8.8.8.8"), (1081, "1.1.1.1")):
+            ssh(proxy_check.format(port, address))
+        mesh_check(existing=True)
+        fresh_login("chrome")
+    else:
+        print(ssh(f"{SCRIPT} direct"), flush=True)
+        observed = packets(tap)
+        assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
+        print("PASS native Direct window and cleanup in XRDP XFCE, with separate DNS and HTTPS",
+              flush=True)
     ssh(f"{SCRIPT} late-bridge-start")
     no_leak(tap, "new Docker bridge uses tunnel NAT but loses the return path")
     ssh("vpn down primary")

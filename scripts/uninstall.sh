@@ -37,7 +37,7 @@ if ! flock -n 9 || ! flock -n 8 || [[ -e "$state/recovery.json" ]]; then
     echo "VPN recovery pending or busy. Resolve it before uninstalling." >&2
     exit 4
 fi
-if [[ -e "$state/main.json" || -e "$runtime/direct.json" ]]; then
+if [[ -e "$state/main.json" || -e "$runtime/direct.json" || -e "$state/direct-forward.json" ]]; then
     echo "Release main protection explicitly from the local console before uninstalling." >&2
     exit 1
 fi

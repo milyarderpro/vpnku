@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from dataclasses import asdict, replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_profiles import wireguard_fixture
@@ -166,7 +167,7 @@ class DirectTests(unittest.TestCase):
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
-    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", direct.Desktop(())))
+    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(())))
     @patch.object(direct, "launch")
     @patch.object(systemd, "service_state", return_value="inactive")
     def test_same_launcher_and_stop_on_disable(self, service, launch, prepare, create, remove):
@@ -190,7 +191,7 @@ class DirectTests(unittest.TestCase):
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
-    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", direct.Desktop(())))
+    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(())))
     @patch.object(direct, "launch", side_effect=VpnError("start failed"))
     @patch.object(systemd, "service_state", return_value="inactive")
     def test_launch_failure_rolls_back(self, service, launch, prepare, create, remove):
@@ -199,6 +200,72 @@ class DirectTests(unittest.TestCase):
         self.assertIsNone(main_vpn.current().guard.app)
         self.assertIsNone(self.firewall.call_args.args[0].app)
         remove.assert_called_once_with(NAME)
+
+
+class ForwardingTests(unittest.TestCase):
+    def setUp(self):
+        self.docker = [
+            "-P FORWARD DROP", "-A FORWARD -j DOCKER-USER",
+            "-A FORWARD -j DOCKER-FORWARD", "-A FORWARD -j ts-forward",
+        ]
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.journal = self.root / "direct-forward.json"
+        self.enterContext(patch.object(config, "STATE_DIR", self.root))
+        self.enterContext(patch.object(direct, "interface", return_value=NAME))
+        self.enterContext(patch.object(namespace, "namespace_exists", return_value=True))
+        self.chain = self.enterContext(patch.object(direct, "_forward_chain", return_value=self.docker))
+        self.iptables = self.enterContext(patch.object(direct, "_iptables"))
+        self.batch = self.enterContext(patch.object(direct, "run"))
+        self.iptables.return_value = SimpleNamespace(stdout=b"-N DOCKER-USER\n", returncode=0)
+
+    def test_append_exact_pair_with_durable_ownership(self):
+        self.chain.side_effect = [self.docker, [*self.docker, "out", "reply"]]
+
+        def apply(args, *, data):
+            self.assertEqual(config.read_json(self.journal), {"name": NAME, "uplink": "ens34"})
+            self.assertEqual(args, ["iptables-nft-restore", "--wait", "3", "--noflush"])
+            rows = data.decode().splitlines()
+            self.assertEqual(rows[0], "*filter")
+            self.assertEqual(rows[-1], "COMMIT")
+            self.assertIn(f"-A FORWARD -i {NAME} -o ens34 -s {direct.PEER}/32 ", rows[1])
+            self.assertIn(f"-A FORWARD -i ens34 -o {NAME} -d {direct.PEER}/32 ", rows[2])
+            self.assertIn("--ctstate ESTABLISHED,RELATED --ctdir REPLY", rows[2])
+            self.assertIn(f"--comment vpn-manager-direct-{NAME}", rows[1])
+            self.assertNotIn("vpd+", data.decode())
+
+        self.batch.side_effect = apply
+        direct.allow_forwarding(NAME, "ens34")
+        self.batch.assert_called_once()
+
+    def test_foreign_forwarding_policy_is_untouched(self):
+        self.chain.return_value = [*self.docker, "-A FORWARD -j ufw-user-forward"]
+        direct.allow_forwarding(NAME, "ens34")
+        self.chain.return_value = self.docker
+        self.iptables.return_value.stdout += b"-A DOCKER-USER -j DROP\n"
+        direct.allow_forwarding(NAME, "ens34")
+        self.batch.assert_not_called()
+        self.assertFalse(self.journal.exists())
+
+    def test_recover_durable_record_after_runtime_loss_and_retry(self):
+        config.write_json(self.journal, {"name": NAME, "uplink": "ens34"})
+        self.batch.side_effect = VpnError("external update")
+        with self.assertRaises(VpnError):
+            direct.remove_forwarding()
+        self.assertTrue(self.journal.exists())
+        self.batch.side_effect = None
+        direct.remove_forwarding()
+        data = self.batch.call_args.kwargs["data"].decode()
+        self.assertEqual(data.count("-D FORWARD"), 2)
+        self.assertEqual(data.count(f"--comment vpn-manager-direct-{NAME}"), 2)
+        self.assertNotIn("-A FORWARD", data)
+        self.assertFalse(self.journal.exists())
+
+    def test_reject_journal_for_different_session(self):
+        config.write_json(self.journal, {"name": NAME, "uplink": "ens34"})
+        with self.assertRaises(VpnError):
+            direct.remove_forwarding("vpd" + "b" * 12)
+        self.assertTrue(self.journal.exists())
+        self.batch.assert_not_called()
 
 
 class NetworkTests(unittest.TestCase):
@@ -260,6 +327,30 @@ class NetworkTests(unittest.TestCase):
     @patch.object(config, "owner_uid", return_value=1000)
     @patch.object(namespace, "namespace_exists", return_value=True)
     @patch.object(systemd, "service_state", return_value="active")
+    @patch.object(direct.probes, "verify_direct")
+    @patch.object(direct, "run")
+    def test_chrome_isolated_profile(self, run, verify, service, exists, owner):
+        direct.application("chrome")
+        direct.launch(NAME, 1000, "chrome", direct.Desktop(()))
+        verify.assert_called_once()
+        self.assertIn("--property=RestrictNamespaces=~net", verify.call_args.args[0])
+        args = run.call_args.args[0]
+        self.assertIn("--uid=1000", args)
+        self.assertIn("--property=NoNewPrivileges=yes", args)
+        self.assertIn("--property=SystemCallFilter=~setns:EPERM", args)
+        self.assertNotIn("--property=RestrictNamespaces=~net", args)
+        self.assertIn("--property=NetworkNamespacePath=/run/netns/" + NAME, args)
+        self.assertIn("--property=RuntimeDirectory=" + NAME, args)
+        self.assertEqual(args[args.index("--") + 1:], [
+            "/opt/google/chrome/chrome", "--user-data-dir=/run/" + NAME,
+            "--no-first-run", "--no-default-browser-check",
+        ])
+        with self.assertRaises(InputError):
+            direct.application("chrome --no-sandbox")
+
+    @patch.object(config, "owner_uid", return_value=1000)
+    @patch.object(namespace, "namespace_exists", return_value=True)
+    @patch.object(systemd, "service_state", return_value="active")
     @patch.object(direct, "run")
     def test_no_launch_without_dns_and_https(self, run, service, exists, owner):
         with patch("vpn_manager.linux.probes._read") as read:
@@ -298,7 +389,7 @@ class NetworkTests(unittest.TestCase):
     @patch.object(direct, "run")
     def test_only_physical_dns(self, run, rows):
         run.return_value.stdout = b"Link 7 (eth0): 127.0.0.53 192.168.1.1"
-        self.assertEqual(direct._resolver(("eth0",)), "192.168.1.1")
+        self.assertEqual(direct._resolver(("eth0",)), ("eth0", "192.168.1.1"))
         run.assert_called_once_with(["resolvectl", "dns", "eth0"])
         run.return_value.stdout = b"Link 7 (eth0): 127.0.0.53 ::1"
         with self.assertRaises(VpnError):

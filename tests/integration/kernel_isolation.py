@@ -79,7 +79,11 @@ class PublicIPServer(http.server.ThreadingHTTPServer):
 class PublicIP(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         body = TEST_PUBLIC_IPS[self.server.marker].encode() + b"\n"
+        if self.path == "/chrome-lab":
+            title = f"VPN lab {self.server.marker} {body.decode().strip()}"
+            body = f"<title>{title}</title><p>{title}</p>".encode()
         self.send_response(200)
+        self.send_header("Content-Type", "text/html" if self.path == "/chrome-lab" else "text/plain")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -507,7 +511,7 @@ def _assert_guarded(ports: list[int]) -> None:
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
-    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, direct.Desktop(()))),
+    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, "eth0", direct.Desktop(()))),
           patch.object(direct, "launch"), patch.object(systemd, "change_services")):
         report, code = run_cli(store, "exclude", "add", "app", "firefox")
         assert code == 0, report

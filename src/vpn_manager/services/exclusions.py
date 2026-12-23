@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import direct, main_guard
+from vpn_manager.linux import direct, main_guard, main_network
 from vpn_manager.services import recovery
 from vpn_manager.services.profiles import Profile, ProfileStore
 
@@ -219,8 +219,11 @@ def restore(snapshot: dict[str, Any]) -> None:
     )
     index = main_guard.index(state.token, up_only=False)
     _install(replace(state, guard=possible), guard, index)
-    if launch and state.guard.app:
-        direct.stop(launch)
+    if launch:
+        if state.guard.app:
+            direct.stop(launch)
+        else:
+            direct.remove_forwarding(launch)
     _save(before)
 
 
@@ -253,7 +256,12 @@ def _launch(
         stop_app(state)
         state = replace(state, guard=replace(state.guard, app=None))
     index = _verified(state)
-    name, uid, dns, session = direct.prepare(target, state.guard.uplinks, environment)
+    direct.remove_forwarding()
+    if target == "chrome" and not main_network.upgrade_gateways_supported(
+        state.guard.uplinks, state.guard.local,
+    ):
+        raise VpnError("Direct needs a verified IPv4 uplink.")
+    name, uid, dns, uplink, session = direct.prepare(target, state.guard.uplinks, environment)
     snapshot = {
         "token": state.token,
         "before": asdict(rules),
@@ -266,6 +274,8 @@ def _launch(
         guard = replace(state.guard, app=name)
         _install(state, guard, index)
         _verified(replace(state, guard=guard))
+        if target == "chrome":
+            direct.allow_forwarding(name, uplink)
         direct.launch(name, uid, target, session)
         return {"application": target, "warning": WARNING}
 

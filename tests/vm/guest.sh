@@ -23,8 +23,9 @@ diagnose_failure() {
             -p StartLimitIntervalUSec -p StartLimitBurst docker.service
         journalctl -b -u docker.service -u docker.socket -u containerd.service --no-pager -n 100
         timeout 5s docker ps -a
-        if [[ $phase == direct ]]; then
+        if [[ $phase == direct* ]]; then
             journalctl -b --no-pager -n 80 -u 'vpn-manager-vpd*' -u 'vpn-manager-direct-cleanup@*'
+            journalctl -k -b --no-pager -g 'apparmor.*(chrome|userns)|chrome.*(segfault|trap)'
         fi
         ip -4 rule show
         ip -4 route show table all
@@ -354,6 +355,43 @@ case "$1" in
         test "$(mapping 51204 late-canary)" = 10.0.2.15
         docker rm -f late-canary >/dev/null
         docker network rm late >/dev/null
+        ;;
+    direct-chrome-blocked)
+        docker stop canary >/dev/null
+        test -z "$(docker ps -q)"
+        iptables --version | grep -F '(nf_tables)'
+        expected_forward=$'-P FORWARD DROP\n-A FORWARD -j DOCKER-USER\n-A FORWARD -j DOCKER-FORWARD\n-A FORWARD -j ts-forward'
+        forward=$(iptables -S FORWARD)
+        test "$forward" = "$expected_forward"
+        printf '%s\n' "$forward"
+        docker_user=$(iptables -S DOCKER-USER)
+        [[ $docker_user == '-N DOCKER-USER' || $docker_user == $'-N DOCKER-USER\n-A DOCKER-USER -j RETURN' ]]
+        printf '%s\n' "$docker_user"
+        # This separate policy must still block traffic after VPN Manager allows it.
+        nft -f - <<'NFT'
+table inet vpn_lab_direct_block {
+    chain forward {
+        type filter hook forward priority 10; policy accept;
+        ip saddr 198.18.255.250 counter drop
+    }
+}
+NFT
+        trap 'nft delete table inet vpn_lab_direct_block' EXIT
+        PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py blocked
+        nft list chain inet vpn_lab_direct_block forward | grep -E 'counter packets [1-9][0-9]*'
+        test "$(iptables -S FORWARD)" = "$forward"
+        test "$(iptables -S DOCKER-USER)" = "$docker_user"
+        ;;
+    direct-chrome-allowed)
+        forward=$(iptables -S FORWARD)
+        docker_user=$(iptables -S DOCKER-USER)
+        PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py allowed
+        test "$(iptables -S FORWARD)" = "$forward"
+        test "$(iptables -S DOCKER-USER)" = "$docker_user"
+        echo "PASS original Docker chains and FORWARD DROP after Chrome Direct"
+        ;;
+    direct-chrome-finish)
+        docker start canary >/dev/null
         ;;
     direct)
         # Only the disposable guest changes its Docker policy, never VPN Manager.

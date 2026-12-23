@@ -8,13 +8,40 @@ apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
     nftables wireguard-tools openssh-server curl ufw microsocks \
     xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils
+if [[ ${1:-active} == inactive ]]; then
+    apt-get install -y --no-install-recommends gnupg
+    # Scope APT trust to Google's Chrome repository and verify the primary key.
+    curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /root/chrome-signing.pub
+    export GNUPGHOME=/root/chrome-gnupg
+    install -d -m 0700 "$GNUPGHOME"
+    gpg --batch --import /root/chrome-signing.pub
+    gpg --batch --export EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796 >/usr/share/keyrings/lab-chrome.gpg
+    test -s /usr/share/keyrings/lab-chrome.gpg
+    unset GNUPGHOME
+    echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/lab-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main' \
+        >/etc/apt/sources.list.d/google-chrome.list
+    apt-get -o Acquire::Retries=3 update
+    apt-get install -y --no-install-recommends google-chrome-stable libnss3-tools xdotool
+    google-chrome-stable --version
+fi
 adduser xrdp ssl-cert
 sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
 SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
-# The first isolated boot exercises the Ubuntu service with a global flush.
-printf 'flush ruleset\ntable inet vpn_lab_external {}\n' >/etc/nftables.conf
+# Exercise the service on boot, reload and stop using only fixture tables.
+cat >/etc/nftables.conf <<'NFT'
+destroy table inet vpn_lab_external
+destroy table inet vpn_lab_reload
+table inet vpn_lab_external {}
+NFT
+install -d /etc/systemd/system/nftables.service.d
+cat >/etc/systemd/system/nftables.service.d/lab.conf <<'UNIT'
+[Service]
+ExecStop=
+ExecStop=/usr/sbin/nft destroy table inet vpn_lab_external
+UNIT
+systemctl daemon-reload
 systemctl enable vpn-manager-recovery-boot.service nftables.service ssh.service
 systemctl disable docker.service docker.socket
 # Use a fixed address on the independent TAP after provisioning.

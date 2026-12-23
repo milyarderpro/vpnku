@@ -20,13 +20,14 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab'))
+       github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab' ||
+        github.head_ref == 'codex/direct-chrome'))
     strategy:
       fail-fast: false
       matrix:
         ufw: [active, inactive]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -41,7 +42,7 @@ jobs:
         env:
           LAB_UFW: ${{ matrix.ufw }}
         run: bash tests/vm/provision.sh
-      - name: Verify boot, recovery, DNS, SSH and Docker
+      - name: Verify boot, recovery, DNS, SSH, Docker and Direct
         run: |
           cd "$LAB"
           if [[ $ACCEL == kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi

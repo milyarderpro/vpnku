@@ -76,7 +76,8 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 - [ ] Cek semua penghalang sebelum mengubah unit. Pastikan VPS tidak bergantung pada `nftables.service`, catat keadaan awal, dan ikuti langkah mask serta enable recovery boot dari konsol setelah syarat aktivasi dipenuhi. [Persiapan dan cara membatalkan](QUICK_START.md#persiapan-vps-dari-konsol)
 - [x] Terminal XFCE melalui Remmina menunjukkan `x11 :10.0`. Format DISPLAY didukung. Peluncuran aplikasi Direct masih perlu diuji.
 - [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
-- [ ] Gunakan bukti lab untuk Direct IP dan subnet. Untuk Direct aplikasi, buktikan aplikasi native yang akan dipakai dengan sesi XFCE dan kebijakan forwarding yang mewakili target. [Verifikasi Direct](QUICK_START.md#7-direct-di-vm-uji)
+- [x] Chrome native lulus di VM XFCE/XRDP. VPN Manager mengelola izin forwarding sementara pada kebijakan Docker yang mewakili VPS. [Bukti forwarding otomatis](TESTING.md#forwarding-otomatis-chrome-direct)
+- [ ] Review hasil implementasi Chrome Direct sebelum menggunakannya di VPS.
 - [ ] Dapatkan persetujuan khusus pemilik untuk aktivasi produksi sesuai [PRD](PRD.md#keputusan-terpisah).
 
 ## 09. Aktivasi VPN utama
