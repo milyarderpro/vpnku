@@ -9,6 +9,7 @@ import struct
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -277,8 +278,19 @@ def scenarios(
     no_leak(tap, "SSH across overlapping Direct subnet")
     if REAL:
         print(ssh(f"{SCRIPT} direct-chrome-blocked"), flush=True)
-        no_leak(tap, "Docker default blocks Direct without physical DNS or HTTPS")
-        print(ssh(f"{SCRIPT} direct-chrome-allowed", timeout=155), flush=True)
+        no_leak(tap, "external firewall blocks Direct without physical DNS or HTTPS")
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            chrome = executor.submit(ssh, f"{SCRIPT} direct-chrome-allowed", timeout=155)
+            try:
+                wait_for("test -e /run/vpn-lab-chrome-ready")
+            except RuntimeError:
+                if chrome.done():
+                    chrome.result()
+                raise
+            mesh_check(existing=True)
+            fresh_login("chromelive")
+            ssh("sudo touch /run/vpn-lab-chrome-checked")
+            print(chrome.result(), flush=True)
         observed = packets(tap, chrome_dns=True)
         assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
         print("PASS real Chrome Direct DNS on the physical TAP", flush=True)

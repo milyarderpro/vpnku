@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import pwd
+import signal
 import subprocess
 import sys
 import time
@@ -12,6 +13,10 @@ from pathlib import Path
 
 from vpn_manager import config
 from vpn_manager.linux import direct, namespace
+
+FORWARD_JOURNAL = config.STATE_DIR / "direct-forward.json"
+ADMIN_READY = Path("/run/vpn-lab-chrome-ready")
+ADMIN_CHECKED = Path("/run/vpn-lab-chrome-checked")
 
 
 def wait_for(check, description: str, seconds: int = 15):
@@ -135,12 +140,19 @@ class ChromeLab:
         return hashlib.sha256((self.profile / "Default/Preferences").read_bytes()).digest()
 
 
+def forwarding_rules() -> list[str]:
+    return subprocess.check_output(
+        ["iptables", "-w", "3", "-S", "FORWARD"], text=True, timeout=5,
+    ).splitlines()
+
+
 def cleaned(name: str) -> None:
     start = time.monotonic()
     wait_for(
         lambda: not direct.interface() and not namespace.resources_present(name)
-        and not Path("/run", name).exists(),
-        "Direct namespace or temporary profile remains",
+        and not Path("/run", name).exists() and not FORWARD_JOURNAL.exists()
+        and all(name not in rule for rule in forwarding_rules()),
+        "Direct namespace, temporary profile or forwarding rules remain",
         seconds=45,
     )
     print(f"PASS Direct cleanup after {time.monotonic() - start:.1f}s", flush=True)
@@ -186,6 +198,24 @@ def verify_direct(lab: ChromeLab) -> tuple[str, str]:
     assert (process / "root/run" / name).stat().st_uid == lab.uid
     assert os.readlink(process / "exe") == "/opt/google/chrome/chrome"
     assert f"--user-data-dir=/run/{name}".encode() in (process / "cmdline").read_bytes().split(b"\0")
+    uplink = subprocess.check_output(
+        ["ip", "-j", "-4", "route", "show", "table", "main", "default"], text=True, timeout=5,
+    )
+    (route,) = json.loads(uplink)
+    device = route["dev"]
+    tag = ["-m", "comment", "--comment", f"vpn-manager-direct-{name}", "-j", "ACCEPT"]
+    subprocess.run(
+        ["iptables", "-C", "FORWARD", "-i", name, "-o", device, "-s", "198.18.255.250/32",
+         "-m", "conntrack", "--ctstate", "NEW,ESTABLISHED,RELATED", *tag],
+        check=True, timeout=5,
+    )
+    subprocess.run(
+        ["iptables", "-C", "FORWARD", "-i", device, "-o", name, "-d", "198.18.255.250/32",
+         "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "--ctdir", "REPLY", *tag],
+        check=True, timeout=5,
+    )
+    assert len([line for line in forwarding_rules() if "vpn-manager-direct-" in line]) == 2
+    assert config.read_json(FORWARD_JOURNAL) == {"name": name, "uplink": device}
     window = lab.window(pid)
     lab.visit(window, "direct", "VPN lab host 9.9.9.9")
     wait_for(lambda: sandboxed(pid, processes), "Chrome renderer sandbox not verified")
@@ -201,7 +231,10 @@ def main() -> None:
         assert not direct.interface() and not lab.ordinary_pid()
         assert not list(namespace.NETNS_DIR.glob("vpd*"))
         assert not list(Path("/run").glob("vpd*"))
-        print("PASS Docker default forwarding blocks Chrome Direct before launch", flush=True)
+        assert not FORWARD_JOURNAL.exists()
+        assert all("vpn-manager-direct-" not in rule for rule in forwarding_rules())
+        print("PASS external nft drop blocks Direct and failed launch removes both allow rules",
+              flush=True)
         return
 
     print(lab.command("google-chrome-stable", "--version").stdout.strip(), flush=True)
@@ -245,6 +278,8 @@ def main() -> None:
         lab.close(ordinary)
     wait_for(lambda: not lab.ordinary_pid(), "Ordinary Chrome did not close")
     digest = lab.profile_digest()
+    ADMIN_READY.touch()
+    wait_for(ADMIN_CHECKED.exists, "Mesh admin check did not finish during Chrome Direct", 45)
     lab.vpn("exclude", "disable", identifier)
     cleaned(name)
     lab.vpn("exclude", "launch", identifier, refusal="An enabled app rule is required")
@@ -256,6 +291,32 @@ def main() -> None:
     assert before == lab.vpn("exclude", "list")["exclusions"]
     assert digest == lab.profile_digest()
     print("PASS add, launch, disable, enable and remove Chrome rule", flush=True)
+
+    lab.vpn("run", "direct", "chrome")
+    name, pid, _ = session()
+    os.kill(pid, signal.SIGKILL)
+    cleaned(name)
+    print("PASS forwarding and namespace cleanup after Chrome crash", flush=True)
+
+    lab.vpn("run", "direct", "chrome")
+    orphan, pid, _ = session()
+    cleanup_unit = f"vpn-manager-direct-cleanup@{orphan}.service"
+    subprocess.run(["systemctl", "mask", "--runtime", cleanup_unit], check=True, timeout=8)
+    try:
+        os.kill(pid, signal.SIGKILL)
+        wait_for(lambda: not direct.running(orphan), "Simulated stale session is still running")
+        assert FORWARD_JOURNAL.exists()
+        assert sum(orphan in rule for rule in forwarding_rules()) == 2
+        lab.vpn("run", "direct", "chrome")
+        assert all(orphan not in rule for rule in forwarding_rules())
+        assert not namespace.resources_present(orphan)
+    finally:
+        subprocess.run(["systemctl", "unmask", "--runtime", cleanup_unit], check=True, timeout=8)
+    name, window = verify_direct(lab)
+    lab.close(window)
+    cleaned(name)
+    print("PASS next Direct launch recovered stale forwarding after interrupted cleanup",
+          flush=True)
 
 
 if __name__ == "__main__":

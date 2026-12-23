@@ -8,7 +8,7 @@ from typing import Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import main_guard, main_network, probes, systemd, wireguard
+from vpn_manager.linux import direct, main_guard, main_network, probes, systemd, wireguard
 from vpn_manager.services import automatic, exclusions, main_preview, recovery
 from vpn_manager.services.profiles import (
     Profile,
@@ -196,6 +196,7 @@ def restore(token: str) -> None:
     if state.guard.app:
         exclusions.stop_app(state)
         state = require(token)
+    direct.remove_forwarding()
     main_guard.direct_routes(state.guard, replace(state.guard, destinations=()))
     main_guard.release(state.guard, state.token)
     _path().unlink(missing_ok=True)
@@ -213,6 +214,8 @@ def release() -> dict[str, Any]:
 
 def boot() -> bool:
     with recovery.main_operation():
+        if direct.interface() is None:
+            direct.remove_forwarding()
         state = current()
         if state is None:
             return False

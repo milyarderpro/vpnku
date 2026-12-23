@@ -360,26 +360,35 @@ case "$1" in
         docker stop canary >/dev/null
         test -z "$(docker ps -q)"
         iptables --version | grep -F '(nf_tables)'
-        iptables -S FORWARD
-        iptables -S DOCKER-USER
-        iptables -S FORWARD | grep -Fx -- '-P FORWARD DROP'
-        test "$(iptables -S DOCKER-USER | grep -vE '^(-N DOCKER-USER|-A DOCKER-USER -j RETURN)$' || true)" = ""
-        iptables -C FORWARD -j DOCKER-USER
-        iptables -C FORWARD -j DOCKER-FORWARD
-        iptables -C FORWARD -j ts-forward
+        expected_forward=$'-P FORWARD DROP\n-A FORWARD -j DOCKER-USER\n-A FORWARD -j DOCKER-FORWARD\n-A FORWARD -j ts-forward'
+        forward=$(iptables -S FORWARD)
+        test "$forward" = "$expected_forward"
+        printf '%s\n' "$forward"
+        docker_user=$(iptables -S DOCKER-USER)
+        [[ $docker_user == '-N DOCKER-USER' || $docker_user == $'-N DOCKER-USER\n-A DOCKER-USER -j RETURN' ]]
+        printf '%s\n' "$docker_user"
+        # This separate policy must still block traffic after VPN Manager allows it.
+        nft -f - <<'NFT'
+table inet vpn_lab_direct_block {
+    chain forward {
+        type filter hook forward priority 10; policy accept;
+        ip saddr 198.18.255.250 counter drop
+    }
+}
+NFT
+        trap 'nft delete table inet vpn_lab_direct_block' EXIT
         PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py blocked
+        nft list chain inet vpn_lab_direct_block forward | grep -E 'counter packets [1-9][0-9]*'
+        test "$(iptables -S FORWARD)" = "$forward"
+        test "$(iptables -S DOCKER-USER)" = "$docker_user"
         ;;
     direct-chrome-allowed)
-        # Guest-only allow rules, limited to the Direct peer and physical uplink.
-        uplink=$(ip -4 route show table main default | awk '{print $5}')
-        test -n "$uplink"
-        out=(-i vpd+ -o "$uplink" -s 198.18.255.250/32 -m conntrack --ctstate NEW,ESTABLISHED,RELATED -j ACCEPT)
-        reply=(-i "$uplink" -o vpd+ -d 198.18.255.250/32 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT)
-        iptables -I DOCKER-USER "${out[@]}"
-        trap 'iptables -D DOCKER-USER "${out[@]}"' EXIT
-        iptables -I DOCKER-USER "${reply[@]}"
-        trap 'iptables -D DOCKER-USER "${reply[@]}"; iptables -D DOCKER-USER "${out[@]}"' EXIT
+        forward=$(iptables -S FORWARD)
+        docker_user=$(iptables -S DOCKER-USER)
         PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py allowed
+        test "$(iptables -S FORWARD)" = "$forward"
+        test "$(iptables -S DOCKER-USER)" = "$docker_user"
+        echo "PASS original Docker chains and FORWARD DROP after Chrome Direct"
         ;;
     direct-chrome-finish)
         docker start canary >/dev/null

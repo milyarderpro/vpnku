@@ -511,7 +511,7 @@ def _assert_guarded(ports: list[int]) -> None:
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
-    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, direct.Desktop(()))),
+    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, "eth0", direct.Desktop(()))),
           patch.object(direct, "launch"), patch.object(systemd, "change_services")):
         report, code = run_cli(store, "exclude", "add", "app", "firefox")
         assert code == 0, report

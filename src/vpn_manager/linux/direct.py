@@ -2,6 +2,7 @@
 
 import pwd
 import re
+import shlex
 import stat
 import uuid
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ LINK = "198.18.255.248/30"
 GATEWAY = "198.18.255.249"
 PEER = "198.18.255.250"
 NAME = re.compile(r"vpd[0-9a-f]{12}")
+UPLINK = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 FORWARDING = Path("/proc/sys/net/ipv4/ip_forward")
 NSS = "/usr/local/lib/vpn-manager/nsswitch.conf"
 X11_DIR = Path("/tmp/.X11-unix")
@@ -94,7 +96,7 @@ def _unit(name: str) -> str:
     return f"vpn-manager-{name}.service"
 
 
-def _resolver(uplinks: tuple[str, ...]) -> str:
+def _resolver(uplinks: tuple[str, ...]) -> tuple[str, str]:
     routes = main_network.rows(["ip", "-j", "-4", "route", "show", "table", "main"])
     try:
         conflict = not routes or any(
@@ -122,7 +124,7 @@ def _resolver(uplinks: tuple[str, ...]) -> str:
             or address.is_link_local
             or address in IPv4Network(LINK)
         ):
-            return str(address)
+            return devices[0], str(address)
     raise VpnError("No usable physical IPv4 DNS server.")
 
 
@@ -143,7 +145,7 @@ def _app_command(target: str, name: str) -> list[str]:
 
 def prepare(
     target: str, uplinks: tuple[str, ...], environment: dict[str, str],
-) -> tuple[str, int, str, Desktop]:
+) -> tuple[str, int, str, str, Desktop]:
     application(target)
     uid = config.owner_uid()
     if FORWARDING.read_text().strip() != "1":
@@ -161,7 +163,8 @@ def prepare(
     old = run(["pgrep", "-u", str(uid), "-x", processes], check=False)
     if old.returncode != 1:
         raise BusyError("Close existing browser or mail processes before starting Direct.")
-    return "vpd" + uuid.uuid4().hex[:12], uid, _resolver(uplinks), session
+    uplink, dns = _resolver(uplinks)
+    return "vpd" + uuid.uuid4().hex[:12], uid, dns, uplink, session
 
 
 def create(name: str, dns: str, target: str) -> None:
@@ -170,6 +173,93 @@ def create(name: str, dns: str, target: str) -> None:
     marker = config.RUNTIME_DIR / "direct.json"
     config.write_json(marker, {"name": name, "target": target})
     namespace.create_direct(name, GATEWAY, PEER, dns)
+
+
+def _forwarding_journal() -> Path:
+    return config.STATE_DIR / "direct-forward.json"
+
+
+def _forward_chain() -> list[str]:
+    entries = main_network.nft_objects(["list", "chains"])
+    if entries is None:
+        raise VpnError("Cannot inspect the Direct forwarding firewall.")
+    if not any(
+        chain.get("family") == "ip" and chain.get("table") == "filter"
+        and chain.get("name") == "FORWARD"
+        for entry in entries if (chain := entry.get("chain"))
+    ):
+        return []
+    return _iptables("-S", "FORWARD").stdout.decode("ascii", "replace").splitlines()
+
+
+def _iptables(*args: str, check: bool = True):
+    return run(["iptables-nft", "-w", "3", *args], check=check)
+
+
+def _forward_rules(name: str, uplink: str) -> tuple[list[str], list[str]]:
+    if not NAME.fullmatch(name) or not UPLINK.fullmatch(uplink) or uplink == name:
+        raise VpnError("Invalid Direct forwarding ownership.")
+    tag = ["-m", "comment", "--comment", f"vpn-manager-direct-{name}", "-j", "ACCEPT"]
+    return (
+        ["-i", name, "-o", uplink, "-s", PEER + "/32",
+         "-m", "conntrack", "--ctstate", "NEW,ESTABLISHED,RELATED", *tag],
+        ["-i", uplink, "-o", name, "-d", PEER + "/32",
+         "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "--ctdir", "REPLY", *tag],
+    )
+
+
+def _change_forward_rules(action: str, rules: list[list[str]]) -> None:
+    if rules:
+        lines = ["*filter", *(shlex.join([action, "FORWARD", *rule]) for rule in rules), "COMMIT"]
+        run(["iptables-nft-restore", "--wait", "3", "--noflush"],
+            data=("\n".join(lines) + "\n").encode("ascii"))
+
+
+def allow_forwarding(name: str, uplink: str) -> None:
+    """Add an exception to the known Docker default drop, after all its jumps."""
+    rules = _forward_rules(name, uplink)
+    if not namespace.namespace_exists(name) or interface() != name or _forwarding_journal().exists():
+        raise VpnError("Cannot verify ownership of Direct forwarding.")
+    before = _forward_chain()
+    docker = ["-P FORWARD DROP", "-A FORWARD -j DOCKER-USER", "-A FORWARD -j DOCKER-FORWARD"]
+    if before not in (docker, [*docker, "-A FORWARD -j ts-forward"]):
+        return
+    user = _iptables("-S", "DOCKER-USER").stdout.decode("ascii", "replace").splitlines()
+    if user not in (["-N DOCKER-USER"], ["-N DOCKER-USER", "-A DOCKER-USER -j RETURN"]):
+        return
+    config.write_json(_forwarding_journal(), {"name": name, "uplink": uplink})
+    _change_forward_rules("-A", list(rules))
+    after = _forward_chain()
+    if after[:-2] != before or any(
+        _iptables("-C", "FORWARD", *rule, check=False).returncode for rule in rules
+    ):
+        raise VpnError("Direct forwarding changed during launch.")
+
+
+def remove_forwarding(name: str | None = None) -> None:
+    """Recover the exact rules recorded before mutation, even without /run."""
+    journal = _forwarding_journal()
+    if not journal.exists():
+        return
+    record = config.read_json(journal)
+    if (not isinstance(record, dict) or set(record) != {"name", "uplink"}
+            or not all(isinstance(value, str) for value in record.values())
+            or (name is not None and name != record["name"])):
+        raise VpnError("Invalid Direct forwarding journal.")
+    rules = _forward_rules(record["name"], record["uplink"])
+    if _forward_chain():
+        installed = []
+        for rule in rules:
+            result = _iptables("-C", "FORWARD", *rule, check=False)
+            if result.returncode == 0:
+                installed.append(rule)
+            elif result.returncode != 1:
+                raise VpnError("Cannot verify Direct forwarding cleanup.")
+        _change_forward_rules("-D", installed)
+        if any(f"vpn-manager-direct-{record['name']}" in line for line in _forward_chain()):
+            raise VpnError("Direct forwarding rules are still present.")
+    journal.unlink()
+    config.sync_directory(journal.parent)
 
 
 def launch(name: str, uid: int, target: str, session: Desktop) -> None:
@@ -227,6 +317,7 @@ def stop(name: str) -> None:
     if running(name):
         systemd.change_services("stop", _unit(name))
     namespace.remove_namespace(name)
+    remove_forwarding(name)
     (config.RUNTIME_DIR / "direct.json").unlink(missing_ok=True)
 
 
