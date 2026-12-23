@@ -169,7 +169,10 @@ def packets(tap: socket.socket) -> set[int]:
         if address[2] == socket.PACKET_OUTGOING or packet[12:14] != b"\x08\x00":
             continue
         if packet[30:34] == socket.inet_aton(fixtures.IP_CHECK_ADDRESS):
-            sizes.add(int.from_bytes(packet[16:18], "big"))
+            size = int.from_bytes(packet[16:18], "big")
+            if size not in sizes and packet[23] == 17:
+                print("Physical probe UDP ports and size", struct.unpack("!HH", packet[34:38]), size)
+            sizes.add(size)
         if packet[23] in (6, 17) and packet[36:38] == b"\x00\x35":
             sizes.add(0)
 
@@ -378,8 +381,10 @@ def main() -> None:
     fixtures.ip("link", "set", "lo", "up")
     fixtures.ip("tuntap", "add", "dev", "tap0", "mode", "tap", "user", uid)
     fixtures.ip("link", "set", "tap0", "up")
-    for address in ("10.0.2.2/24", *(ip + "/32" for ip in fixtures.TRANSPORT_IPS),
-                    f"{fixtures.IP_CHECK_ADDRESS}/32"):
+    # A local route lets the test servers bind without advertising the leak
+    # detector's address as another endpoint of the real Tailscale peer.
+    fixtures.ip("route", "add", "local", fixtures.IP_CHECK_ADDRESS + "/32", "dev", "lo")
+    for address in ("10.0.2.2/24", *(ip + "/32" for ip in fixtures.TRANSPORT_IPS)):
         fixtures.ip("addr", "add", address, "dev", "tap0")
     fixtures.ip("addr", "add", fixtures.HOST_DNS_ADDRESS + "/32", "dev", "tap0")
     configs = tuple(fixtures.make_client(index, create_profile_link=False) for index in range(3))
