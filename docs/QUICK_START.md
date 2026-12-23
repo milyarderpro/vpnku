@@ -95,17 +95,6 @@ mengosongkan seluruh ruleset saat dimuat, dan penghentian unit juga dapat mengos
 Jika mesin mengandalkan unit tersebut untuk memuat firewall, pertahankan konfigurasi awal
 dan gunakan profil VPN terisolasi.
 
-Untuk VM uji dengan UFW aktif sebagai firewall dan `nftables.service` inactive/disabled,
-catat kondisi awal dan periksa `sudo ufw status`, `systemctl is-active nftables.service`
-serta `systemctl is-enabled nftables.service`. Dari konsol pemulihan, jalankan
-`sudo systemctl mask nftables.service` secara manual. Mask mencegah unit itu dijalankan
-ke depannya. UFW dengan backend iptables-nft memakai unitnya sendiri. Periksa ulang UFW
-dan buka sesi admin baru sebelum mencoba VPN utama. Bila kondisi awalnya disabled/inactive,
-pulihkan dari konsol setelah perlindungan VPN utama dilepas dengan
-`sudo systemctl unmask nftables.service`, lalu periksa kembali kedua status unit, UFW,
-dan sesi admin baru. Biarkan unit disabled dan inactive. Uji Tailscale dan XRDP nyata
-tetap mengikuti syarat rilis VPS.
-
 Pratinjau dan aktivasi memerlukan gateway default pada prefiks LAN privat yang
 terhubung langsung ke uplink. Jika VPN utama sudah terkonfigurasi, installer memeriksa
 layanan firewall dan mencocokkan gateway dengan prefiks LAN yang tersimpan untuk boot.
@@ -122,7 +111,35 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
-Pratinjau dapat terhalang oleh konflik rute, penanda pemulihan, atau kondisi jaringan yang belum bisa dipastikan. Tujuan Direct aktif yang bertabrakan dengan alamat VPN, DNS profil, IP endpoint atau jaringan bridge juga menghalangi penerapan. Saat endpoint memakai nama host, pratinjau menampilkan status `hostname`. Penerapan mencari alamatnya lewat DNS awal, memeriksa konflik Direct dan rute fisiknya, lalu memakai alamat tersebut selama perlindungan aktif.
+Pratinjau memeriksa unit nftables dan ruleset yang sedang dimuat, dependensi recovery boot, stub systemd-resolved, transport profil yang sedang berjalan dan `rp_filter` pada uplink yang dikenali. Konflik rute, penanda pemulihan dan tujuan Direct aktif juga bisa memblokir. Saat endpoint berstatus `hostname`, pemeriksaan DNS dan rute numeriknya masih perlu dilakukan. `--apply` mengulang pemeriksaan sebelum membuat transaksi.
+
+### Persiapan VPS dari konsol
+
+Pemeriksaan baca-saja bisa dilakukan sekarang. Lakukan perubahan unit di lab dahulu. Untuk produksi, tunggu sampai bukti lab dan persetujuan pemilik tersedia. Pakai konsol provider dengan sudo, pertahankan sesi SSH dan Remmina melalui Tailscale, lalu catat kondisi awal untuk pemulihan. [Syarat aktivasi VPS](ROADMAP_VPS.md#08-verifikasi-sebelum-aktivasi-vpn-utama)
+
+1. Jalankan pemeriksaan baca-saja ini dari akun pemilik. Simpan hasil di terminal lokal.
+
+   ```bash
+   vpn main vpnmain --dry-run --json
+   vpn exclude list
+   systemctl show -p LoadState -p ActiveState -p UnitFileState \
+     nftables.service vpn-manager-recovery-boot.service
+   systemctl list-dependencies --reverse --all nftables.service
+   sudo ufw status verbose
+   sudo nft list ruleset
+   ```
+
+   Untuk endpoint hostname, ambil nama saja dari baris `Endpoint` pada berkas impor. Gunakan `getent ahosts NAMA_HOST`, lalu `ip -j -4 route get fibmatch IP_ENDPOINT` untuk alamat IPv4 atau `ip -j -6 route get fibmatch IP_ENDPOINT` untuk IPv6. Perlu ada alamat yang memakai uplink fisik melalui tabel `main` dan berada di luar tujuan Direct aktif. Aktivasi memakai alamat pertama hasil resolusi yang punya rute yang cocok, lalu memeriksa konflik Direct sebelum memasang timer. Cek lagi bila hasil DNS bisa berubah. Mulai dengan daftar tujuan Direct aktif kosong untuk verifikasi VPN utama pertama.
+
+   Untuk kasus VPS ini, lanjut ke persiapan unit hanya jika alasan yang tersisa adalah status `nftables.service` dan `recovery_boot`. Jika ada kegagalan lain, selesaikan penyebabnya dulu. Login SSH alternatif dari IP publik bisa memicu blokir `ssh` bila sesinya masih aktif. Tutup sesi itu setelah memastikan konsol independen tersedia. Pertahankan jalur SSH dan XRDP Tailscale.
+
+2. Pastikan `nftables.service` benar-benar `inactive` dan `disabled` serta tidak dibutuhkan untuk memuat firewall host. Mask unit secara permanen dari konsol dengan `sudo systemctl mask nftables.service`. Periksa `LoadState=masked`, `UnitFileState=masked`, `ActiveState=inactive`, status UFW sama dengan awal, dan sesi admin baru berhasil. Backend `iptables-nft`, UFW, Docker dan Tailscale bisa punya aturan aktif sendiri. Biarkan konfigurasi dan ruleset tetap utuh. Hindari `mask --now`, `start`, `stop`, `restart`, `reload` dan `nft -f /etc/nftables.conf`.
+
+   Jika langkah gagal, berhenti. Jika mask sempat terpasang dan perlindungan VPN utama belum aktif, kembalikan dari konsol dengan `sudo systemctl unmask nftables.service`. Verifikasi lagi status awal `disabled` dan `inactive`, UFW, SSH dan XRDP.
+
+3. Jalankan `sudo systemctl enable vpn-manager-recovery-boot.service` dari konsol. Gunakan `enable` saja. Ulangi `vpn main vpnmain --dry-run --verbose`. `recovery_boot` harus siap dan preview harus `available`. Unit boleh tetap `inactive` pada boot ini. Jika gagal, cek `systemctl cat vpn-manager-recovery-boot.service` dan `systemctl show -p Requires network-pre.target systemd-networkd.service NetworkManager.service`. Versi unit harus sesuai instalasi dan memiliki dependensi untuk ketiganya.
+
+   Jika enable perlu dibatalkan dan perlindungan utama belum aktif, jalankan `sudo systemctl disable vpn-manager-recovery-boot.service` dari konsol dan pastikan kembali `disabled` dan `inactive`. Jika persiapan dibatalkan sepenuhnya, pulihkan juga mask seperti di langkah 2. Timer 180 detik hanya memulihkan transaksi aplikasi. Setelah transaksi aktif, selesaikan rollback atau lepas guard dari konsol sebelum membatalkan kedua perubahan systemd.
 
 ### Aktivasi dan pemulihan di VM uji
 
@@ -136,8 +153,8 @@ tabel hilang, aturannya berbeda, atau namespace pembanding gagal dibuat, perlind
 dilaporkan `unverified`. Gunakan `vpn down vpnmain` dari konsol untuk memasang kembali
 perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
 
-1. Jalankan `vpn main vpnmain --dry-run`, lalu `vpn main vpnmain --apply` jika kondisi didukung. Simpan ID yang muncul.
-2. Pertahankan sesi admin awal. Periksa `vpn status --host-ip` dan proxy. Buka SSH baru dan desktop XRDP baru melalui IP Tailscale. Setelah keduanya berhasil, jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.
+1. Siapkan konsol dan klien admin sebelum menjalankan `vpn main vpnmain --dry-run`. Jika `available`, jalankan `vpn main vpnmain --apply` dan simpan ID. Batas 180 detik mulai saat timer dipasang, sebelum perintah selesai.
+2. Pertahankan sesi admin awal. Segera jalankan `vpn status --host-ip --json`. Harapkan `main_vpn.protection=active`, `connection=verified`, `dns_check=passed` dan `host_ip_check.state=verified`. Dalam hasil yang sama, periksa `profiles` untuk kedua SOCKS5. Masing-masing harus `healthy`, `uniqueness=verified` dan `proxy_public_ip` cocok dengan `tunnel_public_ip` miliknya. Buka SSH baru tanpa multiplexing (`ssh -o ControlMaster=no -o ControlPath=none` dengan tujuan Tailscale) dan lakukan login XRDP baru melalui IP Tailscale dari Remmina. Jalankan `vpn confirm ID` hanya jika semua lulus dalam waktu yang tersisa. Jika gagal atau waktu mepet, gunakan `vpn rollback ID` dari konsol atau tunggu timer. Kalau ID hilang atau pemulihan perlu diulang, gunakan `vpn recovery emergency`. Periksa kembali akses, IP awal dan proxy. Pemulihan dapat menampilkan IP publik asli.
 3. Setelah konfirmasi, `vpn down vpnmain` memutus tunnel sambil tetap memblokir trafik internet umum. `vpn up vpnmain` menyambung kembali dengan alamat endpoint yang tersimpan.
 4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
 
@@ -162,6 +179,8 @@ Gunakan ID dari daftar. Bila muncul **ID transaksi** setelah menambah atau menga
 
 Tujuan berlaku untuk trafik IPv4 host. DNS umum tetap dilindungi. Akses dengan nama bisa gagal saat tunnel mati. Docker bridge dan SOCKS5 tidak mendapat pengecualian tujuan. Akses LAN yang sudah diizinkan oleh kebijakan lokal tetap tersedia saat aturan Direct dihapus. Hindari mengecualikan alamat layanan cek IP karena hasil host dan tunnel bisa berbeda. IPv6 Direct ditolak. Maksimum 64 tujuan tanpa tumpang tindih dengan jumlah alamat setara satu `/8`, termasuk aturan nonaktif.
 
+Tambahkan satu tujuan dulu. Dengan server uji yang kamu kendalikan, cek IP sumber yang diterima untuk alamat tujuan dan satu alamat di luar aturan. Tujuan harus melihat IP asli. Alamat kontrol harus melihat IP VPN utama. Untuk subnet, cek alamat di dalam dan di luar prefiks. Di lab, ulangi ketika tunnel turun. Tujuan Direct tetap bisa diakses memakai IPv4, sedangkan alamat kontrol harus gagal. Nonaktifkan atau hapus aturan, lalu pastikan sesi Direct lama berhenti dan koneksi baru kembali mengikuti VPN atau terblokir saat tunnel turun. Jalankan `vpn exclude list` untuk memastikan status aturan. Untuk transaksi yang belum dikonfirmasi, gunakan `vpn rollback ID_TRANSAKSI` atau tunggu timer.
+
 Untuk subnet yang mencakup LAN fisik, koneksi lokal seperti SSH tetap mengikuti kebijakan LAN.
 
 ### Aplikasi
@@ -175,7 +194,9 @@ Perintah pertama memakai aturan aplikasi aktif. Perintah kedua memberi izin seka
 
 Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Jalankan dari terminal dalam sesi desktop pemilik. XFCE lewat XRDP memakai `DISPLAY` X11 sesi tersebut dan berkas autentikasi pribadi pemilik. Wayland memakai socket sesi pemilik. Hanya satu sesi Direct native `firefox`, `firefox-esr` atau `thunderbird` dapat berjalan. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Setelah aplikasi tutup, unit cleanup melepas namespace. Pencabutan aturan atau pelepasan perlindungan juga mengakhiri sesi Direct.
 
-Sebelum membuka aplikasi, peluncur menguji DNS dan HTTPS ke `api.ipify.org` dari namespace dan UID aplikasi. **Layanan ini akan melihat IP asli meski aplikasi kemudian gagal dibuka.** Jika DNS, HTTPS atau forwarding diblokir, misalnya oleh kebijakan Docker, peluncuran dibatalkan. VPN Manager tidak mengubah aturan Docker.
+Sebelum membuka aplikasi, peluncur menguji DNS dan HTTPS ke `api.ipify.org` dari namespace dan UID aplikasi. **Layanan ini akan melihat IP asli meski aplikasi kemudian gagal dibuka.** Di lab, cek IP asli dari aplikasi Direct yang terbuka dan cek IP VPN dari terminal biasa dengan `vpn status --host-ip`. Tutup aplikasi atau nonaktifkan aturannya, lalu periksa sesi dan namespace Direct sudah bersih.
+
+Periksa dulu `sysctl net.ipv4.ip_forward`, `resolvectl dns ens34`, `ip -4 route show table main` dan `sudo iptables -S FORWARD`. Untuk Docker dengan backend iptables, baca juga `sudo iptables -S DOCKER-USER` jika chain itu tersedia. Docker bisa memblokir forwarding aplikasi meski tanpa kontainer. Lab membuktikan peluncuran ditolak saat forwarding diblokir dan berhasil dengan kebijakan lab yang mengizinkannya. Jika peluncuran gagal karena DNS atau forwarding, biarkan perlindungan aktif dan gunakan pengecualian IP/subnet bila sesuai. Biarkan kebijakan firewall dan forwarding global tetap berlaku. [Bukti lab](TESTING.md#tahap-3)
 
 ## 8. Autostart dan sambung ulang
 

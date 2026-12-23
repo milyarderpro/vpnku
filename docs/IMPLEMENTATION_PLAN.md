@@ -2,23 +2,25 @@
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
-## Aktif · Cocokkan dengan VPS sebelum mengubah routing
+## Aktif · Verifikasi sebelum rilis VPS
+
+Kode Tahap 3 sudah masuk ke `main`. Berikutnya gunakan [prosedur VPS uji](TESTING.md#verifikasi-vps-uji). Aktivasi produksi belum disetujui.
 
 - [x] Data pengguna · Ubuntu 24.04.5 LTS, satu rute default IPv4 statis melalui gateway LAN privat /24, systemd-networkd dan systemd-resolved aktif. NetworkManager tidak aktif. Gunakan topologi ini di lab. Dukungan gateway publik di luar cakupan VPS ini.
-- [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit UFW aktif. Unit nftables.service inactive dan disabled.
+- [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit systemd UFW sebelumnya dilaporkan aktif, tetapi `sudo ufw status verbose` menunjukkan UFW inactive. Unit `nftables.service` loaded, inactive dan disabled. Berkas konfigurasinya memuat `flush ruleset`.
 - [x] Firewall lab · Preview dan aktivasi menolak nftables.service yang disabled/inactive. UFW aktif lulus reload, boot, SSH lab dan pemulihan kondisi awal dengan mask permanen manual. [Prosedur](QUICK_START.md#6-lihat-pratinjau-vpn-utama) · [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
-- [ ] Sebelum aktivasi VPS · Verifikasi prosedur firewall dan login baru SSH/XRDP melalui Tailscale nyata di lingkungan rilis. Siapkan konsol independen.
+- [x] Firewall lab PR #7 · Matriks UFW aktif dan nonaktif lulus pada `8f2bfd4`. [Bukti](TESTING.md#firewall-ufw-pr-7)
+- [x] Pratinjau · Tampilkan penghalang firewall yang bersamaan, recovery boot, stub resolver, transport profil dan `rp_filter` tanpa perubahan sistem. Pada `9583ff9`, [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51282007454) dan [kedua skenario boot](https://github.com/milyarderpro/vpnku/actions/runs/51282007311) lulus. Belum terpasang di VPS.
 - [x] Konfirmasi pengguna · SSH dan Remmina ke XRDP memakai IP Tailscale. Docker hanya terpasang, belum digunakan dan tidak ada kontainer berjalan. Ini mencatat kondisi awal, pengujian akses saat VPN aktif masih terbuka.
-- [ ] Pastikan jenis sesi XFCE saat desktop aktif. Hasil tty berasal dari SSH dan belum membedakan X11 dari Wayland. Pemeriksaan ini hanya diperlukan untuk Direct aplikasi.
 
 ## Syarat merge Tahap 2B.2 dan 2C
 
-Lanjutkan di PR #5. Review atas `0cea092` menerima R1 dan R3. R2 lulus untuk rute publik tambahan yang diuji. Selesaikan hanya poin berikut dan regresi terkait.
+[PR #5](https://github.com/milyarderpro/vpnku/pull/5) sudah digabung lewat `305522f`.
 
 - [x] DNS · Rule penghentian mendahului LAN dan Direct. Di VM, firewall menolak probe DNS yang terikat ke uplink ketika tunnel turun dan tabel guard utama hilang. TAP melihat trafik DNS pada kontrol awal dan nol paket DNS pada kondisi terblokir. Direct aplikasi tetap lulus.
 - [x] Gateway · Gateway privat statis lulus aktivasi, boot, SSH lab, pelepasan dan rollback. Preview dan aktivasi menolak gateway publik. Installer terisolasi membuktikan upgrade yang ditolak mempertahankan instalasi lama.
 - [x] Docker · Bridge yang muncul setelah aktivasi kehilangan rute balik meski trafik keluar memakai NAT tunnel. TAP melihat nol kebocoran pada skenario VM, termasuk saat tunnel turun. Bridge standar dan restart Docker lulus. Dukungan dinamis masuk backlog.
-- [x] Kandidat kode `add2e54` lulus 131 tes unit dan dua workflow GitHub Actions. Syarat teknis merge tahap terpenuhi. Merge menunggu instruksi pengguna. [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
+- [x] Kandidat kode `add2e54` lulus 131 tes unit dan dua workflow GitHub Actions. Syarat teknis merge tahap terpenuhi. [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
@@ -54,7 +56,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Di VM Ubuntu Server, picu kegagalan guard saat boot. Console serial tetap bisa dipakai, trafik uji host dan kontainer terblokir. Pulihkan konfigurasi dari console dan periksa boot berikutnya.
 - [x] Buktikan guard aktif sebelum systemd-networkd, timer systemd berjalan sendiri setelah CLI ditutup, DNS systemd-resolved, login SSH baru di LAN lab, kontainer dan restart Docker. [Bukti VM](TESTING.md#vm-ubuntu-server-2404).
 - [x] Perbaikan final F1–F3 · Regresi mock untuk status, kompatibilitas nftables dan pelepasan guard lulus.
-- Cocokkan hasil pemulihan guard dan restart Docker dengan commit terbaru di Checks PR #5. [Bukti audit final](TESTING.md#audit-final-2b2-dan-2c)
+- Pemulihan guard dan restart Docker lulus di VM. [Bukti audit final](TESTING.md#audit-final-2b2-dan-2c)
 - Tindak lanjut review R1–R3 mencakup keamanan upgrade, rute publik spesifik, dan probe Docker sebelum SSH. [Cakupan dan bukti](TESTING.md#tindak-lanjut-review-independen)
 
 ### 2C · Pengecualian · F08
@@ -67,20 +69,24 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 ## Tahap 3 · Rilis MVP VPS Ubuntu XFCE
 
-Implementasi Tahap 3 memakai timer per profil, dukungan sesi X11 XRDP, pemulihan boot yang sudah ada, dan uninstaller. Lihat [cakupan dan bukti](TESTING.md#tahap-3).
+[PR #6](https://github.com/milyarderpro/vpnku/pull/6) sudah digabung lewat `a0670ff`. Isi kode identik dengan `8ec7b21`. Lihat [bukti lab](TESTING.md#tahap-3).
 
-Gunakan lab GitHub Actions dan VPS uji terpisah yang disetujui untuk hal yang belum terbukti. Jangan menguji di PC kerja atau VPS aktif.
-
-- [x] Unit Tahap 3 · 141 tes lulus, termasuk pilihan boot, batas percobaan, putus manual, sesi X11 dan Wayland, serta validasi rute balik mesh.
-- [x] Lab kernel dan installer · Lulus pada `737f7ad`. [Bukti](TESTING.md#tahap-3).
-- [ ] F09–F10 · Pastikan konsol pemulihan independen bekerja. Uji rollback otomatis setelah CLI ditutup dan saat reboot di tengah transaksi. Pastikan konfirmasi bertahan dan perlindungan bisa dilepas tanpa internet.
-- [ ] F06–F10 · Di VPS uji dengan Tailscale nyata, pertahankan sesi SSH dan XRDP saat aktivasi, tunnel putus dan sambung ulang. Uji login SSH baru serta login XRDP baru lewat IP Tailscale pada tiap kondisi dan setelah boot. Simulasi mesh dan SSH LAN belum membuktikan akses ini. Pastikan konsol pemulihan tidak bergantung pada Tailscale. Jangan membuka port publik.
-- [ ] F03–F08 · Buktikan dua SOCKS5 tetap terisolasi, sistem dan DNS mengikuti VPN, serta Direct aplikasi, IP dan subnet bekerja. Uji peluncur native dalam XFCE/X11 XRDP di VM. Pertahankan dukungan Wayland.
-- [ ] F12 · Uji autostart pilihan dan pemulihan setelah gangguan. Putus manual tidak memicu sambung ulang. Pastikan perlindungan tetap berlaku saat boot tanpa endpoint.
-- [ ] F01, F13–F15 · Pertahankan CLI ringkas dan JSON versi 1. Uji izin agen terbatas, transaksi bersamaan, pemasangan ulang dan pencopotan aman. Perbarui panduan pemulihan sesuai hasil uji.
-- [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan jadikan VPS produksi tempat mencoba perubahan.
+- [x] F01, F13–F15 · 141 tes unit lulus. Lab menguji instalasi ulang, upgrade, pencopotan dengan profil tetap tersimpan dan penolakan akun tanpa izin.
+- [x] F03–F08 · Lab menguji dua SOCKS5, DNS, Direct IP dan subnet serta aplikasi uji X11 di XFCE melalui XRDP. Pemilihan Wayland diuji dengan tes unit.
+- [x] F09–F10 · VM menguji pemulihan 180 detik, reboot sebelum konfirmasi, konfirmasi bertahan setelah boot dan pelepasan lewat konsol tanpa internet.
+- [x] F12 · Lab menguji autostart pilihan, sambung ulang dan perlindungan saat boot tanpa endpoint. Tes unit memeriksa putus manual.
+- [ ] Buktikan konsol provider independen, kompatibilitas firewall dan pemulihan di VPS uji.
+- [ ] Buktikan sesi dan login baru SSH serta XRDP melalui Tailscale nyata saat aktivasi, putus, sambung ulang dan login baru setelah boot.
+- [x] Jenis sesi XFCE melalui XRDP terkonfirmasi X11 dengan DISPLAY `:10.0`.
+- [ ] Uji Direct dengan aplikasi target yang didukung di VPS uji.
+- [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan menguji di PC kerja atau VPS aktif.
 
 **Backlog setelah MVP VPS** · Menu Gum, topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
+
+### Backlog · Satu kunci WireGuard untuk beberapa lokasi
+
+- [ ] Setelah MVP, evaluasi penggunaan satu kunci klien Surfshark untuk profil dengan kunci publik server berbeda. Uji koneksi bergantian dan bersamaan, sambung ulang, isolasi trafik dan IP tiap profil. Cegah dua koneksi bersamaan dengan pasangan identitas klien dan server yang sama. Jangan merekam kunci privat dalam log atau hasil uji.
+- Selama kompatibilitas belum terbukti, pertahankan penolakan kunci duplikat. Pekerjaan ini tidak menghambat [pengujian SOCKS5 di VPS](ROADMAP_VPS.md#06-socks5-dan-1browser).
 
 ## Pengujian manual 1Browser oleh pengguna
 

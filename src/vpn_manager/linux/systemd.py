@@ -80,8 +80,12 @@ def require_main_boot_guard() -> None:
         )
     except OSError:
         required = False
+    message = "The main VPN boot guard must be enabled before activation."
     if not required or RECOVERY_BOOT_UNIT.encode("ascii") not in result.stdout.split():
-        raise VpnError("The main VPN boot guard must be enabled before activation.")
+        raise VpnError(message)
+    enabled = run(["systemctl", "is-enabled", "--quiet", RECOVERY_BOOT_UNIT], check=False)
+    if enabled.returncode:
+        raise VpnError(message)
 
 
 def queue_main_lan() -> None:

@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 export LC_ALL=C
 phase=$1
+ufw_mode=/etc/vpn-lab-ufw
 test "$(cat /var/lib/cloud/data/instance-id)" = vpn-lab
 test -f /etc/cloud/cloud-init.disabled
 guard=vpn-manager-recovery-boot.service
@@ -122,9 +123,14 @@ uplink() {
 
 ufw_ready() {
     systemctl is-active --quiet ufw.service
-    ufw status | grep -qx 'Status: active'
+    local expected
+    expected=$(cat "$ufw_mode")
+    [[ $expected == active || $expected == inactive ]]
+    ufw status | grep -Fx "Status: $expected"
     iptables --version | grep -Fq '(nf_tables)'
-    iptables -S ufw-user-input | grep -Fq -- '--dport 22 -j ACCEPT'
+    if [[ $expected == active ]]; then
+        iptables -S ufw-user-input | grep -Fq -- '--dport 22 -j ACCEPT'
+    fi
 }
 
 lan_dns() {
@@ -180,8 +186,12 @@ case "$1" in
         nft list tables | if grep -E 'table inet vpn_manager_(main|dns)$'; then exit 1; fi
         # Changes here are only for the disposable guest.
         systemctl disable --now nftables.service
-        ufw allow from 10.0.2.0/24 to any port 22 proto tcp
-        ufw --force enable
+        # Persist the expected policy across guest reboots, independent of the unit state.
+        printf '%s\n' "$2" > "$ufw_mode"
+        if [[ $2 == active ]]; then
+            ufw allow from 10.0.2.0/24 to any port 22 proto tcp
+            ufw --force enable
+        fi
         ufw_ready
         test "$(systemctl is-enabled nftables.service)" = disabled
         test "$(systemctl is-active nftables.service)" = inactive
@@ -189,17 +199,34 @@ case "$1" in
     firewall-compatible)
         ufw_ready
         systemctl mask nftables.service
+        test "$(systemctl is-enabled nftables.service)" = masked
         systemctl enable --now docker.service
+        ;;
+    install-mesh)
+        cd /opt/vpn-lab
+        install -m 755 tailscaled /usr/sbin/
+        install -m 755 tailscale /usr/bin/
+        install -m 644 systemd/tailscaled.service /etc/systemd/system/
+        printf '%s\n' PORT=41641 FLAGS=--no-logs-no-support SSL_CERT_FILE=/opt/vpn-lab/control.crt \
+            >/etc/default/tailscaled
+        systemctl daemon-reload
+        systemctl enable --now tailscaled.service
         ;;
     mesh-start)
         chpasswd
-        ufw allow from 10.0.2.2 to 10.0.2.15 port 41641 proto udp
-        ufw allow in on tailscale0 from 100.64.10.2 to 100.64.10.1 port 22,3389 proto tcp
-        systemctl enable --now lab-mesh.service
+        if [[ $(cat "$ufw_mode") == active ]]; then
+            ufw allow from 10.0.2.2 to 10.0.2.15 port 41641 proto udp
+            ufw allow in on tailscale0 from 100.64.10.2 to 100.64.10.1 port 22,3389 proto tcp
+        fi
+        if [[ $(cat "$ufw_mode") == active ]]; then
+            systemctl enable --now lab-mesh.service
+        else
+            systemctl is-active --quiet tailscaled.service
+        fi
         systemctl enable --now xrdp-sesman.service xrdp.service
         ;;
-    firewall-reload)
-        ufw reload
+    firewall-check)
+        if [[ $(cat "$ufw_mode") == active ]]; then ufw reload; fi
         ufw_ready
         nft list table inet vpn_manager_main >/dev/null
         nft list table inet vpn_manager_dns >/dev/null
@@ -257,7 +284,7 @@ case "$1" in
         test -z "$(ip -6 route show default)"
         systemctl disable --now nftables.service
         systemctl mask nftables.service
-        ufw reload
+        if [[ $(cat "$ufw_mode") == active ]]; then ufw reload; fi
         ;;
     baseline)
         systemctl is-active --quiet "$guard"
@@ -453,10 +480,14 @@ UNIT
         test -s /var/lib/vpn-manager/vpm-lab-a.autostart
         test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
         test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
-        for service in systemd-networkd ufw lab-mesh xrdp; do
+        mesh=lab-mesh
+        if [[ $(cat "$ufw_mode") == inactive ]]; then mesh=tailscaled; fi
+        for service in systemd-networkd ufw "$mesh" xrdp; do
             systemctl is-active --quiet "$service"
         done
+        ufw_ready
         SUDO_UID=$owner /bin/bash "$repo/scripts/install.sh"
+        ufw_ready
         test -x /usr/local/bin/vpn
         test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
         test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"

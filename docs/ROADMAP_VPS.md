@@ -1,0 +1,113 @@
+# Roadmap MVP VPN Manager di VPS Ubuntu XFCE
+
+**Posisi sekarang · Tahap 08.** Unit nftables dan recovery boot di VPS memerlukan persiapan. Lab UFW aktif dan nonaktif sudah lulus. VPN utama tetap menunggu bukti akses Tailscale nyata. [Pratinjau dan batas aktivasi](#08-verifikasi-sebelum-aktivasi-vpn-utama)
+
+Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
+
+- Centang hanya hasil yang sudah terbukti. Perbarui posisi sekarang saat melanjutkan.
+- Jalankan perintah VPS dari akun `admin` melalui SSH Tailscale. Gunakan konsol provider untuk pemulihan. Jangan simpan kunci, kata sandi atau isi konfigurasi pribadi di Git.
+- **Tahap 04–07 hanya untuk profil SOCKS5.** Jangan mengaktifkan VPN utama, mengubah firewall atau me-reboot VPS produksi untuk pengujian.
+
+## 01–03. Persiapan yang sudah selesai
+
+- [x] **01 · Pengembangan.** Kode MVP masuk ke `main` melalui PR #5 dan #6.
+- [x] **02 · Pengujian otomatis.** 141 tes unit dan kedua workflow lulus. [Bukti lab](TESTING.md#tahap-3) mencakup boot, rollback dan simulasi Tailscale.
+- [x] **03 · Pemeriksaan awal.** Pengguna mengonfirmasi SSH dan XRDP lewat Tailscale, login konsol provider di `/dev/tty1` dan hak sudo. Resource serta dependensi diperiksa. Akses konsol saat jaringan gagal belum diuji.
+
+## 04. Instalasi VPN Manager
+
+- [x] Dependensi VPS terverifikasi. `wg --version` menampilkan `wireguard-tools v1.0.20210914` dan `microsocks` ditemukan di `/usr/bin/microsocks`.
+
+  ```bash
+  sudo apt update && sudo apt install --no-install-recommends wireguard-tools microsocks
+  wg --version && command -v microsocks
+  ```
+
+- [x] Repositori berhasil diambil di VPS. `main` dan `origin/main` menunjuk ke `a0670ff`. Jika folder proyek sudah ada, periksa versi dan perubahan lokal sebelum memperbarui.
+
+  ```bash
+  git clone --branch main https://github.com/milyarderpro/vpnku.git
+  cd vpnku && git --no-pager log -1 --oneline
+  ```
+
+- [x] Pemilik menjalankan `bash scripts/install.sh` di VPS. Validasi sudoers lulus dan installer melaporkan VPN Manager terpasang.
+- [x] `vpn doctor` mendeteksi WireGuard dan namespace jaringan tanpa laporan paket yang kurang.
+- [x] `vpn list` dan `vpn status` menampilkan `No profiles`. Host memakai jaringan bawaan. IPv4 publik belum diukur.
+
+**Selesai** bila CLI siap dan tidak ada dependensi SOCKS5 yang kurang. [Panduan instalasi](QUICK_START.md#1-pasang-di-ubuntu-2404)
+
+## 05. Impor profil WireGuard
+
+- [x] Konfigurasi LTM, DTW dan NYC tersedia di `~/Downloads` pada VPS.
+- [x] Impor `vpn01` (US LTM), `vpn02` (US DTW) dan `vpnmain` (US NYC) berhasil.
+- [x] `vpn list` mengonfirmasi port 1081 dan 1082 untuk dua profil browser. Profil utama tanpa port. Ketiganya offline.
+
+## 06. SOCKS5 dan 1Browser
+
+- [x] IPv4 awal host sudah diukur dengan `vpn status --host-ip` saat kedua proxy offline dan jaringan bawaan aktif. Bandingkan dengan hasil di terminal pengguna.
+- [x] `vpn01` dan `vpn02` online, DNS keduanya OK. IPv4 host tetap sama dengan pengukuran awal dan `vpnmain` offline.
+- [x] `vpn check --duplicates` mengonfirmasi kedua IP aktif berbeda. `vpn proxy list` menunjukkan kedua layanan aktif di port 1081 dan 1082.
+- [x] Pengguna melaporkan 1Browser di VPS berhasil dibuka dan IP berubah. Kecocokan IP setiap profil dengan CLI belum dikonfirmasi.
+
+  | Profil | Alamat proxy |
+  |---|---|
+  | vpn01 · US LTM | `socks5://127.0.0.1:1081` |
+  | vpn02 · US DTW | `socks5://127.0.0.1:1082` |
+
+**Dilewati atas pilihan pengguna** · Uji putus-sambung 1Browser sudah dilakukan di PC lokal menurut pengguna. Tidak perlu mengulangnya untuk lanjut ke Tahap 07. Perilaku browser saat proxy VPS putus belum terverifikasi. [Panduan manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna)
+
+## 07. Autostart dan sambung ulang
+
+- [x] Pengguna mengaktifkan autostart untuk `vpn01` dan `vpn02`.
+- [x] Status kedua profil di VPS menunjukkan `Autostart: profile` dan `Reconnect: monitoring`. CLI sudah memeriksa timer boot lewat systemd.
+- [x] Gunakan [bukti lab](TESTING.md#tahap-3) untuk boot dan sambung ulang terbatas. Putus manual menghentikan percobaan pada boot ini. Tidak ada uji reboot atau gangguan paksa di VPS produksi.
+
+Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_START.md#8-autostart-dan-sambung-ulang)
+
+## 08. Verifikasi sebelum aktivasi VPN utama
+
+**Berhenti sebelum Tahap 09 jika ada syarat yang belum terpenuhi.** Profil SOCKS5 tetap bisa dipakai sendiri.
+
+- [x] Pratinjau awal `vpn main vpnmain --dry-run` selesai dengan hasil `Preview blocked`. VPN Manager mendeteksi `nftables.service` aktif atau masih bisa dijalankan. Tidak ada perubahan jaringan.
+- [x] Inventaris awal · `sudo nft list tables` menampilkan `filter`, `nat` dan `mangle` untuk IPv4 dan IPv6. Nama tabel saja belum menunjukkan isi aturan atau konflik iptables lama.
+- [x] `iptables v1.8.10 (nf_tables)` terkonfirmasi. Pemeriksaan tabel lama tidak menampilkan `mangle`. Karena pesan galat disembunyikan, hasil kosong belum memastikan kedua berkas bisa dibaca. Pratinjau berhenti di pemeriksaan layanan sebelum memeriksa aturan.
+- [x] PR #7 membuktikan mask permanen, boot dan pemulihan untuk UFW aktif maupun nonaktif. Di VPS target, UFW inactive, `nftables.service` loaded/inactive/disabled dan `/etc/nftables.conf` memuat `flush ruleset`. [Bukti lab](TESTING.md#firewall-ufw-pr-7)
+- [x] Pratinjau baru di `9583ff9` lulus CI dengan mesh simulasi. Installer sama dengan `a0670ff`. Pembaruan VPS dan verifikasi dua proses `tailscaled` masih menunggu.
+- [ ] Cek semua penghalang sebelum mengubah unit. Pastikan VPS tidak bergantung pada `nftables.service`, catat keadaan awal, dan ikuti langkah mask serta enable recovery boot dari konsol setelah syarat aktivasi dipenuhi. [Persiapan dan cara membatalkan](QUICK_START.md#persiapan-vps-dari-konsol)
+- [x] Terminal XFCE melalui Remmina menunjukkan `x11 :10.0`. Format DISPLAY didukung. Peluncuran aplikasi Direct masih perlu diuji.
+- [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
+- [ ] Gunakan bukti lab untuk Direct IP dan subnet. Untuk Direct aplikasi, buktikan aplikasi native yang akan dipakai dengan sesi XFCE dan kebijakan forwarding yang mewakili target. [Verifikasi Direct](QUICK_START.md#7-direct-di-vm-uji)
+- [ ] Dapatkan persetujuan khusus pemilik untuk aktivasi produksi sesuai [PRD](PRD.md#keputusan-terpisah).
+
+## 09. Aktivasi VPN utama
+
+Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi sebagai satu perintah.
+
+- [ ] Pertahankan SSH dan XRDP awal. Siapkan konsol provider. Ulangi pratinjau dan pastikan recovery boot `ready`. Timer baru dipasang oleh `--apply` sebelum jaringan berubah.
+- [ ] Pemilik menjalankan `vpn main vpnmain --apply` dan mencatat ID transaksi.
+- [ ] Periksa `vpn status --host-ip`. Pastikan perlindungan aktif, DNS lulus, IP host terverifikasi cocok dengan VPN utama dan dua SOCKS5 tetap independen.
+- [ ] Pastikan sesi lama responsif. Buka SSH baru dan login XRDP baru melalui IP Tailscale.
+- [ ] Hanya jika semua pemeriksaan lulus sebelum 180 detik, jalankan `vpn confirm ID` dengan ID transaksi yang benar.
+
+**Jika gagal atau waktu tidak cukup**, jangan konfirmasi. Gunakan `vpn rollback ID` dari konsol atau tunggu timer. Kondisi awal dapat memakai IP asli. Setelah konfirmasi, `vpn down vpnmain` tetap memblokir trafik umum. Lihat [pemulihan tanpa internet](QUICK_START.md#9-pencopotan-dan-pemulihan-tanpa-internet).
+
+## 10. Exclude aplikasi, IP dan subnet
+
+Uji di VPS uji pada Tahap 08. Setelah aktivasi, terapkan hanya pengecualian yang dibutuhkan pemilik. **Direct memakai IP asli.**
+
+- [ ] Gunakan [panduan Direct](QUICK_START.md#7-direct-di-vm-uji) untuk aplikasi native yang didukung, satu IP dan satu subnet yang diizinkan.
+- [ ] Periksa `vpn exclude list`. Uji nonaktifkan, aktifkan dan hapus aturan memakai ID yang benar. Periksa pula sesi lama setelah pencabutan.
+- [ ] Pastikan hanya tujuan yang diizinkan memakai jalur asli. Trafik lain tetap melalui VPN utama, DNS terlindungi dan kedua proxy tetap terisolasi.
+- [ ] Jika muncul ID transaksi, verifikasi akses admin dan jalur trafik sebelum konfirmasi. Jika gagal, batalkan transaksi.
+
+## 11. Penyelesaian MVP
+
+Gunakan kembali hasil tahap sebelumnya. Catat lingkungan dan versi yang diuji. Jangan sengaja memutus akses produksi untuk mengulang tes lab.
+
+- [ ] Sistem dan DNS melalui VPN utama. Saat tunnel putus, trafik umum terblokir.
+- [ ] Catat hasil penggunaan 1Browser dan batas bukti isolasi VPS sesuai Tahap 06. Tidak perlu mengulang uji putus-sambung.
+- [ ] Direct hanya berlaku sesuai izin. Autostart dan sambung ulang mengikuti pilihan pemilik.
+- [ ] SSH dan XRDP melalui Tailscale tetap berfungsi. Pemulihan melalui konsol dan rollback terbukti.
+- [ ] Pemilik memverifikasi hasil akhir dan mencatat batas yang tersisa.
+
+Tunda fitur tambahan dan perbaikan kosmetik. Buka kembali langkah yang relevan hanya bila ada kegagalan fungsi inti, risiko keamanan, kehilangan data atau akses, atau bukti yang belum cukup.
