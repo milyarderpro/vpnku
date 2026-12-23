@@ -4,16 +4,14 @@
 
 ## Tahap 4 · Exclude App
 
-**Aktif · Mulai dari 4A saja.** [PRD F08](PRD.md#penerimaan-exclude-app) · [Evaluasi dan kriteria uji](EXCLUDE_APP.md). VPS sudah memakai `ad1c784`. VPN utama aktif. Pertahankan hasil sebelumnya. Tahap ini tidak memerlukan perubahan VPS.
+**Aktif · Satu pekerjaan, satu branch, satu PR.** Ikuti [F08](PRD.md#penerimaan-exclude-app). VPS sudah memakai `ad1c784`. Jangan mengubah VPS saat mengembangkan fitur.
 
-- [x] Evaluasi desain lama, kebutuhan profil asli, pilihan arsitektur dan batas bukti Chrome di VPS.
-- [ ] **4A · Buka aplikasi dan cek IP.** Gunakan mekanisme umum tanpa mengganti profil bawaan. Di lab XFCE, aktifkan Exclude untuk Chrome sebagai contoh, buka dari ikon biasa dan cek IP publik. Jika IP sama dengan IP keluar langsung lab, 4A lulus. Tidak perlu akun, uji login, pemeriksaan profil atau aplikasi kedua.
-- [ ] **4B · Pemilihan umum.** Temukan entri terinstal secara dinamis dan tangani aplikasi tanpa entri. Pisahkan identitas aturan dari status instalasi dan sesi. Gunakan operasi add/list/enable/disable/remove yang ada. Uji entri bentrok, hilang, berubah atau tidak aman, pemilihan target baru tanpa kode, migrasi sukarela, JSON v1 dan kompatibilitas aturan lama.
-- [ ] **4C · Buka seperti biasa.** Integrasikan pilihan dengan desktop sesuai [cakupan](EXCLUDE_APP.md). Tangani proses lama, proses anak dan status aktual. Pulihkan ikon saat dinonaktifkan atau dicopot. Uji variasi peluncur dengan data tiruan.
-- [ ] **4D · Beberapa aplikasi bersamaan.** Ganti batas satu sesi pada guard, rute, DNS dan jurnal. Terapkan forwarding sesuai kondisi jaringan tanpa syarat nama aplikasi. Uji dua sesi dan satu kontrol saat tunnel aktif dan mati. Cabut satu sesi, simulasikan crash dan pemulihan di lab. Buktikan sesi lain, kedua proxy, akses admin dan kebijakan firewall tetap benar.
-- [ ] **4E · Penerimaan.** Gabungkan bukti yang masih relevan dan jalankan regresi terdampak pada kandidat akhir. Buktikan persistensi setelah masuk ulang dan boot lab, upgrade serta pencopotan bersih. Catat cakupan per cara buka dan kekurangan di [TESTING.md](TESTING.md). Jangan tutup F08 hanya karena satu contoh lulus. Review sekali sebelum meminta izin merge dan pembaruan VPS.
+- [ ] **4A · Implementasi.** Pilih aplikasi terinstal lewat CLI yang ada, simpan aturan, lalu buka seperti biasa di XFCE dengan profil bawaan. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Gunakan mekanisme umum tanpa daftar merek. Pakai kembali komponen Direct dan pertahankan aturan lama. [Catatan kode](EXCLUDE_APP.md)
+- [ ] **4B · Verifikasi.** Uji perubahan secara lokal dan di lab yang ada. Buktikan isolasi dua sesi, DNS, kill switch, pencabutan dan pemulihan dengan proses uji. Gunakan satu kandidat akhir untuk CI dan review. Ulangi hanya bila hasil gagal, ada perubahan terkait atau bukti penting belum tersedia.
 
-Satu cabang dan satu PR untuk perubahan terkait. Gunakan lab yang ada. Jangan ulang CI yang sudah lulus pada kode sama. Jangan mengumpulkan daftar aplikasi pengguna, menguji 1Browser, mengubah VPS atau membuat fitur tambahan. Jika pendekatan 4A gagal, catat penghalang dan pilih alternatif terkecil berdasarkan bukti.
+**Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.
+
+Jangan membuat tahap terpisah per merek atau cara buka. Laporkan batas nyata dan dampaknya. Jangan mempersempit F08 diam-diam. Setelah kriteria terpenuhi, minta persetujuan merge tanpa audit ulang seluruh proyek.
 
 ## Bukti awal VPS sebelum Tahap 4
 
