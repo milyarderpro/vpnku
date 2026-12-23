@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 05, 1 dari 3 langkah selesai.** Berkas tersedia. Lanjutkan dengan [impor dan validasi kunci](#05-impor-profil-wireguard).
+**Posisi sekarang · Tahap 05, 1 dari 3 langkah selesai.** Dua profil browser sudah diimpor. Lanjutkan dengan [profil utama](#05-impor-profil-wireguard) tanpa mengulang impor browser.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -39,12 +39,11 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
 ## 05. Impor profil WireGuard
 
 - [x] Empat berkas tersedia di `~/Downloads` pada VPS (LTM, DTW, BNA, CHI).
-- [ ] Impor dua profil browser dan satu profil utama tanpa port. Contoh memakai BNA sebagai kandidat utama. CLI menolak kunci yang sudah dipakai profil lain.
+- [ ] Selesaikan impor tiga profil. `vpn01` (US LTM, 1081) dan `vpn02` (US DTW, 1082) berhasil. BNA ditolak karena kunci sudah dipakai. Coba CHI sebagai alternatif untuk `vpnmain` tanpa port. Jika ditolak juga, siapkan konfigurasi dengan kunci baru. Pengujian kedua proxy bisa berjalan sambil menunggu.
 
   ```bash
-  vpn import ~/Downloads/us-ltm.conf vpn01 --label "US LTM" --port 1081
-  vpn import ~/Downloads/us-dtw.conf vpn02 --label "US DTW" --port 1082
-  vpn import ~/Downloads/us-bna.conf vpnmain --label "US BNA"
+  vpn import ~/Downloads/us-chi.conf vpnmain --label "US CHI"
+  vpn list
   ```
 
 - [ ] Pastikan `vpn list` menunjukkan tiga profil dan port sesuai. Lokasi `vpnmain` mengikuti pilihan pemilik. Biarkan profil ini mati.
