@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 04, 0 dari 5 langkah selesai.** Lanjutkan dari [instalasi](#04-instalasi-vpn-manager). Terakhir, pemeriksaan VPS menunjukkan `wg` dan `microsocks` belum tersedia.
+**Posisi sekarang · Tahap 04, 1 dari 5 langkah selesai.** Lanjutkan dengan mengambil repositori dari GitHub di [langkah instalasi](#04-instalasi-vpn-manager).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -16,7 +16,7 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
 
 ## 04. Instalasi VPN Manager
 
-- [ ] Pasang dua paket yang kurang. Pastikan kedua program ditemukan.
+- [x] Dependensi VPS terverifikasi. `wg --version` menampilkan `wireguard-tools v1.0.20210914` dan `microsocks` ditemukan di `/usr/bin/microsocks`.
 
   ```bash
   sudo apt update && sudo apt install --no-install-recommends wireguard-tools microsocks
@@ -27,7 +27,7 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
 
   ```bash
   git clone --branch main https://github.com/milyarderpro/vpnku.git
-  cd vpnku
+  cd vpnku && git log -1 --oneline
   ```
 
 - [ ] Dari folder proyek, jalankan `bash scripts/install.sh` sebagai pemilik.
