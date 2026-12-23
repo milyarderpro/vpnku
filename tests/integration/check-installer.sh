@@ -11,6 +11,8 @@ if [[ $# == 1 && "$1" == daemon-reload ]]; then
     printf '%s\n' "$1" >>/run/systemctl.log
 elif [[ $1 == list-units || $1 == stop || $1 == disable ]]; then
     printf '%s\n' "$*" >>/run/systemctl.log
+elif [[ "$*" == "show --property=RequiredBy,BoundBy,ConsistsOf,PropagatesStopTo --value vpn-manager-recovery-boot.service" ]]; then
+    printf "%s\n" "${VPN_TEST_GUARD_DEPENDENTS:-}"
 elif [[ "$*" == "show --property=LoadState,ActiveState,UnitFileState nftables.service" ]]; then
     cat /run/nftables.state
 else
@@ -130,6 +132,12 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         grep -q "Release main protection" "$2/uninstall-refusal"
         rm /var/lib/vpn-manager/main.json
         touch /etc/systemd/system/foreign.service
+        rc=0
+        VPN_TEST_GUARD_DEPENDENTS=systemd-networkd.service SUDO_UID=1000 \
+            /bin/bash "$1/scripts/uninstall.sh" > "$2/uninstall-refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "still depends" "$2/uninstall-refusal"
+        ! grep -qx "stop $guard" /run/systemctl.log
         SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh"
         test ! -e /usr/local/bin/vpn
         test ! -e /etc/sudoers.d/vpn-manager

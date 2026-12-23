@@ -1,5 +1,6 @@
 [Unit]
 Description=VPN Manager Direct cleanup for %i
+After=vpn-manager-%i.service
 StartLimitIntervalSec=5min
 StartLimitBurst=12
 

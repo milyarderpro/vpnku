@@ -215,12 +215,18 @@ def scenarios(
     ssh(proxy_check.format(1081, "1.1.1.1"))
     ssh("sudo ip -n vpm-lab-a link delete vpm-lab-a")
     ssh(proxy_check.format(1081, "1.1.1.1"))
-    wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
+    wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null 2>/dev/null")
     ssh("sudo ip link delete vpmmain0")
     mesh_check(existing=True)
     ssh(f"{SCRIPT} link-loss")
     no_leak(tap, "admin survives link loss while host and Docker remain blocked")
-    wait_for("vpn ready primary >/dev/null", seconds=60)
+    try:
+        # Wait without acquiring the CLI's profile lock on every poll.
+        wait_for("ip link show vpmmain0 >/dev/null 2>&1", seconds=65)
+        wait_for("vpn ready primary >/dev/null", seconds=25)
+    except RuntimeError:
+        print(ssh(f"{SCRIPT} reconnect-diagnostics"), flush=True)
+        raise
     mesh_check(existing=True)
     print("PASS bounded reconnect with separate SOCKS5 paths and simulated mesh admin", flush=True)
     # The command must survive on the existing session, and a fresh login must work.
@@ -252,7 +258,7 @@ def scenarios(
         wait_for_xrdp()
         mesh_check()
         start_desktop(stack, password)
-        wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
+        wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null 2>/dev/null")
         ssh("! systemctl is-active --quiet vpn-manager@lab-b.service")
         ssh(f"{SCRIPT} protected")
         no_leak(tap, "confirmed guard during boot with the endpoint unavailable")

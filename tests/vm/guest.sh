@@ -293,6 +293,14 @@ case "$1" in
             old_flow 51001
         done
         ;;
+    reconnect-diagnostics)
+        systemctl status --no-pager vpn-manager-auto@primary.timer vpn-manager-auto@primary.service || true
+        cat /run/vpn-manager/vpm-primary.retry.json
+        ip -4 rule show
+        ip -4 route show table all
+        resolvectl status
+        sudo -u ubuntu vpn info primary --json || true
+        ;;
     link-loss)
         paths blocked link-loss 51206
         ;;
@@ -445,7 +453,7 @@ UNIT
         test -s /var/lib/vpn-manager/vpm-lab-a.autostart
         test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
         test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
-        for service in ufw lab-mesh xrdp; do
+        for service in systemd-networkd ufw lab-mesh xrdp; do
             systemctl is-active --quiet "$service"
         done
         SUDO_UID=$owner /bin/bash "$repo/scripts/install.sh"

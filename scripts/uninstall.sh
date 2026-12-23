@@ -92,8 +92,22 @@ for marker in "$runtime"/*.wanted "$runtime"/*.proxy "$runtime"/vpm-*.retry.json
         rm -- "$marker"
     fi
 done
+systemctl stop vpn-manager-recovery-lan.service
 systemctl disable "$guard"
-systemctl stop vpn-manager-recovery-lan.service "$guard"
+# Dropping the Requires links must reach the manager before stopping the
+# guard, otherwise systemd can also stop the running network manager.
+systemctl daemon-reload
+dependencies=$(systemctl show --property=RequiredBy,BoundBy,ConsistsOf,PropagatesStopTo \
+    --value "$guard")
+while read -r -a names; do
+    for unit in "${names[@]}"; do
+        if [[ "$unit" != vpn-manager-recovery-lan.service ]]; then
+            echo "A systemd unit still depends on the VPN Manager boot guard." >&2
+            exit 1
+        fi
+    done
+done <<< "$dependencies"
+systemctl stop "$guard"
 
 while read -r checksum file; do
     rm -- "$file"

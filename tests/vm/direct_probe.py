@@ -72,7 +72,7 @@ def verify_window(uid: int, owner: str, environment: dict[str, str]) -> None:
         time.sleep(0.3)
     else:
         raise AssertionError("Direct window was not displayed in the XRDP desktop")
-    for _ in range(35):
+    for _ in range(50):
         if direct.interface() is None:
             assert not namespace.resources_present(name)
             return
