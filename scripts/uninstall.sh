@@ -2,12 +2,18 @@
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-if (( EUID != 0 )); then
-    exec sudo -- /bin/bash "$(realpath -- "${BASH_SOURCE[0]}")" "$@"
+script="$(realpath -- "${BASH_SOURCE[0]}")"
+data_home="${XDG_DATA_HOME:-}"
+if (( EUID == 0 && $# == 2 )) && [[ $1 == --desktop-data-home ]]; then
+    data_home="$2"
+    shift 2
 fi
 if (( $# != 0 )); then
     echo "Usage: bash scripts/uninstall.sh" >&2
     exit 2
+fi
+if (( EUID != 0 )); then
+    exec sudo -- /bin/bash "$script" --desktop-data-home "$data_home"
 fi
 
 app=/usr/local/lib/vpn-manager
@@ -37,6 +43,21 @@ if ! flock -n 9 || ! flock -n 8 || [[ -e "$state/recovery.json" ]]; then
     echo "VPN recovery pending or busy. Resolve it before uninstalling." >&2
     exit 4
 fi
+/usr/bin/python3 -I -B -c '
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from vpn_manager.errors import VpnError
+from vpn_manager.services.exclusions import require_no_desktop_launchers
+
+try:
+    require_no_desktop_launchers(sys.argv[2])
+except (KeyError, OSError, VpnError) as error:
+    message = str(error) if isinstance(error, VpnError) else "Desktop launchers could not be verified."
+    print(message, file=sys.stderr)
+    raise SystemExit(1) from None
+' "$(dirname -- "$(dirname -- "$script")")/src" "$data_home"
+
 if [[ -e "$state/main.json" || -e "$runtime/direct.json" || -e "$state/direct-forward.json" ]]; then
     echo "Release main protection explicitly from the local console before uninstalling." >&2
     exit 1

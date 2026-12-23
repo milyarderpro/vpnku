@@ -1,9 +1,11 @@
-"""One transient application with a private resolver and an IPv4-only veth."""
+"""Transient applications with private resolvers and IPv4-only veth links."""
 
+import json
 import pwd
 import re
 import shlex
 import stat
+import time
 import uuid
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
@@ -17,6 +19,8 @@ from vpn_manager.linux.commands import run
 LINK = "198.18.255.248/30"
 GATEWAY = "198.18.255.249"
 PEER = "198.18.255.250"
+APP_POOL = IPv4Network('198.19.240.0/20')
+APP_NAME = re.compile(r'vpd[0-3][0-9a-f]{11}')
 NAME = re.compile(r"vpd[0-9a-f]{12}")
 UPLINK = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 FORWARDING = Path("/proc/sys/net/ipv4/ip_forward")
@@ -92,15 +96,48 @@ def interface() -> str | None:
     return data["name"]
 
 
+def app_addresses(name: str) -> tuple[str, str]:
+    if not APP_NAME.fullmatch(name):
+        raise VpnError("Invalid installed-app namespace.")
+    base = APP_POOL.network_address + 4 * int(name[3:6], 16)
+    return str(base + 1), str(base + 2)
+
+
+def _app_marker(name: str) -> Path:
+    return config.RUNTIME_DIR / (name + ".app.json")
+
+
+def installed_apps() -> dict[str, str]:
+    apps = {}
+    for path in sorted(config.RUNTIME_DIR.glob("vpd*.app.json")):
+        name = path.name.removesuffix(".app.json")
+        record = config.read_json(path)
+        if (not APP_NAME.fullmatch(name) or not isinstance(record, dict)
+                or not isinstance(record.get("target"), str)):
+            raise VpnError("Invalid installed-app namespace state.")
+        apps[name] = record["target"]
+    if len({app_addresses(name)[1] for name in apps}) != len(apps):
+        raise VpnError("Duplicate installed-app link.")
+    return apps
+
+
+def allocate_app() -> str:
+    busy = {int(name[3:6], 16) for name in installed_apps()}
+    for slot in range(APP_POOL.num_addresses // 4):
+        if slot not in busy:
+            return f"vpd{slot:03x}" + uuid.uuid4().hex[:9]
+    raise BusyError("No free Direct app link.")
+
+
 def _unit(name: str) -> str:
     return f"vpn-manager-{name}.service"
 
 
-def _resolver(uplinks: tuple[str, ...]) -> tuple[str, str]:
+def _resolver(uplinks: tuple[str, ...], link: str = LINK) -> tuple[str, str]:
     routes = main_network.rows(["ip", "-j", "-4", "route", "show", "table", "main"])
     try:
         conflict = not routes or any(
-            IPv4Network(r["dst"]).overlaps(IPv4Network(LINK))
+            IPv4Network(r["dst"]).overlaps(IPv4Network(link, strict=False))
             for r in routes
             if r.get("dst") != "default"
         )
@@ -123,6 +160,7 @@ def _resolver(uplinks: tuple[str, ...]) -> tuple[str, str]:
             or address.is_unspecified
             or address.is_link_local
             or address in IPv4Network(LINK)
+            or address in APP_POOL
         ):
             return devices[0], str(address)
     raise VpnError("No usable physical IPv4 DNS server.")
@@ -175,8 +213,44 @@ def create(name: str, dns: str, target: str) -> None:
     namespace.create_direct(name, GATEWAY, PEER, dns)
 
 
-def _forwarding_journal() -> Path:
-    return config.STATE_DIR / "direct-forward.json"
+def prepare_app(
+    uplinks: tuple[str, ...], environment: dict[str, str],
+) -> tuple[str, int, str, str, Desktop]:
+    uid = config.owner_uid()
+    if FORWARDING.read_text().strip() != "1":
+        raise VpnError("Direct requires existing IPv4 forwarding. Host settings unchanged.")
+    session = desktop(uid, environment)
+    name = allocate_app()
+    uplink, dns = _resolver(uplinks, app_addresses(name)[0] + "/30")
+    return name, uid, dns, uplink, session
+
+
+def create_app(name: str, dns: str, target: str) -> None:
+    if namespace.resources_present(name) or name in installed_apps():
+        raise BusyError("Direct namespace already in use.")
+    gateway, peer = app_addresses(name)
+    config.write_json(_app_marker(name), {"target": target})
+    namespace.create_direct(name, gateway, peer, dns)
+
+
+def _forwarding_journal(name: str | None = None) -> Path:
+    return config.STATE_DIR / (f"direct-forward-{name}.json" if name else "direct-forward.json")
+
+
+def _journals() -> list[Path]:
+    return [_forwarding_journal(), *sorted(config.STATE_DIR.glob("direct-forward-vpd*.json"))]
+
+
+def _forward_record(journal: Path) -> tuple[str, str, bool]:
+    record = config.read_json(journal)
+    if (not isinstance(record, dict) or set(record) != {"name", "uplink"}
+            or not all(isinstance(value, str) for value in record.values())):
+        raise VpnError("Invalid Direct forwarding journal.")
+    name, uplink = record["name"], record["uplink"]
+    installed = journal != _forwarding_journal()
+    if installed and (not APP_NAME.fullmatch(name) or journal != _forwarding_journal(name)):
+        raise VpnError("Invalid Direct forwarding journal.")
+    return name, uplink, installed
 
 
 def _forward_chain() -> list[str]:
@@ -196,14 +270,15 @@ def _iptables(*args: str, check: bool = True):
     return run(["iptables-nft", "-w", "3", *args], check=check)
 
 
-def _forward_rules(name: str, uplink: str) -> tuple[list[str], list[str]]:
+def _forward_rules(name: str, uplink: str, installed: bool = False) -> tuple[list[str], list[str]]:
     if not NAME.fullmatch(name) or not UPLINK.fullmatch(uplink) or uplink == name:
         raise VpnError("Invalid Direct forwarding ownership.")
+    peer = app_addresses(name)[1] if installed else PEER
     tag = ["-m", "comment", "--comment", f"vpn-manager-direct-{name}", "-j", "ACCEPT"]
     return (
-        ["-i", name, "-o", uplink, "-s", PEER + "/32",
+        ["-i", name, "-o", uplink, "-s", peer + "/32",
          "-m", "conntrack", "--ctstate", "NEW,ESTABLISHED,RELATED", *tag],
-        ["-i", uplink, "-o", name, "-d", PEER + "/32",
+        ["-i", uplink, "-o", name, "-d", peer + "/32",
          "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "--ctdir", "REPLY", *tag],
     )
 
@@ -215,19 +290,36 @@ def _change_forward_rules(action: str, rules: list[list[str]]) -> None:
             data=("\n".join(lines) + "\n").encode("ascii"))
 
 
-def allow_forwarding(name: str, uplink: str) -> None:
+def allow_forwarding(name: str, uplink: str, *, installed: bool = False) -> None:
     """Add an exception to the known Docker default drop, after all its jumps."""
-    rules = _forward_rules(name, uplink)
-    if not namespace.namespace_exists(name) or interface() != name or _forwarding_journal().exists():
+    rules = _forward_rules(name, uplink, installed)
+    journal = _forwarding_journal(name if installed else None)
+    owned = name in installed_apps() if installed else interface() == name
+    if not namespace.namespace_exists(name) or not owned or journal.exists():
         raise VpnError("Cannot verify ownership of Direct forwarding.")
     before = _forward_chain()
     docker = ["-P FORWARD DROP", "-A FORWARD -j DOCKER-USER", "-A FORWARD -j DOCKER-FORWARD"]
-    if before not in (docker, [*docker, "-A FORWARD -j ts-forward"]):
+    if before[:3] != docker:
+        return
+    remainder = before[4:] if before[3:4] == ["-A FORWARD -j ts-forward"] else before[3:]
+    for sibling in _journals():
+        if not sibling.exists():
+            continue
+        other, device, saved_app = _forward_record(sibling)
+        tag = f"--comment vpn-manager-direct-{other} "
+        lines = [line for line in remainder if tag in line]
+        if len(lines) != 2 or any(
+            _iptables("-C", "FORWARD", *rule, check=False).returncode
+            for rule in _forward_rules(other, device, saved_app)
+        ):
+            raise VpnError("Cannot verify existing Direct forwarding.")
+        remainder = [line for line in remainder if line not in lines]
+    if remainder:
         return
     user = _iptables("-S", "DOCKER-USER").stdout.decode("ascii", "replace").splitlines()
     if user not in (["-N DOCKER-USER"], ["-N DOCKER-USER", "-A DOCKER-USER -j RETURN"]):
         return
-    config.write_json(_forwarding_journal(), {"name": name, "uplink": uplink})
+    config.write_json(journal, {"name": name, "uplink": uplink})
     _change_forward_rules("-A", list(rules))
     after = _forward_chain()
     if after[:-2] != before or any(
@@ -236,17 +328,15 @@ def allow_forwarding(name: str, uplink: str) -> None:
         raise VpnError("Direct forwarding changed during launch.")
 
 
-def remove_forwarding(name: str | None = None) -> None:
+def remove_forwarding(name: str | None = None, *, installed: bool = False) -> None:
     """Recover the exact rules recorded before mutation, even without /run."""
-    journal = _forwarding_journal()
+    journal = _forwarding_journal(name if installed else None)
     if not journal.exists():
         return
-    record = config.read_json(journal)
-    if (not isinstance(record, dict) or set(record) != {"name", "uplink"}
-            or not all(isinstance(value, str) for value in record.values())
-            or (name is not None and name != record["name"])):
+    saved, uplink, saved_app = _forward_record(journal)
+    if name is not None and name != saved:
         raise VpnError("Invalid Direct forwarding journal.")
-    rules = _forward_rules(record["name"], record["uplink"])
+    rules = _forward_rules(saved, uplink, saved_app)
     if _forward_chain():
         installed = []
         for rule in rules:
@@ -256,17 +346,30 @@ def remove_forwarding(name: str | None = None) -> None:
             elif result.returncode != 1:
                 raise VpnError("Cannot verify Direct forwarding cleanup.")
         _change_forward_rules("-D", installed)
-        if any(f"vpn-manager-direct-{record['name']}" in line for line in _forward_chain()):
+        if any(f"vpn-manager-direct-{saved}" in line for line in _forward_chain()):
             raise VpnError("Direct forwarding rules are still present.")
     journal.unlink()
     config.sync_directory(journal.parent)
 
 
-def launch(name: str, uid: int, target: str, session: Desktop) -> None:
-    application(target)
+def clear_stale_forwarding() -> None:
+    active = installed_apps()
+    for journal in _journals():
+        if journal.exists():
+            name, _, installed = _forward_record(journal)
+            if (installed and name not in active) or (not installed and interface() is None):
+                remove_forwarding(name, installed=installed)
+
+
+def launch(
+    name: str, uid: int, target: str, session: Desktop,
+    *, command: list[str] | None = None, app_environment: dict[str, str] | None = None,
+) -> None:
+    installed = command is not None
+    if not installed:
+        application(target)
     if not NAME.fullmatch(name) or uid <= 0 or uid != config.owner_uid() or not namespace.namespace_exists(name):
         raise VpnError("Direct user or namespace could not be verified.")
-    # A separate profile and no remote hand-off prevent reuse of a host process.
     # systemd applies the namespace, mounts and UID before exec.
     resolver = config.RUNTIME_DIR / (name + ".dns") / "resolv.conf"
     binds = f"{resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf"
@@ -276,7 +379,8 @@ def launch(name: str, uid: int, target: str, session: Desktop) -> None:
         "--property=KillMode=control-group",
         f"--property=NetworkNamespacePath={namespace.NETNS_DIR / name}",
         ("--property=InaccessiblePaths=-/run/dbus -/run/nscd "
-         f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus"),
+         f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus "
+         f"-/run/user/{uid}/systemd/private"),
     ]
     deny_net = "--property=RestrictNamespaces=~net"
     probes.verify_direct([
@@ -285,14 +389,27 @@ def launch(name: str, uid: int, target: str, session: Desktop) -> None:
     ])
     # Chrome's sandbox creates an empty child network namespace for renderers.
     # It can create namespaces, but cannot join one with setns.
-    service.append("--property=SystemCallFilter=~setns:EPERM" if target == "chrome" else deny_net)
+    service.append(
+        "--property=SystemCallFilter=~setns:EPERM" if installed or target == "chrome" else deny_net
+    )
     if session.x11_socket:
         # The abstract X11 socket belongs to the host network namespace.
         # Expose only the selected filesystem socket inside PrivateTmp.
         binds += f" {session.x11_socket}"
     service.append(f"--property=BindReadOnlyPaths={binds}")
-    run(
-        [
+    arguments = _app_command(target, name) if command is None else [
+        "/usr/bin/python3", "-IB",
+        "/usr/local/lib/vpn-manager/vpn_manager/linux/direct_exec.py",
+    ]
+    launch_file = config.RUNTIME_DIR / (name + ".launch")
+    if installed:
+        service.extend((
+            f"--property=StandardInput=file:{launch_file}",
+            "--property=ExitType=cgroup",
+        ))
+        config.write_file(launch_file, json.dumps([command, app_environment]))
+    try:
+        run([
             *service,
             "--unit=" + _unit(name),
             "--property=StandardOutput=null",
@@ -302,23 +419,53 @@ def launch(name: str, uid: int, target: str, session: Desktop) -> None:
             ("--property=ExecStopPost=+/usr/bin/systemctl --no-block start "
              f"vpn-manager-direct-cleanup@{name}.service"),
             *(f"--setenv={entry}" for entry in session.environment),
+            *(
+                [f"--setenv=XDG_RUNTIME_DIR={USER_RUNTIME / str(uid)}"]
+                if installed and (USER_RUNTIME / str(uid)).is_dir() else []
+            ),
             "--setenv=DBUS_SESSION_BUS_ADDRESS=disabled:",
             "--",
-            *_app_command(target, name),
-        ]
-    )
+            *arguments,
+        ])
+    finally:
+        if installed:
+            # ExecStopPost also opens StandardInput. Keep an empty file until cleanup.
+            config.write_file(launch_file, "")
+    if installed:
+        # Wait for the bootstrap to exec and allow immediate hand-offs to exit.
+        time.sleep(0.5)
+        result = run(["systemctl", "show", "-p", "MainPID", "--value", _unit(name)])
+        pid = result.stdout.strip().decode("ascii")
+        try:
+            if not pid.isdecimal() or int(pid) <= 0:
+                raise OSError
+            process = Path("/proc") / pid
+            if (
+                (process / "ns/net").stat().st_ino != (namespace.NETNS_DIR / name).stat().st_ino
+                or process.stat().st_uid != uid
+                or b"direct_exec.py" in (process / "cmdline").read_bytes()
+            ):
+                raise OSError
+        except OSError:
+            raise VpnError("Direct app exited or handed off to another process.") from None
     if systemd.service_state(_unit(name)) != "active":
         raise VpnError("Direct application did not start.")
 
 
-def stop(name: str) -> None:
-    if interface() != name:
+def stop(name: str, *, installed: bool = False) -> None:
+    owned = name in installed_apps() if installed else interface() == name
+    if not owned:
         raise VpnError("Direct namespace ownership changed.")
     if running(name):
         systemd.change_services("stop", _unit(name))
     namespace.remove_namespace(name)
-    remove_forwarding(name)
-    (config.RUNTIME_DIR / "direct.json").unlink(missing_ok=True)
+    if installed:
+        remove_forwarding(name, installed=True)
+        _app_marker(name).unlink(missing_ok=True)
+        (config.RUNTIME_DIR / (name + ".launch")).unlink(missing_ok=True)
+    else:
+        remove_forwarding(name)
+        (config.RUNTIME_DIR / "direct.json").unlink(missing_ok=True)
 
 
 def running(name: str) -> bool:

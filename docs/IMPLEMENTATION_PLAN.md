@@ -2,15 +2,30 @@
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
-## Aktif · Verifikasi sebelum rilis VPS
+## Tahap 4 · Exclude App
 
-Kode Tahap 3 sudah masuk ke `main`. Berikutnya gunakan [prosedur VPS uji](TESTING.md#verifikasi-vps-uji). Aktivasi produksi belum disetujui.
+**Aktif · Satu pekerjaan, satu branch, satu PR.** Ikuti [F08](PRD.md#penerimaan-exclude-app). VPS sudah memakai `ad1c784`. Jangan mengubah VPS saat mengembangkan fitur.
+
+- [ ] **4A · Implementasi.** Pilih aplikasi terinstal lewat CLI yang ada, simpan aturan, lalu buka seperti biasa di XFCE dengan profil bawaan. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Gunakan mekanisme umum tanpa daftar merek. Pakai kembali komponen Direct dan pertahankan aturan lama. [Panduan dan batas peluncuran](EXCLUDE_APP.md)
+- [ ] **4B · Verifikasi.** Uji perubahan secara lokal dan di lab yang ada. Buktikan isolasi dua sesi, DNS, kill switch, pencabutan dan pemulihan dengan proses uji. Gunakan satu kandidat akhir untuk CI dan review. Ulangi hanya bila hasil gagal, ada perubahan terkait atau bukti penting belum tersedia.
+
+- [x] Deteksi ID desktop, penggantian dan pemulihan entri menu, serta rollback tanpa mengganggu sesi lain lulus tes unit terkait. Konfigurasi dan mode lama tetap tercakup tes.
+- [x] Lab jaringan membuktikan dua sesi aktif saat tunnel utama tersambung dan putus, isolasi DNS dan IPv6, pencabutan satu sesi, dan pemulihan. [Bukti CI](https://github.com/milyarderpro/vpnku/actions/runs/51342270744)
+- [x] VM XFCE membuka Chrome dari entri desktop biasa dan menampilkan IP asli lab saat aplikasi Direct lain aktif. Pencabutan dan pembersihan sesi juga berhasil. [Bukti VM](https://github.com/milyarderpro/vpnku/actions/runs/51347062848/job/158632742439)
+- [x] Regresi review PR #9 memeriksa penolakan executable dan argumen yang tidak cocok sebelum perubahan jaringan, serta deteksi launcher tertinggal di lokasi default dan XDG yang tercatat.
+- [ ] Cocokkan seluruh hasil CI dengan kandidat terakhir sebelum merge. Jalur di luar entri menu yang dikelola masih terbuka dalam F08.
+
+**Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.
+
+Jangan membuat tahap terpisah per merek atau cara buka. Laporkan batas nyata dan dampaknya. Jangan mempersempit F08 diam-diam. Setelah kriteria terpenuhi, minta persetujuan merge tanpa audit ulang seluruh proyek.
+
+## Bukti awal VPS sebelum Tahap 4
 
 - [x] Data pengguna · Ubuntu 24.04.5 LTS, satu rute default IPv4 statis melalui gateway LAN privat /24, systemd-networkd dan systemd-resolved aktif. NetworkManager tidak aktif. Gunakan topologi ini di lab. Dukungan gateway publik di luar cakupan VPS ini.
 - [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit systemd UFW sebelumnya dilaporkan aktif, tetapi `sudo ufw status verbose` menunjukkan UFW inactive. Unit `nftables.service` loaded, inactive dan disabled. Berkas konfigurasinya memuat `flush ruleset`.
 - [x] Firewall lab · Preview dan aktivasi menolak nftables.service yang disabled/inactive. UFW aktif lulus reload, boot, SSH lab dan pemulihan kondisi awal dengan mask permanen manual. [Prosedur](QUICK_START.md#6-lihat-pratinjau-vpn-utama) · [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
 - [x] Firewall lab PR #7 · Matriks UFW aktif dan nonaktif lulus pada `8f2bfd4`. [Bukti](TESTING.md#firewall-ufw-pr-7)
-- [x] Pratinjau · Tampilkan penghalang firewall yang bersamaan, recovery boot, stub resolver, transport profil dan `rp_filter` tanpa perubahan sistem. Pada `9583ff9`, [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51282007454) dan [kedua skenario boot](https://github.com/milyarderpro/vpnku/actions/runs/51282007311) lulus. Belum terpasang di VPS.
+- [x] Pratinjau · Tampilkan penghalang firewall yang bersamaan, recovery boot, stub resolver, transport profil dan `rp_filter` tanpa perubahan sistem. Pada `9583ff9`, [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51282007454) dan [kedua skenario boot](https://github.com/milyarderpro/vpnku/actions/runs/51282007311) lulus. Pembaruan berikutnya telah terpasang di VPS.
 - [x] Konfirmasi pengguna · SSH dan Remmina ke XRDP memakai IP Tailscale. Docker hanya terpasang, belum digunakan dan tidak ada kontainer berjalan. Ini mencatat kondisi awal, pengujian akses saat VPN aktif masih terbuka.
 
 ## Syarat merge Tahap 2B.2 dan 2C
@@ -62,7 +77,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 ### 2C · Pengecualian · F08
 
 - [x] Kode dan tes unit untuk satu pengelola aturan untuk `vpn exclude add app|ip|subnet NILAI`, `list`, `enable`, `disable` dan `remove`. Validasi sebelum penerapan. Gunakan pemulihan jaringan 2B.2 untuk perubahan berisiko.
-- [x] Kode dan tes mock berbagi logika `vpn run direct APLIKASI` dengan peluncur permanen `vpn exclude launch ID`. Jalankan sebagai pengguna asal, jangan timpa peluncur bawaan. Tolak proses lama yang jalurnya tidak bisa dipastikan.
+- [x] Kode dan tes mock berbagi logika `vpn run direct APLIKASI` dengan aturan tersimpan `vpn exclude launch ID`. Jalankan sebagai pengguna asal, jangan timpa peluncur bawaan. Tolak proses lama yang jalurnya tidak bisa dipastikan.
 - [x] 116 tes unit lulus setelah perbaikan audit 2B.2–2C. Cakupan tambahan meliputi rollback serentak, status IP host, SSH di LAN, konflik pratinjau dan pemeriksaan koneksi aplikasi. [Hasil dan batas bukti](TESTING.md#tahap-2c).
 - [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
 - [x] VM Ubuntu Server menguji SSH saat subnet Direct mencakup LAN dan pemeriksaan DNS serta HTTPS aplikasi saat Docker memblokir atau mengizinkan jalur. Proses grafis diganti dengan `sleep`.
@@ -81,8 +96,9 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [ ] Buktikan konsol provider independen, kompatibilitas firewall dan pemulihan di VPS uji.
 - [ ] Buktikan sesi dan login baru SSH serta XRDP melalui Tailscale nyata saat aktivasi, putus, sambung ulang dan login baru setelah boot.
 - [x] Jenis sesi XFCE melalui XRDP terkonfirmasi X11 dengan DISPLAY `:10.0`.
-- [ ] Uji Direct dengan aplikasi target yang didukung di VPS uji.
-- [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan menguji di PC kerja atau VPS aktif.
+- [x] F08 · Pemilik memverifikasi IPv4 Chrome Direct dan Chrome biasa di [VPS target](ROADMAP_VPS.md#10-exclude-aplikasi-ip-dan-subnet) pada `ad1c784`.
+- [ ] Tuntaskan penerimaan Exclude App umum lewat [Tahap 4](#tahap-4--exclude-app).
+- [ ] Lengkapi catatan [syarat rilis VPS](PRD.md#keputusan-terpisah) yang belum terbukti. Jangan ulang aktivasi atau menguji gangguan di PC kerja maupun VPS aktif.
 
 **Backlog setelah MVP VPS** · Menu Gum, topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
 

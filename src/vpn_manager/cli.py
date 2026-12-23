@@ -7,9 +7,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from vpn_manager import config
 from vpn_manager.arguments import DISPLAY_FLAGS, SESSION_KEYS, parse_arguments, parser
-from vpn_manager.errors import InputError, PermissionError, VpnError
+from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
+from vpn_manager.linux import desktop_apps
 from vpn_manager.linux.commands import run
+from vpn_manager.linux.direct_exec import existing_process
 from vpn_manager.services.doctor import diagnose
 from vpn_manager.wg_config import MAX_CONFIG_BYTES
 
@@ -63,6 +66,45 @@ def _call_admin(arguments: list[str], data: bytes | None) -> tuple[dict[str, Any
     return payload, response.returncode
 
 
+def _desktop_change(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
+    action = options.exclude_action
+    target = None
+    if action == "add" and options.kind == "app" and desktop_apps.DESKTOP_ID.fullmatch(options.target):
+        target = options.target
+    elif action in {"enable", "disable", "remove"}:
+        report, code = _call_admin(["exclude", "list"], None)
+        if code:
+            return report, code
+        for rule in report["exclusions"]:
+            if (options.id.isascii() and options.id.isdecimal() and len(options.id) <= 18
+                    and rule["id"] == int(options.id) and rule["type"] == "app"
+                    and desktop_apps.DESKTOP_ID.fullmatch(rule["target"])):
+                target = rule["target"]
+                break
+    if target is None:
+        return _call_admin(arguments, None)
+    directory = desktop_apps.app_dir()
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        raise VpnError("Cannot create the user applications directory.") from None
+    with config.change_lock(directory / ".vpn-manager.lock"):
+        app = desktop_apps.select(target) if action in {"add", "enable"} else None
+        data = json.dumps(str(directory.resolve())).encode() if app else None
+        report, code = _call_admin(arguments, data)
+        if code:
+            return report, code
+        try:
+            if app:
+                desktop_apps.publish(app)
+            else:
+                desktop_apps.withdraw(target)
+        except (OSError, UnicodeError, VpnError):
+            hint = "Run vpn exclude enable again." if app else "Check the user launcher."
+            raise VpnError(f"Rule saved. Desktop launcher update failed. {hint}") from None
+        return report, code
+
+
 def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     if options.command == "doctor":
         report = diagnose()
@@ -71,6 +113,29 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
         return {"help": parser().format_help()}, 0
     arguments = [arg for arg in arguments if arg not in DISPLAY_FLAGS]
     data = None
+    if options.command == "exclude":
+        action = options.exclude_action
+        if action == "apps":
+            return {"applications": desktop_apps.list_apps()}, 0
+        if action == "open":
+            command = options.app_command
+            if not command:
+                raise InputError("Open this app from its XFCE menu entry.")
+            app = desktop_apps.select(options.target)
+            command = app.validate_command(command)
+            if existing_process(command[0]):
+                raise BusyError("Close the running application before opening it via Direct.")
+            data = json.dumps({
+                "command": command,
+                "session": {key: os.environ[key] for key in SESSION_KEYS if key in os.environ},
+                "environment": {
+                    key: os.environ[key] for key in desktop_apps.APP_ENV if key in os.environ
+                },
+            }).encode()
+            return _call_admin(["exclude", "open", options.target], data)
+        if action in {"add", "enable", "disable", "remove"}:
+            args = [arg for arg in arguments if arg != "--json"]
+            return _desktop_change(options, args)
     if options.command == "import":
         data = _read_import(options.file)
         arguments = ["import", "-", options.profile, f"--label={options.label}"]
@@ -90,6 +155,10 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
 
 def main(arguments: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
+    app_command = []
+    if arguments[:2] == ["exclude", "open"] and "--" in arguments:
+        separator = arguments.index("--")
+        arguments, app_command = arguments[:separator], arguments[separator + 1:]
     json_output = "--json" in arguments
     try:
         if json_output:
@@ -104,6 +173,7 @@ def main(arguments: list[str] | None = None) -> int:
             if options.command is None:
                 parser().print_help()
                 return 0
+        options.app_command = app_command
         payload, code = _route(options, arguments)
         action = options.command
         if action == "proxy":

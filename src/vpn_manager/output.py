@@ -328,6 +328,12 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")
         console.print(f"{name}  Autostart: {boot}  ·  Reconnect: {payload['reconnect']}")
     elif action in {"exclude", "run"}:
+        if "applications" in payload:
+            table = Table("DESKTOP ID", "APP", "AVAILABILITY", box=box.SIMPLE_HEAD, pad_edge=False)
+            for app in payload["applications"]:
+                table.add_row(app["id"], Text(app["name"]), app["unavailable"] or "Available")
+            console.print(table)
+            return
         if "application" in payload:
             console.print(f"Started {payload['application']} via Direct.", style="green")
         elif payload["exclusions"]:
@@ -338,9 +344,11 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
                               rule["target"], "Enabled" if rule["enabled"] else "Disabled")
             console.print(table)
             if verbose:
-                console.print("Start a saved app with vpn exclude launch ID.")
+                console.print("Open desktop rules from the XFCE menu. Legacy rules use vpn exclude launch ID.")
         else:
             console.print("No Direct rules.")
+        if payload.get("desktop_enabled"):
+            console.print("Close any running instance, then open the app from the XFCE menu.")
         console.print(payload["warning"], style="yellow")
         if "transaction_id" in payload:
             console.print(f"Run vpn confirm {payload['transaction_id']} "

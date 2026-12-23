@@ -223,9 +223,101 @@ def verify_direct(lab: ChromeLab) -> tuple[str, str]:
     return name, window
 
 
+def managed_session(target: str) -> tuple[str, int]:
+    def available():
+        for name, value in direct.installed_apps().items():
+            if target == value and direct.running(name):
+                pid = subprocess.check_output(
+                    ["systemctl", "show", "-p", "MainPID", "--value", f"vpn-manager-{name}.service"],
+                    text=True, timeout=5,
+                ).strip()
+                if pid.isdecimal() and int(pid) > 0:
+                    return name, int(pid)
+        return None
+
+    return wait_for(available, f"Missing installed app session: {target}")
+
+
+def verify_installed_apps(lab: ChromeLab) -> None:
+    toy = "vpn-lab-viewer.desktop"
+    desktop = Path("/usr/local/share/applications") / toy
+    desktop.parent.mkdir(parents=True, exist_ok=True)
+    desktop.write_text(
+        "[Desktop Entry]\nType=Application\nName=Lab Viewer\n"
+        "Exec=/usr/bin/xmessage -name vpn-lab-viewer VPN lab\n",
+    )
+    chrome = "google-chrome.desktop"
+    # The legacy probe initialized the disposable profile with --no-first-run.
+    # Mark that fixture initialized so the unmodified desktop launcher opens a tab.
+    lab.command("touch", str(lab.profile / "First Run"))
+    ids = {}
+    try:
+        for app in (toy, chrome):
+            rules = lab.vpn("exclude", "add", "app", app)["exclusions"]
+            ids[app] = str(rules[-1]["id"])
+            lab.command("gtk-launch", app.removesuffix(".desktop"))
+            managed_session(app)
+            wait_for(
+                lambda: lab.command("vpn", "exclude", "list", "--json", check=False).returncode == 0,
+                "Installed-app launch transaction did not finish",
+            )
+        viewer, viewer_pid = managed_session(toy)
+        browser, browser_pid = managed_session(chrome)
+        assert viewer != browser
+        for name, pid in ((viewer, viewer_pid), (browser, browser_pid)):
+            process = Path("/proc") / str(pid)
+            assert process.stat().st_uid == lab.uid
+            assert (process / "ns/net").stat().st_ino == Path("/run/netns", name).stat().st_ino
+            assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
+        def browser_window():
+            matching = lab.command(
+                "xdotool", "search", "--all", "--onlyvisible", "--pid", str(browser_pid),
+                "--class", "google-chrome", check=False,
+            ).stdout.splitlines()
+            for candidate in matching:
+                title = lab.command("xdotool", "getwindowname", candidate, check=False).stdout
+                if "Google Chrome" in title or title.startswith("New Tab"):
+                    return candidate
+            return None
+
+        try:
+            window = wait_for(browser_window, "No Chrome browser window from the XFCE launcher", 30)
+            lab.visit(window, "direct", "VPN lab host 9.9.9.9")
+        except (AssertionError, subprocess.CalledProcessError):
+            for candidate in lab.command(
+                "xdotool", "search", "--onlyvisible", "--pid", str(browser_pid), check=False,
+            ).stdout.splitlines()[:5]:
+                props = lab.command("xprop", "-id", candidate, "WM_CLASS", "WM_NAME", check=False)
+                print(props.stdout.strip(), flush=True)
+            probe = subprocess.run([
+                "nsenter", "-t", str(browser_pid), "-m", "-n", "--",
+                "curl", "-qfsS", "--max-time", "4", "https://direct.ipify.org/",
+            ], check=False, capture_output=True, text=True, timeout=6)
+            print(f"Browser namespace HTTPS probe exit: {probe.returncode}", flush=True)
+            raise
+        lab.verify_proxies()
+        lab.vpn("exclude", "disable", ids[toy])
+        assert not namespace.resources_present(viewer) and not Path("/proc", str(viewer_pid)).exists()
+        assert direct.running(browser)
+        assert lab.command("xdotool", "getwindowname", window).stdout.startswith("VPN lab host")
+        lab.close(window)
+        wait_for(lambda: not direct.installed_apps(), "Installed-app cleanup did not finish", 45)
+        assert not namespace.resources_present(browser)
+        assert not (config.RUNTIME_DIR / (browser + ".launch")).exists()
+        print("PASS XFCE desktop entries, Chrome public IP, selective revocation and cleanup",
+              flush=True)
+    finally:
+        for identifier in ids.values():
+            lab.vpn("exclude", "remove", identifier)
+        desktop.unlink()
+
+
 def main() -> None:
     assert Path("/var/lib/cloud/data/instance-id").read_text().strip() == "vpn-lab"
     lab = ChromeLab()
+    if sys.argv[1] == "installed":
+        verify_installed_apps(lab)
+        return
     if sys.argv[1] == "blocked":
         lab.vpn("run", "direct", "chrome", refusal="Direct DNS unavailable")
         assert not direct.interface() and not lab.ordinary_pid()

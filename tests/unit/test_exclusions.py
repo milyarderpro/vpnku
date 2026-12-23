@@ -13,7 +13,7 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.errors import InputError, VpnError
-from vpn_manager.linux import direct, main_guard, main_network, namespace, systemd
+from vpn_manager.linux import desktop_apps, direct, main_guard, main_network, namespace, systemd
 from vpn_manager.services import exclusions, main_vpn, recovery
 from vpn_manager.services.profiles import ProfileStore
 
@@ -188,6 +188,78 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(launch.call_count, 2)
         self.assertEqual(launch.call_args_list[0], launch.call_args_list[1])
         launch.assert_called_with(NAME, 1000, "firefox", direct.Desktop(()))
+
+    def test_installed_launch_scrubs_arguments_but_leaves_stdin_for_cleanup(self):
+        name = "vpd000" + "a" * 9
+        launch_file = self.root / (name + ".launch")
+        config.write_json(self.root / (name + ".app.json"), {"target": "lab.desktop"})
+        with (
+            patch.object(config, "owner_uid", return_value=1000),
+            patch.object(namespace, "namespace_exists", return_value=True),
+            patch.object(direct.probes, "verify_direct"),
+            patch.object(direct, "run", side_effect=VpnError("launch stopped")),
+        ):
+            with self.assertRaisesRegex(VpnError, "launch stopped"):
+                direct.launch(name, 1000, "lab.desktop", direct.Desktop(()),
+                              command=["/usr/bin/true", "private argument"])
+        self.assertEqual(launch_file.read_bytes(), b"")
+        with patch.object(systemd, "service_state", return_value="inactive"):
+            direct.stop(name, installed=True)
+        self.assertFalse(launch_file.exists())
+
+    def test_admin_rejects_desktop_command_before_network_changes(self):
+        self.configure()
+        target = "lab-example.desktop"
+        exclusions._save(exclusions.Rules().change("add", kind="app", target=target))
+        entry = desktop_apps.Entry(target, Path("/usr/share/applications") / target, "", {
+            "Exec": "/usr/bin/true --fixed %U",
+        })
+        with (
+            patch.object(desktop_apps, "system_entry", return_value=entry),
+            patch.object(direct, "prepare_app", side_effect=VpnError("network reached")) as prepare,
+            patch.object(direct, "clear_stale_forwarding") as forwarding,
+        ):
+            for command in (
+                ["/usr/bin/false", "--fixed", "https://example.test/"],
+                ["/usr/bin/true", "--changed", "https://example.test/"],
+                ["/usr/bin/true", "--fixed", "--extra"],
+            ):
+                with self.subTest(command=command):
+                    data = json.dumps({"command": command, "session": {}, "environment": {}})
+                    report, code = self.admin(["exclude", "open", target], data.encode())
+                    self.assertEqual(code, 2, report)
+            prepare.assert_not_called()
+            forwarding.assert_not_called()
+        self.firewall.assert_not_called()
+
+    def test_installed_app_rollback_preserves_neighbor(self):
+        self.configure()
+        configured = exclusions.Rules().change("add", kind="app", target="lab-first.desktop")
+        configured = configured.change("add", kind="app", target="lab-second.desktop")
+        exclusions._save(configured)
+        first, second = "vpd000" + "a" * 9, "vpd001" + "b" * 9
+        config.write_json(self.root / (first + ".app.json"), {"target": "lab-first.desktop"})
+        entry = desktop_apps.Entry("lab-second.desktop", Path("/usr/share") / "lab.desktop",
+                                   "", {"Exec": "/usr/bin/true"})
+        with (
+            patch.object(desktop_apps, "system_entry", return_value=entry),
+            patch.object(direct, "prepare_app", return_value=(
+                second, 1000, "192.168.1.1", "eth0", direct.Desktop(()),
+            )),
+            patch.object(direct, "allow_forwarding"),
+            patch.object(namespace, "create_direct"),
+            patch.object(namespace, "remove_namespace") as remove,
+            patch.object(systemd, "service_state", return_value="inactive"),
+            patch.object(direct, "launch", side_effect=VpnError("start failed")),
+        ):
+            options = cli.parse_arguments(["exclude", "open", "lab-second.desktop"])
+            request = {"command": ["/usr/bin/true"], "session": {}, "environment": {}}
+            with self.assertRaisesRegex(VpnError, "start failed"):
+                exclusions.execute(options, self.store, request)
+        remove.assert_called_once_with(second)
+        self.assertEqual(main_vpn.current().guard.apps, (first,))
+        self.assertEqual(self.firewall.call_args.args[0].apps, (first,))
+        self.assertEqual(exclusions.load(), configured)
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")

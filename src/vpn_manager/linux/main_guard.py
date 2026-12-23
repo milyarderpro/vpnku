@@ -66,10 +66,17 @@ class Guard:
     destinations: tuple[str, ...] = ()
     app: str | None = None
     track_direct: bool = False
+    apps: tuple[str, ...] = ()
+
+    def app_links(self) -> tuple[tuple[str, str], ...]:
+        legacy = ((self.app, direct.PEER),) if self.app else ()
+        return (*legacy, *((name, direct.app_addresses(name)[1]) for name in self.apps))
 
     def __post_init__(self) -> None:
         if (
             (self.app is not None and not direct.NAME.fullmatch(self.app))
+            or self.app in self.apps
+            or any(not direct.APP_NAME.fullmatch(name) for name in self.apps)
             or any(ip_network(net).version != 4 or str(ip_network(net)) != net
                    or ip_network(net).prefixlen < 8 for net in self.destinations)
             or not self.uplinks or not all(IFNAME.fullmatch(name) for name in self.uplinks)
@@ -122,17 +129,17 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
     forward = []
     nat = []
-    if guard.app:
+    for name, address in guard.app_links():
         # Only the dedicated peer may forward to a physical uplink. Do not
         # expose host services, or allow a fallback to a bridge or the VPN.
-        peer = f'iifname "{guard.app}" ip saddr {direct.PEER} oifname {devices}'
-        inbound.insert(0, f'iifname "{guard.app}" drop')
+        peer = f'iifname "{name}" ip saddr {address} oifname {devices}'
+        inbound.insert(0, f'iifname "{name}" drop')
         forward.extend((
             f"{peer} accept",
-            (f'iifname {devices} oifname "{guard.app}" ip daddr {direct.PEER} '
+            (f'iifname {devices} oifname "{name}" ip daddr {address} '
             'ct direction reply ct state established,related accept'),
-            f'iifname "{guard.app}" drop',
-            f'oifname "{guard.app}" drop',
+            f'iifname "{name}" drop',
+            f'oifname "{name}" drop',
         ))
         nat.append(f"{peer} masquerade")
     if guard.destinations:
@@ -499,12 +506,10 @@ def _local_policy(before: Guard, after: Guard, *, remove: bool = False) -> None:
         known = {(net, dev) for dev, net in before.local if ip_network(net).version == int(family[-1])}
         lan = set(known)
         if family == "-4":
-            if before.app:
-                known.add((direct.PEER + "/32", before.app))
-            if after.app:
-                peer = (direct.PEER + "/32", after.app)
-                known.add(peer)
-                lan.add(peer)
+            known.update((peer + "/32", name) for name, peer in before.app_links())
+            peers = {(peer + "/32", name) for name, peer in after.app_links()}
+            known.update(peers)
+            lan.update(peers)
         bridges = {pair for pair in lan if links.get(pair[1]) == "bridge"}
         # Multiple links may have the same IPv6 link-local prefix. An unbound
         # lookup cannot select a trusted link in that case.
@@ -545,9 +550,9 @@ def _discard_device(token: str, *, remove: bool = False) -> None:
 
 def _selectors(guard: Guard) -> set[tuple[str, str, str]]:
     selectors = {("lo", net, "main") for net in guard.destinations}
-    if guard.app:
-        selectors.add((guard.app, "all", "main"))
-        selectors.update((dev, direct.PEER + "/32", LAN_TABLE) for dev in guard.uplinks)
+    for name, peer in guard.app_links():
+        selectors.add((name, "all", "main"))
+        selectors.update((dev, peer + "/32", LAN_TABLE) for dev in guard.uplinks)
     return selectors
 
 
@@ -587,7 +592,7 @@ def direct_routes(before: Guard, after: Guard) -> None:
     if not installed.keys() <= known:
         raise VpnError("Unexpected Direct routing policy.")
     desired = _selectors(after)
-    if before.app != after.app:
+    if before.app_links() != after.app_links():
         _local_policy(before, after)
     for action, changes in (("del", installed.keys() - desired), ("add", desired - installed.keys())):
         for device, target, table in sorted(changes):
