@@ -29,8 +29,19 @@ sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
 SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
-# The first isolated boot exercises the Ubuntu service with a global flush.
-printf 'flush ruleset\ntable inet vpn_lab_external {}\n' >/etc/nftables.conf
+# Exercise the service on boot, reload and stop using only fixture tables.
+cat >/etc/nftables.conf <<'NFT'
+destroy table inet vpn_lab_external
+destroy table inet vpn_lab_reload
+table inet vpn_lab_external {}
+NFT
+install -d /etc/systemd/system/nftables.service.d
+cat >/etc/systemd/system/nftables.service.d/lab.conf <<'UNIT'
+[Service]
+ExecStop=
+ExecStop=/usr/sbin/nft destroy table inet vpn_lab_external
+UNIT
+systemctl daemon-reload
 systemctl enable vpn-manager-recovery-boot.service nftables.service ssh.service
 systemctl disable docker.service docker.socket
 # Use a fixed address on the independent TAP after provisioning.

@@ -288,7 +288,7 @@ def scenarios(
         mesh_check(existing=True)
         fresh_login("chrome")
     else:
-        ssh(f"{SCRIPT} direct")
+        print(ssh(f"{SCRIPT} direct"), flush=True)
         observed = packets(tap)
         assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
         print("PASS native Direct window and cleanup in XRDP XFCE, with separate DNS and HTTPS",
