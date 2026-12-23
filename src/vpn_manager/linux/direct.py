@@ -180,25 +180,30 @@ def launch(name: str, uid: int, target: str, session: Desktop) -> None:
     # systemd applies the namespace, mounts and UID before exec.
     resolver = config.RUNTIME_DIR / (name + ".dns") / "resolv.conf"
     binds = f"{resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf"
-    sandbox = [
+    service = [
         "systemd-run", "--collect", "--service-type=exec", f"--uid={uid}",
         "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes",
-        "--property=RestrictNamespaces=~net", "--property=KillMode=control-group",
+        "--property=KillMode=control-group",
         f"--property=NetworkNamespacePath={namespace.NETNS_DIR / name}",
         ("--property=InaccessiblePaths=-/run/dbus -/run/nscd "
          f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus"),
     ]
+    deny_net = "--property=RestrictNamespaces=~net"
     probes.verify_direct([
-        *sandbox, f"--property=BindReadOnlyPaths={binds}", "--wait", "--pipe", "--quiet", "--",
+        *service, deny_net, f"--property=BindReadOnlyPaths={binds}",
+        "--wait", "--pipe", "--quiet", "--",
     ])
+    # Chrome's sandbox creates an empty child network namespace for renderers.
+    # It can create namespaces, but cannot join one with setns.
+    service.append("--property=SystemCallFilter=~setns:EPERM" if target == "chrome" else deny_net)
     if session.x11_socket:
         # The abstract X11 socket belongs to the host network namespace.
         # Expose only the selected filesystem socket inside PrivateTmp.
         binds += f" {session.x11_socket}"
-    sandbox.append(f"--property=BindReadOnlyPaths={binds}")
+    service.append(f"--property=BindReadOnlyPaths={binds}")
     run(
         [
-            *sandbox,
+            *service,
             "--unit=" + _unit(name),
             "--property=StandardOutput=null",
             "--property=StandardError=null",

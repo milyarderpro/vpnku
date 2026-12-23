@@ -266,10 +266,12 @@ class NetworkTests(unittest.TestCase):
         direct.application("chrome")
         direct.launch(NAME, 1000, "chrome", direct.Desktop(()))
         verify.assert_called_once()
+        self.assertIn("--property=RestrictNamespaces=~net", verify.call_args.args[0])
         args = run.call_args.args[0]
         self.assertIn("--uid=1000", args)
         self.assertIn("--property=NoNewPrivileges=yes", args)
-        self.assertIn("--property=RestrictNamespaces=~net", args)
+        self.assertIn("--property=SystemCallFilter=~setns:EPERM", args)
+        self.assertNotIn("--property=RestrictNamespaces=~net", args)
         self.assertIn("--property=NetworkNamespacePath=/run/netns/" + NAME, args)
         self.assertIn("--property=RuntimeDirectory=" + NAME, args)
         self.assertEqual(args[args.index("--") + 1:], [

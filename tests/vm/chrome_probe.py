@@ -114,12 +114,22 @@ class ChromeLab:
             process = Path("/proc") / pid
             try:
                 if (process.stat().st_uid == self.uid
-                        and (process / "ns/net").stat() == Path("/proc/1/ns/net").stat()
+                        and (process / "ns/net").stat().st_ino
+                        == Path("/proc/1/ns/net").stat().st_ino
                         and b"--type=" not in (process / "cmdline").read_bytes()):
                     return int(pid)
             except FileNotFoundError:
                 continue
         return None
+
+    def verify_proxies(self) -> None:
+        for port, address in ((1080, "8.8.8.8"), (1081, "1.1.1.1")):
+            response = self.command(
+                "curl", "-fsS", "--max-time", "4", "--socks5-hostname", f"127.0.0.1:{port}",
+                "https://api.ipify.org/",
+            )
+            assert response.stdout.strip() == address
+        print("PASS both SOCKS5 egress IPs with Chrome Direct active", flush=True)
 
     def profile_digest(self) -> bytes:
         return hashlib.sha256((self.profile / "Default/Preferences").read_bytes()).digest()
@@ -215,7 +225,26 @@ def main() -> None:
     rule = lab.vpn("exclude", "add", "app", "chrome")["exclusions"][-1]
     identifier = str(rule["id"])
     lab.vpn("exclude", "launch", identifier)
-    name, _ = verify_direct(lab)
+    name, direct_window = verify_direct(lab)
+    with lab.ordinary() as ordinary:
+        lab.visit(ordinary, "parallel", "VPN lab primary 8.8.4.4")
+        lab.verify_proxies()
+        lab.vpn("down", "primary")
+        try:
+            result = lab.command(
+                "curl", "-fsS", "--max-time", "3", "--noproxy", "*",
+                "--resolve", "api.ipify.org:443:93.184.215.14", "https://api.ipify.org/",
+                check=False,
+            )
+            assert result.returncode in (7, 28), result.stdout
+            lab.visit(direct_window, "direct-down", "VPN lab host 9.9.9.9")
+            lab.verify_proxies()
+            print("PASS main kill switch blocks host with Direct and SOCKS5 still online", flush=True)
+        finally:
+            lab.vpn("up", "primary")
+        lab.close(ordinary)
+    wait_for(lambda: not lab.ordinary_pid(), "Ordinary Chrome did not close")
+    digest = lab.profile_digest()
     lab.vpn("exclude", "disable", identifier)
     cleaned(name)
     lab.vpn("exclude", "launch", identifier, refusal="An enabled app rule is required")
