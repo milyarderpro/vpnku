@@ -86,7 +86,7 @@ def inspect(profile: Profile) -> Host:
         "dns": dns_state(),
         "firewall": main_network.firewall_state(),
         "links": link_state,
-        "ssh": main_network.admin_access(trusted),
+        "ssh": main_network.admin_access(trusted, tailscale=tailscale),
         "tailscale": tail_state,
     }
     return Host(checks, (uplink_v4, uplink_v6), links, tailscale, local)

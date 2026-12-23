@@ -285,7 +285,7 @@ def firewall_state() -> str:
     return "compatible"
 
 
-def admin_access(trusted: tuple[str, ...] = ()) -> str:
+def admin_access(trusted: tuple[str, ...] = (), *, tailscale: bool = False) -> str:
     lines = read_lines(["ss", "-H", "-n", "-t", "-a", "-p"])
     if lines is None:
         return "unknown"
@@ -309,6 +309,10 @@ def admin_access(trusted: tuple[str, ...] = ()) -> str:
                 peer = peer.ipv4_mapped
             if not (peer.is_loopback or any(peer in network for network in private)):
                 return "in_use"
+            if tailscale and any(peer in network for network in TAIL_ROUTES):
+                routes = rows(["ip", "-j", f"-{peer.version}", "route", "get", str(peer)])
+                if not routes or routes[0].get("dev") != "tailscale0":
+                    return "in_use"
             preserved = True
         listening |= state == "LISTEN"
     if preserved:

@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import socket
 import socketserver
 import struct
@@ -19,11 +20,15 @@ SCRIPT = "sudo /bin/bash /opt/vpn-lab/tests/vm/guest.sh"
 LAB = Path.cwd()
 
 
-def ssh(command: str, data: bytes | None = None, *, code: int = 0) -> str:
+def ssh(
+    command: str, data: bytes | None = None, *, code: int = 0, mesh: bool = False,
+    control: bool = False,
+) -> str:
     result = subprocess.run(
         ["ssh", "-i", "owner", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
          "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={LAB}/hosts",
-         GUEST, command], check=False, input=data, stdout=subprocess.PIPE, timeout=70,
+         *(["-S", str(LAB / "mesh-ssh")] if control else []),
+         "ubuntu@100.64.10.1" if mesh else GUEST, command], check=False, input=data, stdout=subprocess.PIPE, timeout=70,
     )
     output = result.stdout.decode().strip()
     if result.returncode != code:
@@ -31,6 +36,55 @@ def ssh(command: str, data: bytes | None = None, *, code: int = 0) -> str:
         raise RuntimeError(f"Guest command failed: {command}")
     return output
 
+
+def wait_for(command: str, *, seconds: int = 65) -> None:
+    ssh(f"timeout {seconds}s bash -c 'until {command}; do sleep 1; done'")
+
+
+def mesh_check(existing: bool = False) -> None:
+    ssh("true", mesh=True)
+    with socket.create_connection(("100.64.10.1", 3389), timeout=5):
+        pass
+    if existing:
+        subprocess.run(
+            ["ssh", "-S", str(LAB / "mesh-ssh"), "-O", "check", "ubuntu@100.64.10.1"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        ssh("true", mesh=True, control=True)
+        ssh("ss -Htn state established sport = :3389 | grep -Ff /home/ubuntu/lab-rdp-peer")
+
+
+def start_desktop(stack: ExitStack, password: str) -> None:
+    rdp = subprocess.Popen(
+        ["xvfb-run", "-a", "xfreerdp", "/v:100.64.10.1", "/u:ubuntu", "/from-stdin",
+         "/cert:ignore", "/size:900x700", "/log-level:ERROR"],
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+    )
+    stack.callback(fixtures.cleanup_child, rdp)
+    assert rdp.stdin is not None
+    rdp.stdin.write((password + "\n").encode())
+    rdp.stdin.close()
+    wait_for("test -s /home/ubuntu/lab-desktop && pgrep -u ubuntu -x xfce4-session >/dev/null")
+    ssh("ss -Htn state established sport = :3389 | awk 'NR==1 {print $NF}' "
+        "> /home/ubuntu/lab-rdp-peer; test -s /home/ubuntu/lab-rdp-peer")
+    assert rdp.poll() is None
+
+
+def start_mesh_session(stack: ExitStack, password: str) -> None:
+    ssh(f"{SCRIPT} mesh-start", f"ubuntu:{password}\n".encode())
+    wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
+    mesh_check()
+    master = subprocess.Popen(
+        ["ssh", "-M", "-S", str(LAB / "mesh-ssh"), "-i", "owner", "-o", "BatchMode=yes",
+         "-o", f"UserKnownHostsFile={LAB}/hosts", "-N", "ubuntu@100.64.10.1"],
+        stdin=subprocess.DEVNULL,
+    )
+    stack.callback(fixtures.cleanup_child, master)
+    deadline = time.monotonic() + 10
+    while not (LAB / "mesh-ssh").exists():
+        assert master.poll() is None and time.monotonic() < deadline
+        time.sleep(0.2)
+    start_desktop(stack, password)
 
 def login(vm: pexpect.spawn) -> None:
     vm.expect(r"ubuntu@[^\r\n]*\$ ", timeout=190)
@@ -87,10 +141,15 @@ def expect_refusal(check: str, state: str) -> None:
     ), (preview, refused)
 
 
-def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
+def scenarios(
+    vm: pexpect.spawn, tap: socket.socket, configs: tuple[bytes, ...], stack: ExitStack,
+) -> None:
     login(vm)
     ssh(f"{SCRIPT} firewall-conflict")
-    ssh("umask 077; cat >primary.conf && vpn import primary.conf primary && rm primary.conf", config)
+    for index, name in enumerate((*fixtures.PROFILES, "primary")):
+        port = f" --port {1080 + index}" if index < 2 else ""
+        ssh(f"umask 077; cat >lab.conf && vpn import lab.conf {name}{port} && rm lab.conf",
+            configs[index])
     expect_refusal("firewall", "service_unsupported")
     ssh(f"{SCRIPT} firewall-disabled")
     expect_refusal("firewall", "service_unsupported")
@@ -110,13 +169,32 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     expect_refusal("host_routes", "conflict")
     ssh(f"{SCRIPT} public-route-remove")
     print("PASS preflight refuses a public non-default route via the uplink", flush=True)
+    password = secrets.token_hex(16)
+    start_mesh_session(stack, password)
     print(ssh("vpn main primary --dry-run --verbose"))
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
+    mesh_check(existing=True)
     packets(tap)
     ssh(f"{SCRIPT} firewall-reload")
     ssh(f"{SCRIPT} tunnel")
     no_leak(tap, "UFW reload, WireGuard DNS and old/new Docker flows across two restarts")
+    ssh("vpn autostart primary on && vpn autostart lab-a on")
+    ssh("vpn up lab-a && vpn up lab-b")
+    proxy_check = ("curl -fsS --max-time 3 --socks5-hostname 127.0.0.1:{} "
+                   "https://api.ipify.org/ | grep -Fx {}")
+    ssh(proxy_check.format(1080, "8.8.8.8"))
+    ssh(proxy_check.format(1081, "1.1.1.1"))
+    ssh("sudo ip -n vpm-lab-a link delete vpm-lab-a")
+    ssh(proxy_check.format(1081, "1.1.1.1"))
+    wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
+    ssh("sudo ip link delete vpmmain0")
+    mesh_check(existing=True)
+    ssh(f"{SCRIPT} link-loss")
+    no_leak(tap, "admin survives link loss while host and Docker remain blocked")
+    wait_for("vpn ready primary >/dev/null", seconds=60)
+    mesh_check(existing=True)
+    print("PASS bounded reconnect with separate SOCKS5 paths and simulated mesh admin", flush=True)
     # The command must survive on the existing session, and a fresh login must work.
     added = json.loads(ssh("vpn exclude add subnet 10.0.2.0/24 --json"))
     ssh("vpn confirm " + added["transaction_id"])
@@ -125,17 +203,30 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh(f"{SCRIPT} direct")
     observed = packets(tap)
     assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
-    print("PASS Direct probe refusal, physical DNS and HTTPS with Docker", flush=True)
+    print("PASS native Direct window and cleanup in XRDP XFCE, with separate DNS and HTTPS",
+          flush=True)
     ssh(f"{SCRIPT} late-bridge-start")
     no_leak(tap, "new Docker bridge uses tunnel NAT but loses the return path")
     ssh("vpn down primary")
     ssh(f"{SCRIPT} late-bridge-down")
     ssh(f"{SCRIPT} blocked")
+    mesh_check(existing=True)
+    # More than one timer interval after a deliberate down.
+    time.sleep(26)
+    ssh("! ip link show vpmmain0")
     no_leak(tap, "disconnected host and Docker, including the late bridge, before and after restart")
     ssh(f"{SCRIPT} arm-boot")
     reboot(vm)
+    wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
+    mesh_check()
+    start_desktop(stack, password)
+    wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
+    ssh("! systemctl is-active --quiet vpn-manager@lab-b.service")
+    wait_for("vpn ready primary >/dev/null")
+    no_leak(tap, "confirmed guard and selected profiles after reboot")
+    print("PASS opted-in boot profiles and new SSH/XRDP login through simulated mesh", flush=True)
+    ssh("vpn autostart primary off && vpn down primary")
     ssh(f"{SCRIPT} protected")
-    no_leak(tap, "confirmed guard before networkd after reboot")
     ssh(f"{SCRIPT} firewall-fail-next")
     reboot(vm, expect_lan=False)
     vm.sendline(f"{SCRIPT} firewall-failed && printf 'FIREWALL_%s\\n' BLOCKED")
@@ -159,7 +250,8 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     restored = json.loads(ssh("vpn down primary --json"))
     assert restored["main_vpn"]["protection"] == "active", restored
     ssh(f"{SCRIPT} release-without-guard")
-    ssh("vpn recovery release --allow-direct")
+    vm.sendline("vpn recovery release --allow-direct && printf 'OFFLINE_%s\\n' RELEASED")
+    vm.expect_exact("OFFLINE_RELEASED", timeout=40)
     ssh("sudo nft list table inet vpn_lab_external")
     ssh(f"{SCRIPT} recovered")
     ssh(f"{SCRIPT} late-bridge-recovered")
@@ -185,6 +277,13 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     assert 180 <= time.monotonic() - start < 240
     assert {68, 92} <= packets(tap)
     print("PASS automatic systemd rollback after CLI exit", flush=True)
+    interrupted = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
+    ssh("sudo test -s /var/lib/vpn-manager/recovery.json")
+    reboot(vm, expect_lan=False)
+    ssh(f"{SCRIPT} recovered")
+    ssh(f"vpn confirm {interrupted}", code=2)
+    mesh_check()
+    print("PASS reboot restored an unconfirmed transaction and rejected its old ID", flush=True)
     ssh(f"{SCRIPT} firewall-restore-disabled")
     ssh("true")
     print("PASS manual unmask restores disabled/inactive nftables with UFW and fresh SSH", flush=True)
@@ -197,18 +296,22 @@ def main() -> None:
     fixtures.ip("link", "set", "lo", "up")
     fixtures.ip("tuntap", "add", "dev", "tap0", "mode", "tap", "user", uid)
     fixtures.ip("link", "set", "tap0", "up")
-    for address in ("10.0.2.2/24", "192.0.2.12/32", f"{fixtures.IP_CHECK_ADDRESS}/32"):
+    for address in ("10.0.2.2/24", *(ip + "/32" for ip in fixtures.TRANSPORT_IPS),
+                    f"{fixtures.IP_CHECK_ADDRESS}/32"):
         fixtures.ip("addr", "add", address, "dev", "tap0")
     fixtures.ip("addr", "add", fixtures.HOST_DNS_ADDRESS + "/32", "dev", "tap0")
-    config = fixtures.make_client(2)
+    configs = tuple(fixtures.make_client(index, create_profile_link=False) for index in range(3))
     with ExitStack() as stack:
         lan_dns = stack.enter_context(socketserver.UDPServer(("10.0.2.2", 53), fixtures.Resolver))
         threading.Thread(target=lan_dns.serve_forever, daemon=True).start()
         stack.callback(lan_dns.shutdown)
         physical = fixtures.start_child("peer", "host", str(LAB))
         stack.callback(fixtures.cleanup_child, physical)
-        peer = fixtures.start_child("peer", "primary", str(LAB), device="test-peer-2")
-        stack.callback(fixtures.cleanup_child, peer)
+        for index, name in enumerate((*fixtures.PROFILES, "primary")):
+            peer = fixtures.start_child("peer", name, str(LAB), device=f"test-peer-{index}")
+            stack.callback(fixtures.cleanup_child, peer)
+        mesh = subprocess.Popen(["/usr/bin/python3", str(Path(__file__).with_name("mesh.py")), "host"])
+        stack.callback(fixtures.cleanup_child, mesh)
         tap = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)))
         # SO_RCVBUFFORCE is per socket and does not change the runner sysctls.
         tap.setsockopt(socket.SOL_SOCKET, 33, 8 * 1024 * 1024)
@@ -224,7 +327,7 @@ def main() -> None:
         ], encoding="utf-8", codec_errors="replace", echo=False)
         stack.callback(vm.close, force=True)
         try:
-            scenarios(vm, tap, config)
+            scenarios(vm, tap, configs, stack)
         except (pexpect.TIMEOUT, pexpect.EOF):
             print(vm.before[-1200:])
             raise RuntimeError("Guest serial console did not respond") from None

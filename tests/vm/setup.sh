@@ -6,7 +6,10 @@ test -f /opt/vpn-lab/tests/vm/setup.sh
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
-    nftables wireguard-tools openssh-server curl ufw
+    nftables wireguard-tools openssh-server curl ufw \
+    xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils
+adduser xrdp ssl-cert
+systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
 SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
 # The first isolated boot exercises the Ubuntu service with a global flush.
@@ -37,3 +40,22 @@ cp /usr/bin/busybox /usr/bin/ping /tmp/rootfs/bin/
 ldd /usr/bin/ping | awk '{for (i=1; i<=NF; i++) if ($i ~ /^\//) print $i}' |
     xargs cp -L --parents -t /tmp/rootfs
 tar -C /tmp/rootfs -cf - . | docker import - vpn-lab:local
+
+# Session variables come from a real xrdp-sesman Xorg session.
+cat >/home/ubuntu/.xsession <<'SESSION'
+#!/bin/sh
+umask 077
+printf '%s\n' "$DISPLAY" "${XAUTHORITY:-$HOME/.Xauthority}" > "$HOME/lab-desktop"
+exec xfce4-session
+SESSION
+chown ubuntu:ubuntu /home/ubuntu/.xsession
+chmod 0700 /home/ubuntu/.xsession
+cat >/etc/systemd/system/lab-mesh.service <<'UNIT'
+[Unit]
+Wants=network-online.target
+After=network-online.target
+[Service]
+ExecStart=/usr/bin/python3 /opt/vpn-lab/tests/vm/mesh.py guest
+[Install]
+WantedBy=multi-user.target
+UNIT

@@ -188,6 +188,12 @@ case "$1" in
         systemctl mask nftables.service
         systemctl enable --now docker.service
         ;;
+    mesh-start)
+        chpasswd
+        ufw allow from 10.0.2.2 to 10.0.2.15 port 41641 proto udp
+        ufw allow in on tailscale0 from 100.64.10.2 to 100.64.10.1 port 22,3389 proto tcp
+        systemctl enable --now lab-mesh.service xrdp.service
+        ;;
     firewall-reload)
         ufw reload
         ufw_ready
@@ -282,6 +288,9 @@ case "$1" in
             test "$(mapping "$flow")" = 10.23.0.2
             old_flow 51001
         done
+        ;;
+    link-loss)
+        paths blocked link-loss 51206
         ;;
     blocked)
         paths blocked disconnected 51005
