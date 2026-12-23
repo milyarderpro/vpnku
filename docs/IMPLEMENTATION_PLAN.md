@@ -7,7 +7,8 @@
 - [x] Data pengguna · Ubuntu 24.04.5 LTS, satu rute default IPv4 statis melalui gateway LAN privat /24, systemd-networkd dan systemd-resolved aktif. NetworkManager tidak aktif. Gunakan topologi ini di lab. Dukungan gateway publik di luar cakupan VPS ini.
 - [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit UFW aktif. Unit nftables.service inactive dan disabled.
 - [ ] Sebelum aktivasi · Versi sekarang menolak nftables.service yang disabled. Uji kompatibilitas dan prosedur persiapan di lab dengan UFW dan Tailscale. Pertahankan perlindungan firewall, tanpa mask otomatis atau perubahan pada VPS aktif.
-- [ ] Pastikan jalur masuk SSH dan desktop yang dipakai, peran Tailscale dan jenis sesi XFCE. Hasil tty hanya menjelaskan terminal pemeriksaan. Status layanan saja belum membuktikan jalur akses.
+- [x] Konfirmasi pengguna · SSH dan Remmina ke XRDP memakai IP Tailscale. Docker hanya terpasang, belum digunakan dan tidak ada kontainer berjalan. Ini mencatat kondisi awal, pengujian akses saat VPN aktif masih terbuka.
+- [ ] Pastikan jenis sesi XFCE saat desktop aktif. Hasil tty berasal dari SSH dan belum membedakan X11 dari Wayland. Pemeriksaan ini hanya diperlukan untuk Direct aplikasi.
 
 ## Syarat merge Tahap 2B.2 dan 2C
 
@@ -68,7 +69,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 Gunakan lab GitHub Actions dan VPS uji terpisah yang disetujui untuk hal yang belum terbukti. Jangan menguji di PC kerja atau VPS aktif.
 
 - [ ] F09–F10 · Pastikan konsol pemulihan independen bekerja. Uji rollback otomatis setelah CLI ditutup dan saat reboot di tengah transaksi. Pastikan konfirmasi bertahan dan perlindungan bisa dilepas tanpa internet.
-- [ ] F06–F10 · Pertahankan sesi SSH awal. Uji login SSH baru melalui jalur asal, termasuk NAT bila digunakan, dan login desktop baru saat aktivasi, tunnel putus, sambung ulang dan setelah boot. Uji XRDP, Tailscale, SFTP atau noVNC sesuai layanan yang dipakai. Jangan membuka akses publik baru.
+- [ ] F06–F10 · Di VPS uji dengan Tailscale nyata, pertahankan sesi SSH dan XRDP saat aktivasi, tunnel putus dan sambung ulang. Uji login SSH baru serta login XRDP baru lewat IP Tailscale pada tiap kondisi dan setelah boot. Simulasi mesh dan SSH LAN belum membuktikan akses ini. Pastikan konsol pemulihan tidak bergantung pada Tailscale. Jangan membuka port publik.
 - [ ] F03–F08 · Buktikan dua SOCKS5 tetap terisolasi, sistem dan DNS mengikuti VPN, serta Direct aplikasi, IP dan subnet bekerja. Peluncur saat ini memerlukan `wayland-0`. Sesuaikan bila diperlukan dan uji aplikasi native dalam sesi XFCE target tanpa melibatkan 1Browser.
 - [ ] F12 · Uji autostart pilihan dan pemulihan setelah gangguan. Putus manual tidak memicu sambung ulang. Pastikan perlindungan tetap berlaku saat boot tanpa endpoint.
 - [ ] F01, F13–F15 · Pertahankan CLI ringkas dan JSON versi 1. Uji izin agen terbatas, transaksi bersamaan, pemasangan ulang dan pencopotan aman. Perbarui panduan pemulihan sesuai hasil uji.

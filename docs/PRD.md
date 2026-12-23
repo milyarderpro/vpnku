@@ -6,7 +6,7 @@ Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START
 
 ## Batas dukungan MVP VPS
 
-- Dukung gateway dan pengelola jaringan VPS target, termasuk gateway publik bila diperlukan. Bukti lab dengan gateway privat belum cukup untuk topologi lain. Pertahankan localhost, akses admin, proxy independen dan perlindungan Docker bridge standar yang sudah ada saat aktivasi, termasuk restart Docker.
+- Target memakai gateway IPv4 privat statis dan systemd-networkd. Gateway publik di luar cakupan MVP. Docker terpasang tanpa beban kerja aktif. Pertahankan localhost, akses admin, proxy independen dan perlindungan Docker bridge standar yang sudah ada saat aktivasi, termasuk restart Docker.
 - Peluncur Direct harus bekerja pada sesi XFCE pemilik. Implementasi saat ini mensyaratkan Wayland `wayland-0`. Jika sesi target memakai X11, dukungan sesi itu termasuk MVP.
 - Jelaskan konfigurasi yang tidak didukung saat pratinjau. Tolak aktivasi dan upgrade VPN utama yang terdampak sebelum mengganti berkas atau mengubah jaringan. Instalasi khusus SOCKS5 tetap tersedia.
 - Saat jaringan berubah, trafik tanpa izin tetap diblokir. Bridge baru boleh kehilangan konektivitas hanya jika terbukti tidak bocor. Jangan mengubah firewall pengguna untuk memaksakan kompatibilitas.
@@ -39,7 +39,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | F05 | AI menyerahkan alamat SOCKS5 dan hasil cek teknis. Hanya pengguna menguji 1Browser. Proxy sehat tidak membuktikan semua trafik browser terisolasi. |
 | F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Setelah perlindungan aktif, cegah akses langsung untuk koneksi lama dan baru saat putus, restart dan boot, termasuk Docker bridge. Tolak aktivasi jika perlindungan tidak bisa dipastikan. Untuk MVP, unit `nftables.service` harus absen atau dalam kondisi mask permanen dan tidak berjalan. Laporkan status perlindungan terpisah dari koneksi dan IP. |
 | F08 | Izinkan IP atau subnet tertentu dan aplikasi yang dibuka lewat peluncur terkelola atau sekali jalan. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
-| F09–F10 | Pertahankan sesi admin dan login baru lewat jalur asal SSH, termasuk NAT bila dipakai. Verifikasi akses desktop seperti XRDP privat dan Tailscale sesuai penggunaan. Jangan membuka port admin baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
+| F09–F10 | SSH dan Remmina ke XRDP sama-sama memakai IP Tailscale. Pertahankan kedua jalur saat VPN aktif, terputus dan tersambung ulang. Verifikasi login baru lewat Tailscale pada setiap kondisi dan setelah boot. Jangan membuka port admin baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
 | F11 | Periksa DNS dan IP saat tersambung, tersambung ulang atau diminta. IP boleh berubah. Cocokkan IP tunnel dan proxy. Jika IP aktif belum diketahui atau sama, syarat IP unik gagal. |
 | F12 | Autostart hanya untuk profil pilihan. Coba sambung ulang setelah gangguan dengan jeda terbatas. Putus manual tidak memicu sambung ulang. Perlindungan utama tetap aktif terlepas dari autostart. |
 | F13–F14 | CLI ringkas berbahasa Inggris, detail opsional, log tersaring. Pertahankan JSON versi 1, satu objek tanpa dialog, kode keluar 0–4. Agen hanya boleh memakai hak yang diberikan. |
@@ -51,7 +51,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 |---|---|
 | Merge tahap | Checklist teknis tahap lulus pada kandidat terkait. Tidak ada risiko keamanan, kehilangan akses atau data, maupun kegagalan fungsi inti yang belum ditangani dalam cakupan dukungan. |
 | Rilis MVP VPS | Di lingkungan uji terpisah yang mewakili VPS Ubuntu XFCE, buktikan gateway, DNS, isolasi, Direct native, boot, akses admin dan pemulihan. |
-| Aktivasi VPS produksi | Wajib ada persetujuan khusus, pratinjau yang cocok dengan konfigurasi teruji, konsol independen dan rollback yang sudah terbukti. Pertahankan sesi awal dan konfirmasi hanya setelah login SSH serta akses desktop baru berhasil. |
+| Aktivasi VPS produksi | Wajib ada persetujuan khusus, pratinjau yang cocok dengan konfigurasi teruji, konsol independen dari Tailscale dan rollback yang sudah terbukti. Pertahankan sesi awal dan konfirmasi hanya setelah login SSH serta akses desktop baru berhasil. |
 
 ## Batas keamanan dan rilis
 
