@@ -2,7 +2,7 @@
 
 VPN Manager mengelola profil WireGuard terpisah di VPS Ubuntu 24.04 dengan XFCE. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. Aplikasi juga menyediakan VPN utama dengan kill switch dan perlindungan DNS, autostart per profil, sambung ulang terbatas, dan pengecualian Direct untuk aplikasi, IP, dan subnet. Ikuti syarat verifikasi VPS sebelum aktivasi produksi.
 
-Versi `ad1c784` memakai profil sementara untuk Direct aplikasi. [Exclude App umum dengan profil asli](docs/EXCLUDE_APP.md) masih direncanakan.
+[Exclude App di XFCE](docs/EXCLUDE_APP.md) menyediakan aturan per aplikasi dari menu dengan profil bawaan. Mode Direct sekali jalan memakai profil sementara.
 
 Ikuti [roadmap pemasangan dan verifikasi VPS](docs/ROADMAP_VPS.md) untuk melanjutkan dari langkah terakhir.
 

@@ -6,8 +6,11 @@
 
 **Aktif · Satu pekerjaan, satu branch, satu PR.** Ikuti [F08](PRD.md#penerimaan-exclude-app). VPS sudah memakai `ad1c784`. Jangan mengubah VPS saat mengembangkan fitur.
 
-- [ ] **4A · Implementasi.** Pilih aplikasi terinstal lewat CLI yang ada, simpan aturan, lalu buka seperti biasa di XFCE dengan profil bawaan. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Gunakan mekanisme umum tanpa daftar merek. Pakai kembali komponen Direct dan pertahankan aturan lama. [Catatan kode](EXCLUDE_APP.md)
+- [ ] **4A · Implementasi.** Pilih aplikasi terinstal lewat CLI yang ada, simpan aturan, lalu buka seperti biasa di XFCE dengan profil bawaan. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Gunakan mekanisme umum tanpa daftar merek. Pakai kembali komponen Direct dan pertahankan aturan lama. [Panduan dan batas peluncuran](EXCLUDE_APP.md)
 - [ ] **4B · Verifikasi.** Uji perubahan secara lokal dan di lab yang ada. Buktikan isolasi dua sesi, DNS, kill switch, pencabutan dan pemulihan dengan proses uji. Gunakan satu kandidat akhir untuk CI dan review. Ulangi hanya bila hasil gagal, ada perubahan terkait atau bukti penting belum tersedia.
+
+- [x] Deteksi ID desktop, penggantian dan pemulihan entri menu, serta rollback tanpa mengganggu sesi lain lulus tes unit terkait. Konfigurasi dan mode lama tetap tercakup tes.
+- [ ] Cocokkan bukti jaringan lab dan pembukaan Chrome lewat entri XFCE dengan kandidat CI. Jalur di luar entri menu yang dikelola masih terbuka dalam F08.
 
 **Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.
 

@@ -189,6 +189,32 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(launch.call_args_list[0], launch.call_args_list[1])
         launch.assert_called_with(NAME, 1000, "firefox", direct.Desktop(()))
 
+    def test_installed_app_rollback_preserves_neighbor(self):
+        self.configure()
+        configured = exclusions.Rules().change("add", kind="app", target="lab-first.desktop")
+        configured = configured.change("add", kind="app", target="lab-second.desktop")
+        exclusions._save(configured)
+        first, second = "vpd000" + "a" * 9, "vpd001" + "b" * 9
+        config.write_json(self.root / (first + ".app.json"), {"target": "lab-first.desktop"})
+        with (
+            patch.object(direct, "prepare_app", return_value=(
+                second, 1000, "192.168.1.1", "eth0", direct.Desktop(()),
+            )),
+            patch.object(direct, "allow_forwarding"),
+            patch.object(namespace, "create_direct"),
+            patch.object(namespace, "remove_namespace") as remove,
+            patch.object(systemd, "service_state", return_value="inactive"),
+            patch.object(direct, "launch", side_effect=VpnError("start failed")),
+        ):
+            options = cli.parse_arguments(["exclude", "open", "lab-second.desktop"])
+            request = {"command": ["/usr/bin/true"], "session": {}, "environment": {}}
+            with self.assertRaisesRegex(VpnError, "start failed"):
+                exclusions.execute(options, self.store, request)
+        remove.assert_called_once_with(second)
+        self.assertEqual(main_vpn.current().guard.apps, (first,))
+        self.assertEqual(self.firewall.call_args.args[0].apps, (first,))
+        self.assertEqual(exclusions.load(), configured)
+
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
     @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(())))

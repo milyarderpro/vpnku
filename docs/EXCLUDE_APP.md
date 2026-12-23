@@ -1,18 +1,36 @@
 # Exclude App di Ubuntu XFCE
 
-**Target** · Pilih aplikasi terinstal sekali, buka seperti biasa, gunakan IP asli. Profil bawaan dan data tetap tersedia. Aplikasi lain mengikuti aturan jaringan yang sudah ada. [Kriteria F08](PRD.md#penerimaan-exclude-app) dan [dua langkah pengerjaan](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app).
+Aturan Exclude App membuat aplikasi terpilih memakai jalur IPv4 asli VPS saat dibuka dari menu XFCE. Aplikasi memakai profil bawaan dari akun pemilik. Aplikasi lain mengikuti VPN utama dan aturan yang sudah ada. [Kriteria F08](PRD.md#penerimaan-exclude-app)
 
-## Catatan kode versi ad1c784
+## Pilih aplikasi
 
-- [direct.py](../src/vpn_manager/linux/direct.py) membatasi empat nama dan membuat profil sementara. Untuk aturan umum, gunakan identitas aplikasi terinstal dan peluncuran normal milik pengguna. Pertahankan mode sekali jalan yang lama.
-- [exclusions.py](../src/vpn_manager/services/exclusions.py) sudah mengelola aturan. Gunakan kembali CLI dan ID yang ada. Integrasi desktop harus bisa dibatalkan tanpa menimpa berkas asli. Jangan menyatakan Direct aktif bila klik diteruskan ke proses lama atau lewat jalur yang tidak dikelola.
-- [main_guard.py](../src/vpn_manager/linux/main_guard.py) dan Direct saat ini hanya menampung satu sesi. Pisahkan izin jaringan dan pembersihan tiap sesi agar mencabut satu aplikasi tidak mengganggu yang lain. Pertahankan perlindungan DNS, IPv6, Docker, SOCKS5 dan akses admin.
-- [admin.py](../src/vpn_manager/admin.py) harus tetap membatasi tindakan admin. Jalankan aplikasi sebagai pemilik. Jangan menjalankan isi entri desktop sebagai root, membaca kredensial, menonaktifkan sandbox atau membuka firewall global.
+Jalankan dari akun pemilik VPN Manager di XFCE. Perlindungan utama harus sudah dikonfigurasi. Direct tetap bisa bekerja saat tunnel utama sedang putus.
 
-Chrome hanya contoh untuk cek IP. Gunakan data tiruan untuk variasi entri aplikasi. Jangan menambah daftar pengujian pengguna. Hasil satu contoh tidak membuktikan kompatibilitas universal.
+```sh
+vpn exclude apps
+vpn exclude add app ID_DESKTOP
+vpn exclude list
+```
 
-## Referensi desain
+Salin ID berakhiran `.desktop` dari daftar. Tutup proses aplikasi yang masih berjalan, lalu buka lagi dari menu XFCE. Menu tetap memakai nama dan ikon sebelumnya. Setiap aplikasi terpilih dapat punya sesi Direct sendiri. Aturannya tersimpan dan sesi dibuat lagi saat aplikasi dibuka.
 
-- [Desktop Entry](https://specifications.freedesktop.org/desktop-entry/latest-single/) dan [XDG Base Directory](https://specifications.freedesktop.org/basedir/latest/) menjelaskan ID, urutan pencarian, Exec dan aktivasi D-Bus. [XFCE Panel](https://docs.xfce.org/xfce/xfce4-panel/launcher) memiliki daftar peluncur sendiri.
-- [Network namespaces](https://man7.org/linux/man-pages/man7/network_namespaces.7.html) menjelaskan pemisahan jaringan. [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) menjelaskan pewarisan kelompok saat proses dibuat.
-- [Penyimpanan sandi Chromium](https://chromium.googlesource.com/chromium/src/+/main/docs/linux/password_storage.md) dan [izin Flatpak](https://docs.flatpak.org/en/latest/sandbox-permissions.html) memberi contoh ketergantungan pada desktop dan sandbox.
+Sebelum membuka aplikasi, VPN Manager memeriksa DNS dan HTTPS melalui jalur Direct. Layanan pengecekan IP melihat IP asli VPS. Setelah pembaruan disetujui, contoh pemeriksaan singkat adalah membuka Chrome dari ikon menu biasa dan memeriksa IP publik.
+
+## Kelola aturan
+
+```sh
+vpn exclude disable ID_ATURAN
+vpn exclude enable ID_ATURAN
+vpn exclude remove ID_ATURAN
+```
+
+Gunakan nomor dari `vpn exclude list`. Menonaktifkan atau menghapus aturan memutus jalur Direct dan menutup sesi aplikasi terkait. Simpan pekerjaan di aplikasi sebelum mencabut aturan. Setelah dinonaktifkan, buka lagi dari menu untuk mengikuti VPN utama. Aturan lama seperti `vpn exclude add app chrome` tetap memakai mode peluncur lama dengan profil sementara. Mode sekali jalan tersedia lewat `vpn run direct chrome`.
+
+## Jalur peluncuran yang tersedia
+
+- Aturan mengelola entri menu XFCE yang meluncurkan executable secara langsung. Salinan ikon lama di panel atau desktop, perintah terminal, autostart aplikasi dan proses yang sudah terbuka dapat melewati entri menu yang dikelola.
+- Daftar menandai entri yang bergantung pada D-Bus, terminal, peluncur perantara seperti Snap atau Flatpak, dan entri yang sudah ditimpa pengguna. Entri asli milik pengguna dipertahankan. Aplikasi yang memerlukan layanan D-Bus sesi seperti keyring dapat kehilangan fungsi tersebut saat dibuka lewat Direct. Dukungan aplikasi di luar jalur ini masih terbuka pada F08.
+- Direct memerlukan IPv4 forwarding yang sudah tersedia serta DNS fisik IPv4 yang bisa diperiksa. Firewall lain tetap dapat memblokir. Jika pemeriksaan atau pembukaan proses gagal, Direct gagal tanpa membuka aplikasi lewat jalur cadangan. Jika aplikasi sudah berjalan di luar Direct, tutup aplikasinya dulu sebelum membuka kembali lewat menu.
+- Setelah paket aplikasi mengubah perintah pada entri menunya, jalankan `vpn exclude enable ID_ATURAN` untuk memperbarui entri kelolaan. Nonaktifkan aturan dari akun pemilik sebelum mencopot VPN Manager.
+
+[Prosedur pengujian](TESTING.md) · [Checklist Tahap 4](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app)

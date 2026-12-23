@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import direct, main_guard, main_network
+from vpn_manager.linux import desktop_apps, direct, main_guard, main_network
 from vpn_manager.services import recovery
 from vpn_manager.services.profiles import Profile, ProfileStore
 
@@ -40,7 +40,8 @@ class Rule:
 
     def network(self) -> IPv4Network | None:
         if self.type == "app":
-            direct.application(self.target)
+            if not desktop_apps.DESKTOP_ID.fullmatch(self.target):
+                direct.application(self.target)
             return None
         try:
             network = IPv4Network(self.target)
@@ -159,6 +160,7 @@ def policy(guard: main_guard.Guard, rules: Rules) -> main_guard.Guard:
         guard,
         destinations=rules.destinations(),
         app=direct.interface(),
+        apps=tuple(direct.installed_apps()),
         track_direct=rules.next_id > 1,
     )
 
@@ -168,7 +170,11 @@ def validate_snapshot(snapshot: dict[str, Any]) -> None:
         raise ValueError
     for key in ("before", "after"):
         decode(snapshot[key])
-    if snapshot["launch"] is not None and not direct.NAME.fullmatch(snapshot["launch"]):
+    installed = snapshot.get("installed", False)
+    pattern = direct.APP_NAME if installed else direct.NAME
+    if type(installed) is not bool or (
+        snapshot["launch"] is not None and not pattern.fullmatch(snapshot["launch"])
+    ):
         raise ValueError
 
 
@@ -191,13 +197,20 @@ def _install(state: "MainVPN", guard: main_guard.Guard, index: int | None) -> No
     main_guard.direct_routes(state.guard, guard)
 
 
-def stop_app(state: "MainVPN") -> None:
-    name = state.guard.app
-    if name:
-        _install(
-            state, replace(state.guard, app=None), main_guard.index(state.token, up_only=False)
-        )
-        direct.stop(name)
+def stop_app(state: "MainVPN", name: str | None = None) -> None:
+    if name is not None:
+        if name not in state.guard.apps:
+            raise VpnError("Unexpected installed-app session.")
+        guard = replace(state.guard, apps=tuple(app for app in state.guard.apps if app != name))
+    elif state.guard.app:
+        guard = replace(state.guard, app=None)
+    else:
+        return
+    _install(state, guard, main_guard.index(state.token, up_only=False))
+    if name is not None:
+        direct.stop(name, installed=True)
+    else:
+        direct.stop(state.guard.app)
 
 
 def restore(snapshot: dict[str, Any]) -> None:
@@ -208,18 +221,26 @@ def restore(snapshot: dict[str, Any]) -> None:
     # Never recycle an ID that may already have been shown to the owner.
     before = replace(before, next_id=max(before.next_id, after.next_id))
     launch = snapshot["launch"]
-    if launch and state.guard.app not in {None, launch}:
-        raise VpnError("Unexpected Direct session during recovery.")
+    installed = snapshot.get("installed", False)
     guard = policy(state.guard, before)
-    if launch:
-        guard = replace(guard, app=None)
     # A crash may have happened before publication of the new configuration.
-    possible = replace(
-        state.guard, destinations=after.destinations(), app=launch or state.guard.app
-    )
+    possible = replace(state.guard, destinations=after.destinations())
+    if launch and installed:
+        guard = replace(guard, apps=tuple(name for name in guard.apps if name != launch))
+        possible = replace(possible, apps=tuple(sorted(set((*possible.apps, launch)))))
+    elif launch:
+        if state.guard.app not in {None, launch}:
+            raise VpnError("Unexpected Direct session during recovery.")
+        guard = replace(guard, app=None)
+        possible = replace(possible, app=launch)
     index = main_guard.index(state.token, up_only=False)
     _install(replace(state, guard=possible), guard, index)
-    if launch:
+    if launch and installed:
+        if launch in state.guard.apps:
+            direct.stop(launch, installed=True)
+        else:
+            direct.remove_forwarding(launch, installed=True)
+    elif launch:
         if state.guard.app:
             direct.stop(launch)
         else:
@@ -240,10 +261,10 @@ def cleanup(name: str) -> None:
 
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
         state = main_vpn.current()
-        if state and state.guard.app == name:
+        if state and (state.guard.app == name or name in state.guard.apps):
             if direct.running(name):
                 raise BusyError("Direct application is still stopping.")
-            stop_app(state)
+            stop_app(state, name if name in state.guard.apps else None)
 
 
 def _launch(
@@ -282,6 +303,48 @@ def _launch(
     return recovery.start_network({"direct": snapshot}, start, confirm=False)
 
 
+def _launch_installed(
+    state: "MainVPN", rules: Rules, target: str, request: dict[str, Any],
+) -> dict[str, Any]:
+    if any(IPv4Network(net).overlaps(direct.APP_POOL) for net in rules.destinations()):
+        raise VpnError("A Direct destination conflicts with installed-app links.")
+    if not any(rule.type == "app" and rule.target == target and rule.enabled for rule in rules.rules):
+        raise InputError("An enabled desktop app rule is required.")
+    command = request.get("command")
+    if not command:
+        raise InputError("Open this app from its XFCE menu entry.")
+    existing = next((name for name, app in direct.installed_apps().items() if app == target), None)
+    if existing:
+        if direct.running(existing):
+            raise BusyError("Close the running Direct app before starting it again.")
+        stop_app(state, existing)
+        state = replace(state, guard=replace(
+            state.guard, apps=tuple(name for name in state.guard.apps if name != existing),
+        ))
+    index = _verified(state)
+    direct.clear_stale_forwarding()
+    name, uid, dns, uplink, session = direct.prepare_app(state.guard.uplinks, request["session"])
+    snapshot = {
+        "token": state.token,
+        "before": asdict(rules),
+        "after": asdict(rules),
+        "launch": name,
+        "installed": True,
+    }
+
+    def start(_: str) -> dict[str, Any]:
+        direct.create_app(name, dns, target)
+        guard = replace(state.guard, apps=tuple(direct.installed_apps()))
+        _install(state, guard, index)
+        _verified(replace(state, guard=guard))
+        direct.allow_forwarding(name, uplink, installed=True)
+        direct.launch(name, uid, target, session, command=command,
+                      app_environment=request["environment"])
+        return {"application": target, "warning": WARNING}
+
+    return recovery.start_network({"direct": snapshot}, start, confirm=False)
+
+
 def execute(
     options: Namespace, store: ProfileStore, environment: dict[str, str] | None = None,
 ) -> dict[str, Any]:
@@ -297,12 +360,18 @@ def execute(
             # The timer can restore the previous rules while only changes.lock is held.
             current = load()
             state = main_vpn.current()
+            if action == "open":
+                if state is None:
+                    raise InputError("Configure main protection before launching Direct.")
+                return _launch_installed(state, current, options.target, environment or {})
             if action in {"run", "launch"}:
                 if action == "launch":
                     rule = current.get(options.id)
                     if rule.type != "app" or not rule.enabled:
                         raise InputError("An enabled app rule is required.")
                     target = rule.target
+                    if desktop_apps.DESKTOP_ID.fullmatch(target):
+                        raise InputError("Open this app from its XFCE menu entry.")
                 else:
                     target = options.target
                 if not state:
@@ -324,14 +393,23 @@ def _change(
         getattr(options, "target", ""),
     )
     report = {"exclusions": asdict(updated)["rules"], "warning": WARNING}
+    changed = updated.rules[-1] if action == "add" else current.get(options.id)
+    installed = changed.type == "app" and desktop_apps.DESKTOP_ID.fullmatch(changed.target)
+    if installed:
+        report["desktop_app"] = changed.target
+        report["desktop_enabled"] = action in {"add", "enable"}
     if current == updated:
         return report
     if not state:
         _save(updated)
         return report
-    if action in {"disable", "remove"} and state.guard.app:
-        old = current.get(options.id)
-        if old.type == "app" and direct.matches(old.target):
+    if action in {"disable", "remove"} and changed.type == "app":
+        if installed:
+            for name, target in direct.installed_apps().items():
+                if target == changed.target:
+                    stop_app(state, name)
+                    state = main_vpn.require(state.token)
+        elif state.guard.app and direct.matches(changed.target):
             stop_app(state)
             state = main_vpn.require(state.token)
     guard = policy(state.guard, updated)
@@ -340,6 +418,10 @@ def _change(
         return report
     expanding = action in {"add", "enable"} and guard.destinations != state.guard.destinations
     if expanding:
+        if state.guard.apps and any(
+            IPv4Network(net).overlaps(direct.APP_POOL) for net in updated.destinations()
+        ):
+            raise InputError("Direct target overlaps active installed-app links.")
         check_profile(updated, store.get(state.profile), state.endpoint,
                       state.guard.local, state.guard.uplinks)
     index = _verified(state)

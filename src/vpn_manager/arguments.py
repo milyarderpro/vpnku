@@ -15,6 +15,7 @@ PROFILE_COMMANDS = {
 
 SESSION_KEYS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE")
 SESSION_LIMIT = 4096
+APP_REQUEST_LIMIT = 32 * 1024
 
 DISPLAY_FLAGS = {"--verbose", "--no-color"}
 
@@ -80,6 +81,8 @@ def parser() -> ArgumentParser:
     add.add_argument("kind", choices=("app", "ip", "subnet"))
     add.add_argument("target")
     actions.add_parser("list", help="Show saved rules")
+    actions.add_parser("apps", help="Find installed desktop apps")
+    actions.add_parser("open", help="Open a managed desktop entry").add_argument("target")
     for action in ("enable", "disable", "remove", "launch"):
         actions.add_parser(action, help=f"{action.capitalize()} by rule ID").add_argument("id")
     run = commands.add_parser("run", help="Start an isolated app using your real IP")

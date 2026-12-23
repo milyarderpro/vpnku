@@ -193,6 +193,9 @@ def restore(token: str) -> None:
         return
     if state.token != token:
         raise VpnError("Main VPN state does not match the recovery journal.")
+    for name in state.guard.apps:
+        exclusions.stop_app(state, name)
+        state = require(token)
     if state.guard.app:
         exclusions.stop_app(state)
         state = require(token)
@@ -214,8 +217,7 @@ def release() -> dict[str, Any]:
 
 def boot() -> bool:
     with recovery.main_operation():
-        if direct.interface() is None:
-            direct.remove_forwarding()
+        direct.clear_stale_forwarding()
         state = current()
         if state is None:
             return False

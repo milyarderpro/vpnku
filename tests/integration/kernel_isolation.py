@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vpn_manager import admin, cli, config
+from vpn_manager.arguments import parse_arguments
 from vpn_manager.errors import VpnError
 from vpn_manager.linux import (
     commands,
@@ -28,7 +29,7 @@ from vpn_manager.linux import (
     socks,
     systemd,
 )
-from vpn_manager.services import main_vpn, recovery
+from vpn_manager.services import exclusions, main_vpn, recovery
 from vpn_manager.services.profiles import ProfileStore, resource_name
 from vpn_manager.wg_config import parse_wireguard
 
@@ -527,8 +528,56 @@ def _assert_app_namespace(store: ProfileStore) -> None:
         assert code == 0 and not namespace.resources_present(name), report
 
 
+def _assert_installed_apps(store: ProfileStore) -> None:
+    targets = ("lab-notes.desktop", "lab-viewer.desktop")
+    request = {"command": ["/usr/bin/true"], "session": {}, "environment": {}}
+    with (
+        patch.object(config, "owner_uid", return_value=1000),
+        patch.object(direct, "desktop", return_value=direct.Desktop(())),
+        patch.object(direct, "launch"),
+        patch.object(direct, "_resolver", return_value=("eth0", HOST_DNS_ADDRESS)),
+        patch.object(systemd, "service_state", return_value="inactive"),
+    ):
+        ids = []
+        for target in targets:
+            report = exclusions.execute(parse_arguments(["exclude", "add", "app", target]), store)
+            ids.append(str(report["exclusions"][-1]["id"]))
+            exclusions.execute(parse_arguments(["exclude", "open", target]), store, request)
+
+        first, second = direct.installed_apps()
+        assert direct.app_addresses(first)[1] != direct.app_addresses(second)[1]
+        for name in (first, second):
+            (namespace.NETNS_CONFIG_DIR / name).symlink_to(config.RUNTIME_DIR / (name + ".dns"))
+            assert probes.lookup_probe_host(name) == IP_CHECK_ADDRESS
+            assert probes.public_ip(namespace=name, address=IP_CHECK_ADDRESS) == TEST_PUBLIC_IPS["host"]
+        peer = direct.app_addresses(second)[1]
+        isolated = commands.run(
+            ["ip", "netns", "exec", first, "ping", "-c", "1", "-W", "1", peer], check=False,
+        )
+        assert isolated.returncode == 1, "Direct apps can reach each other"
+        ipv6 = commands.run(
+            ["ip", "netns", "exec", second, "ping", "-6", "-c", "1", "-W", "1", "2001:db8:2::2"],
+            check=False,
+        )
+        assert ipv6.returncode != 0, "Direct app has IPv6 egress"
+
+        exclusions.execute(parse_arguments(["exclude", "disable", ids[0]]), store)
+        assert not namespace.resources_present(first)
+        assert tuple(direct.installed_apps()) == (second,)
+        assert probes.public_ip(namespace=second, address=IP_CHECK_ADDRESS) == TEST_PUBLIC_IPS["host"]
+        for identifier in ids:
+            exclusions.execute(parse_arguments(["exclude", "remove", identifier]), store)
+        assert not direct.installed_apps() and not namespace.resources_present(second)
+        print("PASS two installed-app links, isolated DNS/IPv6, selective revocation and cleanup")
+
+
 def _assert_direct(store: ProfileStore, ports: list[int], *, connected: bool) -> None:
     _assert_app_namespace(store)
+    _assert_installed_apps(store)
+    if connected:
+        _assert_path(MAIN_PROFILE, ports)
+    else:
+        _assert_guarded(ports)
     kind, target = ("ip", IP_CHECK_ADDRESS) if connected else ("subnet", "93.184.215.0/24")
     report, code = run_cli(store, "exclude", "add", kind, target)
     assert code == 0, report

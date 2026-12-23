@@ -390,6 +390,11 @@ NFT
         test "$(iptables -S DOCKER-USER)" = "$docker_user"
         echo "PASS original Docker chains and FORWARD DROP after Chrome Direct"
         ;;
+    direct-installed-apps)
+        forward=$(iptables -S FORWARD)
+        PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py installed
+        test "$(iptables -S FORWARD)" = "$forward"
+        ;;
     direct-chrome-finish)
         docker start canary >/dev/null
         ;;
