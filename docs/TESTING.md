@@ -246,6 +246,15 @@ Pada `4c33f92`, 144 tes unit, integrasi kernel dan kedua job VM lulus. Chrome St
 - Chrome berjalan dengan UID pemilik, resolver sendiri dan sandbox renderer. Peluncuran sekali jalan mempertahankan preferensi profil biasa. Penutupan, penonaktifan dan penghapusan aturan membersihkan profil sementara dan namespace. Cleanup Chrome tercatat 0,0–0,3 detik setelah langkah penutupan atau pencabutan. Uji UFW aktif memakai `xmessage` dan mencatat cleanup dalam 1 detik setelah layanan terlihat berhenti.
 - Pengelola VPN tetap menghormati kebijakan forwarding eksternal. Izin lab dibuang setelah uji. Izin untuk kebijakan VPS target perlu review terpisah. [Log Chrome dan Tailscale](https://github.com/milyarderpro/vpnku/actions/runs/51303426717/job/158483990637) · [Log UFW aktif](https://github.com/milyarderpro/vpnku/actions/runs/51303426717/job/158483991125)
 
+#### Forwarding otomatis Chrome Direct
+
+Kandidat `67a774a` lulus 148 tes unit, integrasi kernel dan kedua job VM UFW. Mode UFW nonaktif memulai skenario Chrome dengan Docker tanpa kontainer aktif, `FORWARD DROP` dan urutan `DOCKER-USER`, `DOCKER-FORWARD`, lalu `ts-forward`. [Integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51310803538) · [VM](https://github.com/milyarderpro/vpnku/actions/runs/51310803489)
+
+- VPN Manager memasang dua aturan sementara yang cocok dengan veth sesi, peer IPv4 `/32` dan uplink. Uji memeriksa arah balik `ESTABLISHED,RELATED`, lalu membandingkan kebijakan `FORWARD DROP` dan chain Docker sebelum dan sesudah pengujian. Skenario Chrome yang berhasil hanya memakai izin dari VPN Manager.
+- Chrome 159.0.8154.112 tampil lewat Direct pada IP fisik lab `9.9.9.9`. Chrome biasa tampil pada IP VPN utama lab `8.8.4.4`. TAP mengamati DNS Chrome Direct. Kedua SOCKS5 mempertahankan IP masing-masing, termasuk saat kill switch memblokir trafik host. Sesi SSH dan XRDP bertahan dan login XRDP baru lewat Tailscale lulus saat Chrome Direct aktif.
+- DROP pada tabel nftables terpisah memblokir probe. TAP mencatat nol paket uji DNS dan HTTPS. Kedua izin sementara terhapus setelah peluncuran gagal.
+- Penutupan normal, pencabutan aturan dan penghentian paksa proses Chrome menghapus aturan, namespace dan profil sementara. Setelah worker cleanup sengaja diblokir di VM, peluncuran berikutnya menghapus aturan sesi lama sebelum membuat sesi baru. Jurnal di disk juga menyediakan catatan untuk pemulihan saat boot. [Log Chrome dan pemulihan](https://github.com/milyarderpro/vpnku/actions/runs/51310803489/job/158509158400)
+
 ## Verifikasi VPS uji
 
 Gunakan hanya VPS uji terpisah yang disetujui. Gunakan akun dan profil uji. Jangan menyimpan kredensial, alamat publik atau kunci dalam laporan. Jangan membuka port admin publik.
