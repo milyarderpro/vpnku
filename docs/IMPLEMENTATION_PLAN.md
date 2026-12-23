@@ -2,6 +2,15 @@
 
 **Installer dan lab kernel 2B.2–2C lulus di GitHub Actions setelah perbaikan verifikasi antarmuka nftables.** Boot, pemulihan, SSH dan Docker lulus di VM Ubuntu Server. Desktop dan Tailscale nyata masih tertunda. [PRD](PRD.md) memuat syarat produk.
 
+## Aktif · Syarat merge Tahap 2B.2 dan 2C
+
+Lanjutkan di PR #5. Review atas `0cea092` menerima R1 dan R3. R2 lulus untuk rute publik tambahan yang diuji. Selesaikan hanya poin berikut dan regresi terkait.
+
+- [ ] DNS · Jika pencarian DNS sistem melalui VPN gagal, hentikan sebelum aturan LAN dan Direct. Di VM, uji resolver LAN yang terikat ke antarmuka fisik saat tunnel turun dan tabel guard hilang. Pastikan probe berjalan dan tidak ada paket DNS keluar lewat jalur fisik.
+- [ ] Gateway · Tolak gateway publik atau jalur yang tidak bisa dijamin saat pratinjau, aktivasi dan upgrade VPN utama yang terdampak. Buktikan penolakan sebelum perubahan, instalasi lama tetap utuh, dan gateway privat yang didukung tetap berfungsi.
+- [ ] Docker · Uji bridge yang muncul setelah aktivasi. Buktikan trafik umum tidak bocor saat tunnel turun. Jika hanya konektivitas yang gagal, dokumentasikan batasnya dan tunda dukungan dinamis. Pertahankan konektivitas bridge standar yang sudah ada saat aktivasi dan uji restart.
+- [ ] Cocokkan tes unit, integrasi dan VM GitHub Actions dengan kandidat kode gabungan. Tinjau perubahan dan regresi terkait saja. Jika syarat merge di [PRD](PRD.md#keputusan-terpisah) terpenuhi, tutup review teknis. Merge tetap menunggu instruksi pengguna.
+
 ## Tahap 1 · Pertahankan yang sudah bekerja
 
 - [x] 1A–1C · Instalasi, profil WireGuard independen, proxy lokal tetap, DNS dan pemeriksaan IP.
@@ -35,8 +44,6 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Uji ulang kernel dan installer setelah audit. [Bukti GitHub Actions](TESTING.md#perbaikan-audit-2b2).
 - [x] Di VM Ubuntu Server, picu kegagalan guard saat boot. Console serial tetap bisa dipakai, trafik uji host dan kontainer terblokir. Pulihkan konfigurasi dari console dan periksa boot berikutnya.
 - [x] Buktikan guard aktif sebelum systemd-networkd, timer systemd berjalan sendiri setelah CLI ditutup, DNS systemd-resolved, login SSH baru di LAN lab, kontainer dan restart Docker. [Bukti VM](TESTING.md#vm-ubuntu-server-2404).
-- [ ] Di VM desktop, pastikan sesi grafis dan console tetap bisa dipakai saat guard gagal, periksa NetworkManager dan uji Tailscale nyata. Aktivasi di PC kerja tetap menunggu verifikasi ini.
-
 - [x] Perbaikan final F1–F3 · Regresi mock untuk status, kompatibilitas nftables dan pelepasan guard lulus.
 - Cocokkan hasil pemulihan guard dan restart Docker dengan commit terbaru di Checks PR #5. [Bukti audit final](TESTING.md#audit-final-2b2-dan-2c)
 - Tindak lanjut review R1–R3 mencakup keamanan upgrade, rute publik spesifik, dan probe Docker sebelum SSH. [Cakupan dan bukti](TESTING.md#tindak-lanjut-review-independen)
@@ -48,14 +55,17 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] 116 tes unit lulus setelah perbaikan audit 2B.2–2C. Cakupan tambahan meliputi rollback serentak, status IP host, SSH di LAN, konflik pratinjau dan pemeriksaan koneksi aplikasi. [Hasil dan batas bukti](TESTING.md#tahap-2c).
 - [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
 - [x] VM Ubuntu Server menguji SSH saat subnet Direct mencakup LAN dan pemeriksaan DNS serta HTTPS aplikasi saat Docker memblokir atau mengizinkan jalur. Proses grafis diganti dengan `sleep`.
-- [ ] Verifikasi peluncuran aplikasi native dan jalur Direct dengan sesi Wayland nyata.
 
 ## Tahap 3 · Rilis PC
 
+- [ ] Di VM Ubuntu Desktop 24.04, uji boot dengan NetworkManager, sesi grafis dan pemulihan lewat konsol saat guard gagal. Uji Direct dengan aplikasi native di Wayland. Verifikasi Tailscale nyata jika dipakai untuk akses admin.
+
 - [ ] F12 · Gunakan systemd untuk autostart pilihan dan pemulihan setelah gangguan. Uji putus manual, pergantian gateway dan pemulihan tanpa akses langsung yang tidak diizinkan.
-- [ ] F13–F14 · Menu Gum minimum untuk status, sambung, putus dan pengecualian. Gunakan CLI yang ada. Uji izin agen terbatas, penolakan operasi pemilik dan transaksi bersamaan. Jangan membuat sistem akun baru.
+- [ ] F13–F14 · Pertahankan CLI ringkas dan JSON versi 1 untuk status, sambung, putus dan pengecualian. Uji izin agen terbatas, penolakan operasi pemilik dan transaksi bersamaan. Jangan membuat sistem akun baru.
 - [ ] F01, F15 · Pastikan pemasangan ulang dan pencopotan aman. Perbarui panduan pakai dan pemulihan hanya untuk perubahan yang terlihat pengguna.
 - [ ] Sebelum aktivasi nyata, verifikasi di VM Ubuntu terpisah yang disetujui. Buktikan timer systemd memulihkan jaringan saat CLI mati, konfirmasi sah bertahan dan pelepasan perlindungan bisa dilakukan tanpa internet. Gabungkan pengujian boot tanpa endpoint dan pemulihan transaksi terputus dalam satu skenario. Bandingkan IP host sebelum dan sesudah dua proxy aktif dengan VPN utama belum diaktifkan. Cek terminal ditutup, penggantian gagal pada profil uji dan port setelah reboot. Gabungkan uji utama, Docker, Direct, akses admin dan rollback. Gunakan kembali bukti 2A–2C yang masih berlaku.
+
+**Backlog setelah MVP PC** · Menu Gum, gateway publik, konektivitas bridge baru dan Tailscale lanjutan. Pertahankan perlindungan trafik meski fitur ditunda.
 
 ## Tahap 4 · VPS setelah PC stabil
 
