@@ -337,3 +337,17 @@ class MainPreviewTests(unittest.TestCase):
         result = self.run_cli(code=1)
         self.assertEqual(result["checks"]["tailscale"], "mesh")
         self.assertEqual(result["checks"]["host_routes"], "conflict")
+
+
+class MeshAdminTests(unittest.TestCase):
+    def test_mesh_admin_return_path_must_use_tailscale_interface(self):
+        session = "ESTAB 0 0 100.64.10.1:3389 100.64.10.2:49010"
+        networks = ("100.64.0.0/10",)
+        with (
+            patch.object(main_network, "read_lines", return_value=[session]),
+            patch.object(main_network, "rows", return_value=[{"dev": "eth0"}]) as route,
+        ):
+            self.assertEqual(main_network.admin_access(networks, tailscale=True), "in_use")
+            route.return_value = [{"dev": "tailscale0"}]
+            self.assertEqual(main_network.admin_access(networks, tailscale=True), "preserved")
+            route.assert_called_with(["ip", "-j", "-4", "route", "get", "100.64.10.2"])

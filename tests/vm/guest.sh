@@ -22,6 +22,9 @@ diagnose_failure() {
             -p StartLimitIntervalUSec -p StartLimitBurst docker.service
         journalctl -b -u docker.service -u docker.socket -u containerd.service --no-pager -n 100
         timeout 5s docker ps -a
+        if [[ $phase == direct ]]; then
+            journalctl -b --no-pager -n 80 -u 'vpn-manager-vpd*' -u 'vpn-manager-direct-cleanup@*'
+        fi
         ip -4 rule show
         ip -4 route show table all
         conntrack -L -p icmp --orig-dst "$target"
@@ -188,6 +191,13 @@ case "$1" in
         systemctl mask nftables.service
         systemctl enable --now docker.service
         ;;
+    mesh-start)
+        chpasswd
+        ufw allow from 10.0.2.2 to 10.0.2.15 port 41641 proto udp
+        ufw allow in on tailscale0 from 100.64.10.2 to 100.64.10.1 port 22,3389 proto tcp
+        systemctl enable --now lab-mesh.service
+        systemctl enable --now xrdp-sesman.service xrdp.service
+        ;;
     firewall-reload)
         ufw reload
         ufw_ready
@@ -282,6 +292,17 @@ case "$1" in
             test "$(mapping "$flow")" = 10.23.0.2
             old_flow 51001
         done
+        ;;
+    reconnect-diagnostics)
+        systemctl status --no-pager vpn-manager-auto@primary.timer vpn-manager-auto@primary.service || true
+        cat /run/vpn-manager/vpm-primary.retry.json
+        ip -4 rule show
+        ip -4 route show table all
+        resolvectl status
+        sudo -u ubuntu vpn info primary --json || true
+        ;;
+    link-loss)
+        paths blocked link-loss 51206
         ;;
     blocked)
         paths blocked disconnected 51005
@@ -422,6 +443,23 @@ UNIT
         test "$(systemctl is-enabled nftables.service)" = disabled
         test "$(systemctl is-active nftables.service)" = inactive
         ufw_ready
+        ;;
+    uninstall)
+        repo=/opt/vpn-lab
+        owner=$(id -u ubuntu)
+        SUDO_UID=$owner /bin/bash "$repo/scripts/uninstall.sh"
+        test ! -e /usr/local/bin/vpn
+        test -s /etc/vpn-manager/profiles/lab-a.json
+        test -s /var/lib/vpn-manager/vpm-lab-a.autostart
+        test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
+        test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
+        for service in systemd-networkd ufw lab-mesh xrdp; do
+            systemctl is-active --quiet "$service"
+        done
+        SUDO_UID=$owner /bin/bash "$repo/scripts/install.sh"
+        test -x /usr/local/bin/vpn
+        test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
+        test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
         ;;
     *) exit 2 ;;
 esac

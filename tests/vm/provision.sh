@@ -38,7 +38,7 @@ accel=tcg
 if [[ -w /dev/kvm ]]; then accel=kvm; fi
 echo "QEMU accelerator: $accel"
 echo "ACCEL=$accel" >> "$GITHUB_ENV"
-if ! timeout 720 qemu-system-x86_64 -accel "$accel" -m 3072 -smp 2 -display none \
+if ! timeout 900 qemu-system-x86_64 -accel "$accel" -m 3072 -smp 2 -display none \
     -serial file:setup.log -no-reboot -drive file=guest.img,if=virtio,format=qcow2 \
     -drive file=seed.img,if=virtio,format=raw -nic user,model=virtio-net-pci,mac=52:54:00:12:34:56 ||
     ! grep -q '^LAB_READY' setup.log; then

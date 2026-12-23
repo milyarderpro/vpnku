@@ -5,10 +5,11 @@ import sys
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import parse_arguments
+from vpn_manager.arguments import SESSION_KEYS, SESSION_LIMIT, parse_arguments
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
+    automatic,
     connections,
     exclusions,
     health,
@@ -23,7 +24,7 @@ from vpn_manager.wg_config import MAX_CONFIG_BYTES
 READ_ACTIONS = {"list", "info", "status", "logs", "ip", "check", "ready", "proxy-list"}
 CHANGE_ACTIONS = {
     "import", "label", "replace", "delete", "up", "down", "restart",
-    "proxy-add", "proxy-start", "proxy-stop",
+    "proxy-add", "proxy-start", "proxy-stop", "autostart",
 }
 
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
@@ -91,7 +92,8 @@ def _read_action(
         return result, int(requested and check["state"] != "verified")
     profile = store.get(options.profile)
     if action == "logs":
-        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name))
+        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name),
+                 f"vpn-manager-auto@{profile.name}.service")
         if not options.json:
             return {**profile.public(), "entries": systemd.timeline(units)}, 0
         return {**profile.public(),
@@ -135,13 +137,22 @@ def _change(
         return store.add(options.profile, data, options.label, options.port).public()
     profile = store.get(options.profile)
     main = main_vpn.current()
-    if main and profile.name == main.profile:
+    is_main = bool(main and profile.name == main.profile)
+    if action == "autostart":
+        if options.setting == "status":
+            return automatic.configure(profile, "status", "")
+        with recovery.main_operation():
+            if options.setting == "on" and profile.replacement_pending:
+                raise BusyError("Finish profile recovery before enabling autostart.")
+            return automatic.configure(profile, options.setting, "main" if is_main else "profile")
+    if is_main:
         if action in {"up", "down", "restart"}:
             return main_vpn.profile_action(action, profile)
         if action != "label":
             raise InputError("Release main VPN protection before changing this profile.")
     if profile.replacement_pending:
         if action == "down":
+            automatic.pause(profile.name)
             connections.recover_replacement(store, profile.name)
             return health.measure(store.get(profile.name))
         raise VpnError("Ada pemulihan profil tertunda. Jalankan vpn down untuk profil ini.")
@@ -150,18 +161,23 @@ def _change(
     if action == "replace":
         return connections.replace_config(store, profile, data, _verify_replacement).public()
     if action == "delete":
+        automatic.pause(profile.name)
         connections.stop(profile.name)
+        automatic.configure(profile, "off", "")
         store.delete(profile)
         return {"profile": profile.name, "message": "Profil dihapus."}
     if action == "proxy-add":
         updated = proxy.set_port(store, profile, options.port)
         return {**updated.public(), "proxy": proxy.url(updated)}
+    if action in {"up", "restart"}:
+        automatic.begin(profile, "profile")
     if action == "up":
-        connections.start(profile)
+        connections.start(profile, retain_proxy_request=True)
     elif action == "down":
+        automatic.pause(profile.name)
         connections.stop(profile.name)
     elif action == "restart":
-        connections.restart(profile)
+        connections.restart(profile, retain_proxy_request=True)
     elif action == "proxy-start":
         proxy.start(profile)
     elif action == "proxy-stop":
@@ -196,6 +212,22 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
         return _read_action(action, options, store)
 
 
+def _session(options: argparse.Namespace) -> dict[str, str]:
+    if options.command != "run" and options.exclude_action != "launch":
+        return {}
+    data = sys.stdin.buffer.read(SESSION_LIMIT + 1)
+    try:
+        environment = json.loads(data or b"{}")
+        if len(data) > SESSION_LIMIT or not isinstance(environment, dict) or any(
+            key not in SESSION_KEYS or not isinstance(value, str) or not value.isprintable()
+            for key, value in environment.items()
+        ):
+            raise ValueError
+    except (UnicodeError, ValueError):
+        raise InputError("Invalid desktop session settings.") from None
+    return environment
+
+
 def main() -> int:
     try:
         check_owner()
@@ -212,7 +244,7 @@ def main() -> int:
             else:
                 result, code = main_vpn.apply(options.profile, ProfileStore()), 0
         elif action in {"exclude", "run"}:
-            result, code = exclusions.execute(options, ProfileStore()), 0
+            result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
         elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0
         elif action in READ_ACTIONS | CHANGE_ACTIONS:

@@ -27,6 +27,10 @@ def url(profile: Profile) -> str | None:
     return f"socks5://{LOOPBACK}:{profile.port}" if profile.port is not None else None
 
 
+def record_request(profile: Profile) -> None:
+    config.write_file(_environment_file(profile.name), f"PROXY_PORT={profile.port}\n")
+
+
 def start(profile: Profile) -> None:
     if profile.port is None:
         raise InputError("Atur port dengan vpn proxy add sebelum menyalakan proxy.")
@@ -35,7 +39,7 @@ def start(profile: Profile) -> None:
         raise VpnError("Tunnel atau perlindungan rute belum aktif. Jalankan vpn restart.")
     environment = _environment_file(profile.name)
     previous_request = environment.exists()
-    config.write_file(environment, f"PROXY_PORT={profile.port}\n")
+    record_request(profile)
     try:
         systemd.change_services("start", proxy_units(profile.name)[0])
     except VpnError:

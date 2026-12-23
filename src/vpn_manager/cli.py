@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from vpn_manager.arguments import DISPLAY_FLAGS, parse_arguments, parser
+from vpn_manager.arguments import DISPLAY_FLAGS, SESSION_KEYS, parse_arguments, parser
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux.commands import run
 from vpn_manager.services.doctor import diagnose
@@ -79,6 +79,10 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     elif options.command == "replace":
         data = _read_import(options.file)
         arguments = ["replace", options.profile, "-"]
+    elif options.command == "run" or (
+        options.command == "exclude" and options.exclude_action == "launch"
+    ):
+        data = json.dumps({key: os.environ[key] for key in SESSION_KEYS if key in os.environ}).encode()
     if options.command not in {"logs", "list"}:
         arguments = [arg for arg in arguments if arg != "--json"]
     return _call_admin(arguments, data)

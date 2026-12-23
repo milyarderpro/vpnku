@@ -52,7 +52,9 @@ class DirectTests(unittest.TestCase):
     @staticmethod
     def admin(arguments, data):
         output = io.StringIO()
-        with patch.object(sys, "argv", ["admin", *arguments]), contextlib.redirect_stdout(output):
+        stdin = type("Stdin", (), {"buffer": io.BytesIO(data or b"")})()
+        with (patch.object(sys, "argv", ["admin", *arguments]),
+              patch.object(sys, "stdin", stdin), contextlib.redirect_stdout(output)):
             code = admin.main()
         return json.loads(output.getvalue()), code
 
@@ -164,7 +166,7 @@ class DirectTests(unittest.TestCase):
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
-    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1"))
+    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", direct.Desktop(())))
     @patch.object(direct, "launch")
     @patch.object(systemd, "service_state", return_value="inactive")
     def test_same_launcher_and_stop_on_disable(self, service, launch, prepare, create, remove):
@@ -184,11 +186,11 @@ class DirectTests(unittest.TestCase):
         self.call("run direct firefox")
         self.assertEqual(launch.call_count, 2)
         self.assertEqual(launch.call_args_list[0], launch.call_args_list[1])
-        launch.assert_called_with(NAME, 1000, "firefox")
+        launch.assert_called_with(NAME, 1000, "firefox", direct.Desktop(()))
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
-    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1"))
+    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", direct.Desktop(())))
     @patch.object(direct, "launch", side_effect=VpnError("start failed"))
     @patch.object(systemd, "service_state", return_value="inactive")
     def test_launch_failure_rolls_back(self, service, launch, prepare, create, remove):
@@ -264,7 +266,7 @@ class NetworkTests(unittest.TestCase):
             for outputs in ([None], [b"93.184.215.14 STREAM api.ipify.org", None]):
                 read.side_effect = outputs
                 with self.assertRaisesRegex(VpnError, "DNS|HTTPS"):
-                    direct.launch(NAME, 1000, "firefox")
+                    direct.launch(NAME, 1000, "firefox", direct.Desktop(()))
                 run.assert_not_called()
 
     @patch.object(config, "owner_uid", return_value=1000)
@@ -273,14 +275,14 @@ class NetworkTests(unittest.TestCase):
     @patch.object(direct, "run")
     def test_no_root_or_host_resolver(self, run, service, exists, owner):
         with self.assertRaises(VpnError):
-            direct.launch(NAME, 0, "firefox")
+            direct.launch(NAME, 0, "firefox", direct.Desktop(()))
         with self.assertRaises(InputError):
-            direct.launch(NAME, 1000, "sh")
+            direct.launch(NAME, 1000, "sh", direct.Desktop(()))
         run.assert_not_called()
         with patch("vpn_manager.linux.probes._read", side_effect=[
             b"93.184.215.14 STREAM api.ipify.org", b"9.9.9.9"
         ]) as read:
-            direct.launch(NAME, 1000, "firefox")
+            direct.launch(NAME, 1000, "firefox", direct.Desktop(()))
             for call in read.call_args_list:
                 self.assertIn("--uid=1000", call.args[0])
                 self.assertIn("--property=NetworkNamespacePath=/run/netns/" + NAME, call.args[0])

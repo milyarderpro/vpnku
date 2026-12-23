@@ -1,0 +1,13 @@
+[Unit]
+Description=VPN Manager Direct cleanup for %i
+After=vpn-manager-%i.service
+StartLimitIntervalSec=5min
+StartLimitBurst=12
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/vpn-manager-worker direct-cleanup %i
+TimeoutStartSec=30s
+Restart=on-failure
+RestartSec=20s
+UMask=0077

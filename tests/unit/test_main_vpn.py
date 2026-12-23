@@ -34,6 +34,7 @@ class MainVPNTests(unittest.TestCase):
             {}, ("eth-test", None), {"lo": "loopback", "eth-test": "ether"}, False,
         )))
         self.enterContext(patch.object(systemd, "require_main_boot_guard"))
+        self.enterContext(patch.object(systemd, "change_services"))
         self.queue_lan = self.enterContext(patch.object(systemd, "queue_main_lan"))
         self.enterContext(patch.object(
             main_vpn.main_network, "nftables_service_state", return_value="compatible",

@@ -9,6 +9,10 @@ cat > "$scratch/systemctl" <<'SHIM'
 #!/bin/bash
 if [[ $# == 1 && "$1" == daemon-reload ]]; then
     printf '%s\n' "$1" >>/run/systemctl.log
+elif [[ $1 == list-units || $1 == stop || $1 == disable ]]; then
+    printf '%s\n' "$*" >>/run/systemctl.log
+elif [[ "$*" == "show --property=RequiredBy,BoundBy,ConsistsOf,PropagatesStopTo --value vpn-manager-recovery-boot.service" ]]; then
+    printf "%s\n" "${VPN_TEST_GUARD_DEPENDENTS:-}"
 elif [[ "$*" == "show --property=LoadState,ActiveState,UnitFileState nftables.service" ]]; then
     cat /run/nftables.state
 else
@@ -46,6 +50,9 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
             nft list ruleset
         }
 
+        # Compare a settled baseline. IPv6 duplicate address detection can
+        # finish between the two snapshots after the virtual uplink comes up.
+        timeout 10s bash -c "while ip -6 addr show tentative | grep -q tentative; do sleep 0.1; done"
         snapshot > "$2/before"
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
@@ -109,7 +116,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         grep -qx fixture /etc/vpn-manager/profiles/preserved
         test "$(stat -c %a /etc/vpn-manager/profiles)" = 700
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
-        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 6
+        test "$(find /etc/systemd/system -maxdepth 1 -name "vpn-manager*.service" | wc -l)" = 8
         test -f /etc/systemd/system/vpn-manager-recovery@.timer
         test ! -L /etc/systemd/system/multi-user.target.wants/vpn-manager-recovery-boot.service
         test "$(ls -A /etc/sudoers.d)" = vpn-manager
@@ -120,5 +127,29 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
             < "$2/cli-help.json"
         systemd-analyze verify --man=no --generators=no \
             /etc/systemd/system/vpn-manager*.service /etc/systemd/system/vpn-manager*.timer
-        echo "Lulus: pemasangan ulang, izin berkas, aturan sudo, unit dan snapshot jaringan."
+        test -f /etc/systemd/system/vpn-manager-auto@.timer
+        ! grep -Eq "^(start|enable) " /run/systemctl.log
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh" > "$2/uninstall-refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "Release main protection" "$2/uninstall-refusal"
+        rm /var/lib/vpn-manager/main.json
+        touch /etc/systemd/system/foreign.service
+        rc=0
+        VPN_TEST_GUARD_DEPENDENTS=systemd-networkd.service SUDO_UID=1000 \
+            /bin/bash "$1/scripts/uninstall.sh" > "$2/uninstall-refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "still depends" "$2/uninstall-refusal"
+        ! grep -qx "stop $guard" /run/systemctl.log
+        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh"
+        test ! -e /usr/local/bin/vpn
+        test ! -e /etc/sudoers.d/vpn-manager
+        test -e /etc/systemd/system/foreign.service
+        test ! -e /etc/systemd/system/vpn-manager-auto@.timer
+        cmp "$2/settings" /etc/vpn-manager/settings.json
+        grep -qx fixture /etc/vpn-manager/profiles/preserved
+        snapshot > "$2/after-uninstall"
+        diff -u "$2/before" "$2/after-uninstall"
+        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh"
+        echo "Lulus: instalasi, upgrade, uninstall, izin, unit dan snapshot jaringan."
     ' vpn-manager-test "$repo" "$scratch"

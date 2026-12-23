@@ -1,6 +1,6 @@
 # VPN Manager
 
-VPN Manager mengelola profil WireGuard terpisah di Ubuntu 24.04. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. VPN utama dan kill switch sudah diuji di lab namespace. Verifikasi VM diperlukan sebelum aktivasi nyata.
+VPN Manager mengelola profil WireGuard terpisah di VPS Ubuntu 24.04 dengan XFCE. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. Aplikasi juga menyediakan VPN utama dengan kill switch dan perlindungan DNS, autostart per profil, sambung ulang terbatas, dan pengecualian Direct untuk aplikasi, IP, dan subnet. Ikuti syarat verifikasi VPS sebelum aktivasi produksi.
 
 Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
 
@@ -17,8 +17,8 @@ vpn-manager/
 │   ├── services/                   # Profil, koneksi, proxy, VPN utama dan pemulihan
 │   └── linux/                      # Eksekusi perintah, namespace, WireGuard,
 │                                   # systemd, relay dan pemeriksaan jaringan
-├── scripts/                        # Installer dan titik masuk Python
-├── systemd/                        # Unit tunnel, SOCKS5 dan pendengar localhost
+├── scripts/                        # Installer, uninstaller dan titik masuk Python
+├── systemd/                        # Unit tunnel, SOCKS5, autostart dan pemulihan
 ├── tests/
 │   ├── unit/                       # Tes tanpa root dan internet
 │   ├── integration/                # Uji namespace kernel dan installer terisolasi

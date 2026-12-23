@@ -1,7 +1,10 @@
 """One transient application with a private resolver and an IPv4-only veth."""
 
+import pwd
 import re
+import stat
 import uuid
+from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
@@ -16,6 +19,60 @@ PEER = "198.18.255.250"
 NAME = re.compile(r"vpd[0-9a-f]{12}")
 FORWARDING = Path("/proc/sys/net/ipv4/ip_forward")
 NSS = "/usr/local/lib/vpn-manager/nsswitch.conf"
+X11_DIR = Path("/tmp/.X11-unix")
+USER_RUNTIME = Path("/run/user")
+X11_DISPLAY = re.compile(r"(?:unix)?:(?P<number>[0-9]{1,5})(?:\.[0-9]{1,3})?")
+WAYLAND_DISPLAY = re.compile(r"wayland-[0-9]{1,5}")
+
+
+@dataclass(frozen=True)
+class Desktop:
+    environment: tuple[str, ...]
+    x11_socket: Path | None = None
+
+
+def desktop(uid: int, environment: dict[str, str]) -> Desktop:
+    runtime = USER_RUNTIME / str(uid)
+    wayland = environment.get("WAYLAND_DISPLAY")
+    display = environment.get("DISPLAY")
+    try:
+        if (wayland and environment.get("XDG_SESSION_TYPE") != "x11") or not display:
+            wayland = wayland or "wayland-0"
+            if not WAYLAND_DISPLAY.fullmatch(wayland):
+                raise ValueError
+            directory = runtime.lstat()
+            socket = (runtime / wayland).lstat()
+            if (
+                directory.st_uid != uid or not stat.S_ISDIR(directory.st_mode)
+                or directory.st_mode & 0o077
+                or socket.st_uid != uid or not stat.S_ISSOCK(socket.st_mode)
+            ):
+                raise ValueError
+            return Desktop((f"XDG_RUNTIME_DIR={runtime}", f"WAYLAND_DISPLAY={wayland}",
+                            "MOZ_ENABLE_WAYLAND=1"))
+        match = X11_DISPLAY.fullmatch(display)
+        if match is None:
+            raise ValueError
+        socket_path = X11_DIR / ("X" + match["number"])
+        directory = X11_DIR.lstat()
+        socket = socket_path.lstat()
+        authority = Path(environment.get("XAUTHORITY") or
+                         (Path(pwd.getpwuid(uid).pw_dir) / ".Xauthority"))
+        if not authority.is_absolute() or not str(authority).isprintable():
+            raise ValueError
+        cookie = authority.stat()
+        if (
+            directory.st_uid != 0 or not stat.S_ISDIR(directory.st_mode)
+            or not directory.st_mode & stat.S_ISVTX
+            or socket.st_uid not in (0, uid) or not stat.S_ISSOCK(socket.st_mode)
+            or cookie.st_uid != uid or not stat.S_ISREG(cookie.st_mode)
+            or cookie.st_mode & 0o077 or not cookie.st_mode & stat.S_IRUSR
+        ):
+            raise ValueError
+        return Desktop((f"DISPLAY={display.removeprefix('unix')}", f"XAUTHORITY={authority}",
+                        "MOZ_ENABLE_WAYLAND=0", "GDK_BACKEND=x11"), socket_path)
+    except (KeyError, OSError, ValueError):
+        raise VpnError("Start Direct from the owner's local XFCE or Wayland session.") from None
 
 
 def application(target: str) -> None:
@@ -69,16 +126,24 @@ def _resolver(uplinks: tuple[str, ...]) -> str:
     raise VpnError("No usable physical IPv4 DNS server.")
 
 
-def prepare(target: str, uplinks: tuple[str, ...]) -> tuple[str, int, str]:
+def _binary(target: str) -> Path:
+    return Path("/usr/bin", target)
+
+
+def _app_command(target: str, name: str) -> list[str]:
+    return [str(_binary(target)), "--no-remote", "--profile", f"/run/{name}"]
+
+
+def prepare(
+    target: str, uplinks: tuple[str, ...], environment: dict[str, str],
+) -> tuple[str, int, str, Desktop]:
     application(target)
     uid = config.owner_uid()
     if FORWARDING.read_text().strip() != "1":
         raise VpnError("Direct requires existing IPv4 forwarding. Host settings unchanged.")
-    display = Path(f"/run/user/{uid}/wayland-0")
-    if not display.is_socket() or display.stat().st_uid != uid:
-        raise VpnError("Direct requires the owner's Wayland session.")
+    session = desktop(uid, environment)
     try:
-        with Path("/usr/bin", target).open("rb") as binary:
+        with _binary(target).open("rb") as binary:
             if binary.read(4) != b"\x7fELF":
                 raise OSError
     except OSError:
@@ -90,7 +155,7 @@ def prepare(target: str, uplinks: tuple[str, ...]) -> tuple[str, int, str]:
     )
     if old.returncode != 1:
         raise BusyError("Close existing browser or mail processes before starting Direct.")
-    return "vpd" + uuid.uuid4().hex[:12], uid, _resolver(uplinks)
+    return "vpd" + uuid.uuid4().hex[:12], uid, _resolver(uplinks), session
 
 
 def create(name: str, dns: str, target: str) -> None:
@@ -101,23 +166,30 @@ def create(name: str, dns: str, target: str) -> None:
     namespace.create_direct(name, GATEWAY, PEER, dns)
 
 
-def launch(name: str, uid: int, target: str) -> None:
+def launch(name: str, uid: int, target: str, session: Desktop) -> None:
     application(target)
-    if uid <= 0 or uid != config.owner_uid() or not namespace.namespace_exists(name):
+    if not NAME.fullmatch(name) or uid <= 0 or uid != config.owner_uid() or not namespace.namespace_exists(name):
         raise VpnError("Direct user or namespace could not be verified.")
     # A separate profile and no remote hand-off prevent reuse of a host process.
     # systemd applies the namespace, mounts and UID before exec.
     resolver = config.RUNTIME_DIR / (name + ".dns") / "resolv.conf"
+    binds = f"{resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf"
     sandbox = [
         "systemd-run", "--collect", "--service-type=exec", f"--uid={uid}",
         "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes",
         "--property=RestrictNamespaces=~net", "--property=KillMode=control-group",
         f"--property=NetworkNamespacePath={namespace.NETNS_DIR / name}",
-        f"--property=BindReadOnlyPaths={resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf",
         ("--property=InaccessiblePaths=-/run/dbus -/run/nscd "
          f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus"),
     ]
-    probes.verify_direct([*sandbox, "--wait", "--pipe", "--quiet", "--"])
+    probes.verify_direct([
+        *sandbox, f"--property=BindReadOnlyPaths={binds}", "--wait", "--pipe", "--quiet", "--",
+    ])
+    if session.x11_socket:
+        # The abstract X11 socket belongs to the host network namespace.
+        # Expose only the selected filesystem socket inside PrivateTmp.
+        binds += f" {session.x11_socket}"
+    sandbox.append(f"--property=BindReadOnlyPaths={binds}")
     run(
         [
             *sandbox,
@@ -126,15 +198,12 @@ def launch(name: str, uid: int, target: str) -> None:
             "--property=StandardError=null",
             f"--property=RuntimeDirectory={name}",
             "--property=RuntimeDirectoryMode=0700",
-            f"--setenv=XDG_RUNTIME_DIR=/run/user/{uid}",
-            "--setenv=WAYLAND_DISPLAY=wayland-0",
-            "--setenv=MOZ_ENABLE_WAYLAND=1",
+            ("--property=ExecStopPost=+/usr/bin/systemctl --no-block start "
+             f"vpn-manager-direct-cleanup@{name}.service"),
+            *(f"--setenv={entry}" for entry in session.environment),
             "--setenv=DBUS_SESSION_BUS_ADDRESS=disabled:",
             "--",
-            f"/usr/bin/{target}",
-            "--no-remote",
-            "--profile",
-            f"/run/{name}",
+            *_app_command(target, name),
         ]
     )
     if systemd.service_state(_unit(name)) != "active":

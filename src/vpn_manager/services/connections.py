@@ -35,10 +35,14 @@ def inspect(profile: Profile) -> dict[str, Any]:
     }
 
 
-def start(profile: Profile, *, start_proxy: bool = True) -> None:
+def start(
+    profile: Profile, *, start_proxy: bool = True, retain_proxy_request: bool = False,
+) -> None:
     name = profile.name
     unit = network_unit(name)
     was_active = systemd.service_state(unit) == "active"
+    if profile.port is not None and start_proxy and retain_proxy_request:
+        proxy.record_request(profile)
     config.write_file(_wanted_file(name), "up\n")
     systemd.change_services("start", unit)
     if profile.port is not None and start_proxy:
@@ -58,9 +62,9 @@ def stop(name: str) -> None:
         systemd.change_services("stop", network_unit(name))
 
 
-def restart(profile: Profile) -> None:
+def restart(profile: Profile, *, retain_proxy_request: bool = False) -> None:
     stop(profile.name)
-    start(profile)
+    start(profile, retain_proxy_request=retain_proxy_request)
 
 
 def _assert_stopped(name: str) -> None:

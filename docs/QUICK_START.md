@@ -78,7 +78,7 @@ Selama ada pemulihan tertunda, VPN Manager menahan impor dan penggantian konfigu
 
 ## 5. Pemulihan lokal Tahap 2A
 
-Khusus VM uji terpisah. Instalasi biasa tidak mengaktifkan layanan boot. Pratinjau tersedia tanpa aktivasi. Tes yang mengubah penanda akan ditolak jika layanan pemulihan boot belum diaktifkan secara terpisah di VM. Jangan mengaktifkannya di PC kerja. Perintah ini hanya mengubah penanda privat di /var/lib/vpn-manager/. Belum ada pemulihan rute, firewall atau VPN utama.
+Mulai di VM uji terpisah. Instalasi biasa tidak mengaktifkan layanan boot. Pratinjau tersedia tanpa aktivasi. Tes yang mengubah penanda akan ditolak jika layanan pemulihan boot belum diaktifkan secara terpisah di VM. Jangan mengaktifkannya di PC kerja. Perintah ini hanya mengubah penanda privat di /var/lib/vpn-manager/. Belum ada pemulihan rute, firewall atau VPN utama.
 
 1. Lihat pratinjau dengan `vpn recovery test --dry-run`.
 2. Jalankan `vpn recovery test` dan simpan ID yang muncul. Timer dipasang sebelum penanda diubah.
@@ -137,7 +137,7 @@ dilaporkan `unverified`. Gunakan `vpn down vpnmain` dari konsol untuk memasang k
 perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
 
 1. Jalankan `vpn main vpnmain --dry-run`, lalu `vpn main vpnmain --apply` jika kondisi didukung. Simpan ID yang muncul.
-2. Periksa `vpn status --host-ip`, akses admin yang dipakai, dan proxy. Jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.
+2. Pertahankan sesi admin awal. Periksa `vpn status --host-ip` dan proxy. Buka SSH baru dan desktop XRDP baru melalui IP Tailscale. Setelah keduanya berhasil, jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.
 3. Setelah konfirmasi, `vpn down vpnmain` memutus tunnel sambil tetap memblokir trafik internet umum. `vpn up vpnmain` menyambung kembali dengan alamat endpoint yang tersimpan.
 4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
 
@@ -173,6 +173,30 @@ vpn run direct firefox
 
 Perintah pertama memakai aturan aplikasi aktif. Perintah kedua memberi izin sekali jalan tanpa mengubah daftar. Keduanya memakai peluncur CLI yang sama. Peluncur bawaan tetap memakai jalur biasa. Tutup sesi sebelumnya sebelum membuka sesi baru. Menonaktifkan atau menghapus aturan aplikasi yang aktif menghentikan sesi terkait. **Profil aplikasi sementara dihapus ketika layanan berhenti.** Simpan data penting di luar profil itu.
 
-Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Hanya satu sesi native `firefox`, `firefox-esr` atau `thunderbird` lewat Wayland `wayland-0`. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Namespace sesi yang sudah tutup dibersihkan saat peluncuran berikutnya, pencabutan terkait atau pelepasan perlindungan.
+Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Jalankan dari terminal dalam sesi desktop pemilik. XFCE lewat XRDP memakai `DISPLAY` X11 sesi tersebut dan berkas autentikasi pribadi pemilik. Wayland memakai socket sesi pemilik. Hanya satu sesi Direct native `firefox`, `firefox-esr` atau `thunderbird` dapat berjalan. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Setelah aplikasi tutup, unit cleanup melepas namespace. Pencabutan aturan atau pelepasan perlindungan juga mengakhiri sesi Direct.
 
 Sebelum membuka aplikasi, peluncur menguji DNS dan HTTPS ke `api.ipify.org` dari namespace dan UID aplikasi. **Layanan ini akan melihat IP asli meski aplikasi kemudian gagal dibuka.** Jika DNS, HTTPS atau forwarding diblokir, misalnya oleh kebijakan Docker, peluncuran dibatalkan. VPN Manager tidak mengubah aturan Docker.
+
+## 8. Autostart dan sambung ulang
+
+Aktifkan boot hanya untuk profil yang kamu pilih. Untuk VPN utama, pilih setelah aktivasi dan konfirmasi berhasil.
+
+```bash
+vpn autostart vpn01 on
+vpn autostart vpnmain on
+vpn autostart vpnmain status --json
+```
+
+Saat boot, systemd menjalankan profil terpilih setelah jaringan siap. VPN utama memakai endpoint numerik yang disimpan saat aktivasi dan guard tetap berlaku saat endpoint tidak dapat dihubungi. Jika proxy memakai nama endpoint dan DNS host tertahan, proxy bisa memakai alamat terakhir bila sudah pernah disimpan.
+
+VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, percobaan pertama dimulai saat gangguan terdeteksi. Gangguan koneksi lain menunggu pemeriksaan berikutnya setelah jeda 20 detik. Jeda percobaan berikutnya bertambah hingga 120 detik. Setelah empat upaya gagal, lihat `vpn autostart PROFIL status`, `vpn logs PROFIL` dan `vpn status`. Gunakan `vpn up PROFIL` untuk memulai percobaan lagi. Proxy yang dihentikan dengan `vpn proxy stop PROFIL` tetap berhenti saat tunnel disambungkan ulang pada boot yang sama.
+
+`vpn down PROFIL` menghentikan sambung ulang sampai kamu menyambungkan profil lagi atau boot berikutnya. Jika profil juga perlu tetap mati setelah boot, jalankan `vpn autostart PROFIL off` sebelum `vpn down PROFIL`. Untuk VPN utama, kedua perintah ini mempertahankan kill switch. Setelah pelepasan guard, pilihan boot khusus utama tidak menjalankan profil sebagai tunnel terpisah.
+
+## 9. Pencopotan dan pemulihan tanpa internet
+
+Jika akses SSH dan XRDP sama-sama hilang, masuk lewat konsol provider yang sudah diuji. Untuk perubahan yang belum dikonfirmasi, jalankan `vpn rollback ID` atau `vpn recovery emergency`. Timer 180 detik dan pemulihan saat boot tetap bekerja walau terminal ditutup. Untuk melepas guard yang telah dikonfirmasi, jalankan `vpn recovery release --allow-direct` dari konsol. IP publik asli bisa terlihat kembali.
+
+Setelah jurnal selesai dan guard dilepas, jalankan `bash scripts/uninstall.sh` dari folder proyek sebagai pemilik dengan akses sudo. Pencopotan menghentikan profil dan unit VPN Manager. Berkas pemilik, profil, aturan Direct dan pilihan boot tersimpan. Setelah pemasangan ulang, aktifkan lagi pilihan boot dengan `vpn autostart PROFIL on` jika diperlukan. `autostart_armed` di JSON menunjukkan apakah timer boot sudah diaktifkan. Jalankan lagi installer jika pencopotan sebelumnya terhenti setelah berkas program mulai dihapus.
+
+Untuk target VPS, gunakan jalur administrasi Tailscale yang sudah ada dan UFW. Verifikasi [syarat aktivasi](PRD.md#keputusan-terpisah) sebelum perubahan pertama.

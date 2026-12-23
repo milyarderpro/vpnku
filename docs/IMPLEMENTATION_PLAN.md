@@ -67,11 +67,15 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 ## Tahap 3 · Rilis MVP VPS Ubuntu XFCE
 
+Implementasi Tahap 3 memakai timer per profil, dukungan sesi X11 XRDP, pemulihan boot yang sudah ada, dan uninstaller. Lihat [cakupan dan bukti](TESTING.md#tahap-3).
+
 Gunakan lab GitHub Actions dan VPS uji terpisah yang disetujui untuk hal yang belum terbukti. Jangan menguji di PC kerja atau VPS aktif.
 
+- [x] Unit Tahap 3 · 141 tes lulus, termasuk pilihan boot, batas percobaan, putus manual, sesi X11 dan Wayland, serta validasi rute balik mesh.
+- [x] Lab kernel dan installer · Lulus pada `737f7ad`. [Bukti](TESTING.md#tahap-3).
 - [ ] F09–F10 · Pastikan konsol pemulihan independen bekerja. Uji rollback otomatis setelah CLI ditutup dan saat reboot di tengah transaksi. Pastikan konfirmasi bertahan dan perlindungan bisa dilepas tanpa internet.
 - [ ] F06–F10 · Di VPS uji dengan Tailscale nyata, pertahankan sesi SSH dan XRDP saat aktivasi, tunnel putus dan sambung ulang. Uji login SSH baru serta login XRDP baru lewat IP Tailscale pada tiap kondisi dan setelah boot. Simulasi mesh dan SSH LAN belum membuktikan akses ini. Pastikan konsol pemulihan tidak bergantung pada Tailscale. Jangan membuka port publik.
-- [ ] F03–F08 · Buktikan dua SOCKS5 tetap terisolasi, sistem dan DNS mengikuti VPN, serta Direct aplikasi, IP dan subnet bekerja. Peluncur saat ini memerlukan `wayland-0`. Sesuaikan bila diperlukan dan uji aplikasi native dalam sesi XFCE target tanpa melibatkan 1Browser.
+- [ ] F03–F08 · Buktikan dua SOCKS5 tetap terisolasi, sistem dan DNS mengikuti VPN, serta Direct aplikasi, IP dan subnet bekerja. Uji peluncur native dalam XFCE/X11 XRDP di VM. Pertahankan dukungan Wayland.
 - [ ] F12 · Uji autostart pilihan dan pemulihan setelah gangguan. Putus manual tidak memicu sambung ulang. Pastikan perlindungan tetap berlaku saat boot tanpa endpoint.
 - [ ] F01, F13–F15 · Pertahankan CLI ringkas dan JSON versi 1. Uji izin agen terbatas, transaksi bersamaan, pemasangan ulang dan pencopotan aman. Perbarui panduan pemulihan sesuai hasil uji.
 - [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan jadikan VPS produksi tempat mencoba perubahan.

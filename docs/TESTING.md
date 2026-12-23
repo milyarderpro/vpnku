@@ -221,3 +221,32 @@ menguji checkout gabungan `921f5bc` dengan isi yang identik dengan kandidat.
 Uji lab memakai Ubuntu Server dengan systemd-networkd dan systemd-resolved.
 Validasi Tailscale nyata untuk SSH/XRDP, jenis sesi XFCE dan kesiapan VPS produksi
 tetap masuk Tahap 3.
+
+
+## Tahap 3
+
+**Cloud** · 141 tes unit lulus pada `664b930`. Cakupan meliputi pilihan
+boot, batas percobaan, penghentian manual, serialisasi, perlindungan
+utama selama percobaan gagal, DISPLAY XRDP dinamis, izin Xauthority,
+pemilihan Wayland, dan pemeriksaan rute balik mesh.
+
+**GitHub Actions** · VPN integration pada `737f7ad` lulus untuk instalasi,
+upgrade, pencopotan, dua SOCKS5, Direct IP dan subnet, DNS, kill switch,
+dan rollback kernel. [Hasil workflow](https://github.com/milyarderpro/vpnku/actions/runs/51246898731)
+
+Workflow **VPN integration** memakai lab namespace dan installer terisolasi. Workflow
+**Ubuntu boot and recovery** memakai QEMU Ubuntu 24.04 dan TUN dengan rute
+serta mark yang meniru jalur mesh Tailscale. Lab menguji sesi admin,
+aplikasi X11 native di XFCE melalui XRDP, dua proxy, autostart, sambung ulang,
+putus manual, dan reboot saat transaksi pemulihan masih tertunda.
+Pada `737f7ad`, VM membuktikan dua SOCKS5 terpisah, pemulihan link VPN
+utama dan proxy, serta jalur admin mesh simulasi saat VPN utama aktif,
+terputus, dan tersambung kembali. Uji VM berhenti ketika assertion fixture
+Direct ikut menangkap pemeriksaan prasyarat aplikasi.
+[Bukti VM](https://github.com/milyarderpro/vpnku/actions/runs/51246898707)
+
+Lihat hasil VM pada commit terakhir di [Checks PR #6](https://github.com/milyarderpro/vpnku/pull/6/checks).
+
+**UNVERIFIED pada VPS uji** · Tailscale nyata, SSH dan XRDP nyata melalui
+Tailscale, jenis sesi desktop VPS, serta konsol independen provider.
+Uji 1Browser tetap dilakukan pengguna.

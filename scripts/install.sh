@@ -72,23 +72,27 @@ if not upgrade_gateways_supported(guard.uplinks, guard.local):
     fi
 fi
 
-install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
-chmod 0600 /var/lib/vpn-manager/recovery.lock
-if [[ ! -e "$settings_file" ]]; then
-    settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
-    printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
-    mv -T -- "$settings" "$settings_file"
-fi
+owned_cli() {
+    local installed_manifest=/var/lib/vpn-manager/installed.sha256
+    local checksum file
+    if [[ ! -f "$installed_manifest" ]]; then
+        cmp -s "$source_dir/scripts/vpn" /usr/local/bin/vpn
+        return
+    fi
+    while read -r checksum file; do
+        if [[ "$file" == /usr/local/bin/vpn ]]; then
+            printf '%s  %s\n' "$checksum" "$file" | sha256sum --check --status
+            return
+        fi
+    done < "$installed_manifest"
+    return 1
+}
 
-install -d -m 0755 "$app_dir/vpn_manager" /usr/local/bin /usr/local/libexec
-for package in vpn_manager vpn_manager/linux vpn_manager/services; do
-    install -d -m 0755 "$app_dir/$package"
-    install -m 0644 "$source_dir/src/$package/"*.py "$app_dir/$package/"
-done
-install -m 0755 "$source_dir/scripts/vpn" /usr/local/bin/vpn
-for executable in vpn-manager-admin vpn-manager-worker; do
-    install -m 0755 "$source_dir/scripts/$executable" "/usr/local/libexec/$executable"
-done
+# The public CLI name can belong to another application.
+if [[ -L /usr/local/bin/vpn ]] || { [[ -e /usr/local/bin/vpn ]] && ! owned_cli; }; then
+    echo "Install blocked. /usr/local/bin/vpn is already in use." >&2
+    exit 3
+fi
 if ! getent passwd vpn-manager >/dev/null; then
     useradd --system --user-group --home-dir /nonexistent --no-create-home \
         --shell /usr/sbin/nologin vpn-manager
@@ -100,6 +104,35 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
     echo "Akun layanan vpn-manager sudah dipakai. Periksa akun tersebut sebelum memasang." >&2
     exit 3
 fi
+sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"
+manifest="$(mktemp /var/lib/vpn-manager/.install.XXXXXX)"
+trap 'rm -f -- "$sudoers" "$manifest"' EXIT
+printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/vpn-manager-admin\n' "$owner_name" > "$sudoers"
+chmod 0440 "$sudoers"
+visudo -cf "$sudoers"
+install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
+chmod 0600 /var/lib/vpn-manager/recovery.lock
+if [[ ! -e "$settings_file" ]]; then
+    settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
+    printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
+    mv -T -- "$settings" "$settings_file"
+fi
+
+install -d -m 0755 "$app_dir/vpn_manager" /usr/local/bin /usr/local/libexec
+installed=(/usr/local/bin/vpn /usr/local/libexec/vpn-manager-admin
+           /usr/local/libexec/vpn-manager-worker "$app_dir/nsswitch.conf" /etc/sudoers.d/vpn-manager)
+for package in vpn_manager vpn_manager/linux vpn_manager/services; do
+    install -d -m 0755 "$app_dir/$package"
+    for module in "$source_dir/src/$package/"*.py; do
+        destination="$app_dir/$package/${module##*/}"
+        install -m 0644 "$module" "$destination"
+        installed+=("$destination")
+    done
+done
+install -m 0755 "$source_dir/scripts/vpn" /usr/local/bin/vpn
+for executable in vpn-manager-admin vpn-manager-worker; do
+    install -m 0755 "$source_dir/scripts/$executable" "/usr/local/libexec/$executable"
+done
 install -m 0644 "$source_dir/systemd/nsswitch.conf" "$app_dir/nsswitch.conf"
 # Upgrade an already enabled guard before replacing its failure policy.
 units=/etc/systemd/system
@@ -113,14 +146,15 @@ if [[ "$units/network-pre.target.requires/$guard" -ef "$units/$guard" ]]; then
         fi
     done
 fi
-install -m 0644 "$source_dir/systemd/"*.service "$source_dir/systemd/"*.timer /etc/systemd/system/
+for unit in "$source_dir/systemd/"*.service "$source_dir/systemd/"*.timer; do
+    destination="$units/${unit##*/}"
+    install -m 0644 "$unit" "$destination"
+    installed+=("$destination")
+done
 systemctl daemon-reload
 
-sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"
-trap 'rm -f -- "$sudoers"' EXIT
-printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/vpn-manager-admin\n' "$owner_name" > "$sudoers"
-chmod 0440 "$sudoers"
-visudo -cf "$sudoers"
 mv -T -- "$sudoers" /etc/sudoers.d/vpn-manager
+sha256sum "${installed[@]}" > "$manifest"
+mv -T -- "$manifest" /var/lib/vpn-manager/installed.sha256
 
 echo "VPN Manager terpasang. Jalankan vpn doctor untuk memeriksa dependensi."

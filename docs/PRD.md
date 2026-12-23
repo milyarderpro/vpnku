@@ -7,7 +7,7 @@ Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START
 ## Batas dukungan MVP VPS
 
 - Target memakai gateway IPv4 privat statis dan systemd-networkd. Gateway publik di luar cakupan MVP. Docker terpasang tanpa beban kerja aktif. Pertahankan localhost, akses admin, proxy independen dan perlindungan Docker bridge standar yang sudah ada saat aktivasi, termasuk restart Docker.
-- Peluncur Direct harus bekerja pada sesi XFCE pemilik. Implementasi saat ini mensyaratkan Wayland `wayland-0`. Jika sesi target memakai X11, dukungan sesi itu termasuk MVP.
+- Peluncur Direct harus bekerja pada sesi XFCE pemilik. Cakupan MVP meliputi sesi X11 XRDP dengan DISPLAY dinamis dan sesi Wayland milik pemilik.
 - Jelaskan konfigurasi yang tidak didukung saat pratinjau. Tolak aktivasi dan upgrade VPN utama yang terdampak sebelum mengganti berkas atau mengubah jaringan. Instalasi khusus SOCKS5 tetap tersedia.
 - Saat jaringan berubah, trafik tanpa izin tetap diblokir. Bridge baru boleh kehilangan konektivitas hanya jika terbukti tidak bocor. Jangan mengubah firewall pengguna untuk memaksakan kompatibilitas.
 
@@ -35,7 +35,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | ID | Hasil yang diperlukan |
 |---|---|
 | F01–F02 | Instalasi ulang menjaga data dan tidak mengaktifkan VPN utama. Impor WireGuard tervalidasi, tanpa perintah tambahan. Tolak konflik port dan kunci. Penggantian gagal bisa dipulihkan. |
-| F03–F04 | Dua profil dan satu utama bisa aktif bersamaan. Port tetap di 127.0.0.1 setelah ganti lokasi, tutup terminal dan reboot. Tidak terbuka ke jaringan luar. |
+| F03–F04 | Dua profil dan satu utama bisa aktif bersamaan. Port tersimpan tetap di 127.0.0.1. Profil yang dipilih lewat autostart kembali aktif setelah reboot. Tidak terbuka ke jaringan luar. |
 | F05 | AI menyerahkan alamat SOCKS5 dan hasil cek teknis. Hanya pengguna menguji 1Browser. Proxy sehat tidak membuktikan semua trafik browser terisolasi. |
 | F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Setelah perlindungan aktif, cegah akses langsung untuk koneksi lama dan baru saat putus, restart dan boot, termasuk Docker bridge. Tolak aktivasi jika perlindungan tidak bisa dipastikan. Untuk MVP, unit `nftables.service` harus absen atau dalam kondisi mask permanen dan tidak berjalan. Laporkan status perlindungan terpisah dari koneksi dan IP. |
 | F08 | Izinkan IP atau subnet tertentu dan aplikasi yang dibuka lewat peluncur terkelola atau sekali jalan. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |

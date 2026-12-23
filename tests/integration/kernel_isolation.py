@@ -169,7 +169,9 @@ def ip(*arguments: str) -> bytes:
     return commands.run(["ip", *arguments]).stdout
 
 
-def make_client(index: int, *, underlay: str | None = None) -> bytes:
+def make_client(
+    index: int, *, underlay: str | None = None, create_profile_link: bool = True,
+) -> bytes:
     peer = f"test-peer-{index}"
     device = f"test-wg-{index}"
     endpoint_port = 52101 + index
@@ -197,7 +199,7 @@ def make_client(index: int, *, underlay: str | None = None) -> bytes:
         + f"\nAddress = {TUNNEL_ADDRESS}/32\nDNS = {PEER_ADDRESS}\n[Peer]\nPublicKey = ".encode()
         + public[0] + f"\nAllowedIPs = 0.0.0.0/0\nEndpoint = {endpoint}\n".encode()
     )
-    if index < len(PROFILES):
+    if index < len(PROFILES) and create_profile_link:
         resource = resource_name(PROFILES[index])
         namespace.create_namespace(resource, parse_wireguard(client_config), endpoint)
         assert probes.route_guard_present(resource), "Profile firewall was not found"
@@ -279,9 +281,11 @@ def network_snapshot() -> tuple[bytes, ...]:
 
 
 def run_cli(store: ProfileStore, *args: str) -> tuple[dict, int]:
-    def via_admin(arguments: list[str], _data: bytes | None) -> tuple[dict, int]:
+    def via_admin(arguments: list[str], data: bytes | None) -> tuple[dict, int]:
         reply = io.StringIO()
-        with contextlib.redirect_stdout(reply), patch.object(sys, "argv", ["admin", *arguments]):
+        stdin = type("Stdin", (), {"buffer": io.BytesIO(data or b"")})()
+        with (contextlib.redirect_stdout(reply), patch.object(sys, "stdin", stdin),
+              patch.object(sys, "argv", ["admin", *arguments])):
             code = admin.main()
         return json.loads(reply.getvalue()), code
 
@@ -503,7 +507,7 @@ def _assert_guarded(ports: list[int]) -> None:
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
-    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS)),
+    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, direct.Desktop(()))),
           patch.object(direct, "launch"), patch.object(systemd, "change_services")):
         report, code = run_cli(store, "exclude", "add", "app", "firefox")
         assert code == 0, report
@@ -584,6 +588,7 @@ def run_main_test(scratch: Path) -> None:
         for target, stub in (
             (systemd, "arm_recovery_timer"), (systemd, "cancel_recovery_timer"),
             (systemd, "require_main_boot_guard"), (systemd, "queue_main_lan"),
+            (systemd, "change_services"),
         ):
             stack.enter_context(patch.object(target, stub))
         stack.enter_context(patch.object(main_network, "LEGACY_TABLES", (scratch / "legacy",)))

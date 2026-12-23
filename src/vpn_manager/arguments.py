@@ -13,6 +13,9 @@ PROFILE_COMMANDS = {
 }
 
 
+SESSION_KEYS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE")
+SESSION_LIMIT = 4096
+
 DISPLAY_FLAGS = {"--verbose", "--no-color"}
 
 
@@ -44,6 +47,9 @@ def parser() -> ArgumentParser:
         command.add_argument("profile")
         if name == "label":
             command.add_argument("label")
+    autostart = commands.add_parser("autostart", help="Manage automatic boot connections")
+    autostart.add_argument("profile")
+    autostart.add_argument("setting", choices=("on", "off", "status"))
     import_config = commands.add_parser("import", help="Import a WireGuard file")
     import_config.add_argument("file")
     import_config.add_argument("profile")
