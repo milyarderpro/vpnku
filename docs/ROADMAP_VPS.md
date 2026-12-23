@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 05, 1 dari 3 langkah selesai.** Dua profil browser sudah diimpor. Lanjutkan dengan [profil utama](#05-impor-profil-wireguard) tanpa mengulang impor browser.
+**Posisi sekarang · Tahap 06, 1 dari 5 langkah selesai.** Lanjutkan dengan [uji kedua proxy](#06-socks5-dan-1browser). Biarkan `vpnmain` mati.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -38,19 +38,13 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
 
 ## 05. Impor profil WireGuard
 
-- [x] Empat berkas tersedia di `~/Downloads` pada VPS (LTM, DTW, BNA, CHI).
-- [ ] Selesaikan impor tiga profil. `vpn01` (US LTM, 1081) dan `vpn02` (US DTW, 1082) berhasil. BNA ditolak karena kunci sudah dipakai. Coba CHI sebagai alternatif untuk `vpnmain` tanpa port. Jika ditolak juga, siapkan konfigurasi dengan kunci baru. Pengujian kedua proxy bisa berjalan sambil menunggu.
-
-  ```bash
-  vpn import ~/Downloads/us-chi.conf vpnmain --label "US CHI"
-  vpn list
-  ```
-
-- [ ] Pastikan `vpn list` menunjukkan tiga profil dan port sesuai. Lokasi `vpnmain` mengikuti pilihan pemilik. Biarkan profil ini mati.
+- [x] Konfigurasi LTM, DTW dan NYC tersedia di `~/Downloads` pada VPS.
+- [x] Impor `vpn01` (US LTM), `vpn02` (US DTW) dan `vpnmain` (US NYC) berhasil.
+- [x] `vpn list` mengonfirmasi port 1081 dan 1082 untuk dua profil browser. Profil utama tanpa port. Ketiganya offline.
 
 ## 06. SOCKS5 dan 1Browser
 
-- [ ] Catat IPv4 host dari `vpn status --host-ip` sebelum menyalakan proxy.
+- [x] IPv4 awal host sudah diukur dengan `vpn status --host-ip` saat kedua proxy offline dan jaringan bawaan aktif. Bandingkan dengan hasil di terminal pengguna.
 - [ ] Jalankan `vpn up vpn01` dan `vpn up vpn02`. Bandingkan kembali `vpn status --host-ip`. Pastikan IP host tetap, DNS kedua profil lulus, serta IP tunnel dan proxy masing-masing cocok.
 - [ ] Periksa `vpn check --duplicates` dan `vpn proxy list`. Kedua IP harus terverifikasi dan berbeda.
 - [ ] Pengguna memasang proxy di dua profil 1Browser pada VPS dan mencocokkan IP di browser dengan hasil CLI.
