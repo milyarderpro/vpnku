@@ -222,31 +222,23 @@ Uji lab memakai Ubuntu Server dengan systemd-networkd dan systemd-resolved.
 Validasi Tailscale nyata untuk SSH/XRDP, jenis sesi XFCE dan kesiapan VPS produksi
 tetap masuk Tahap 3.
 
-
 ## Tahap 3
 
-**Cloud** · 141 tes unit lulus pada `664b930`. Cakupan meliputi pilihan
-boot, batas percobaan, penghentian manual, serialisasi, perlindungan
-utama selama percobaan gagal, DISPLAY XRDP dinamis, izin Xauthority,
-pemilihan Wayland, dan pemeriksaan rute balik mesh.
+Hasil akhir [PR #6](https://github.com/milyarderpro/vpnku/pull/6) pada `8ec7b21` menggantikan hasil sementara `737f7ad`. Review lokal mengonfirmasi 141 tes unit, sintaks Bash dan pemeriksaan diff lulus.
 
-**GitHub Actions** · VPN integration pada `737f7ad` lulus untuk instalasi,
-upgrade, pencopotan, dua SOCKS5, Direct IP dan subnet, DNS, kill switch,
-dan rollback kernel. [Hasil workflow](https://github.com/milyarderpro/vpnku/actions/runs/51246898731)
+- [VPN integration](https://github.com/milyarderpro/vpnku/actions/runs/51247785304) lulus untuk installer, upgrade, pencopotan, dua proxy, Direct IP dan subnet, DNS, kill switch dan rollback kernel.
+- [Ubuntu boot and recovery](https://github.com/milyarderpro/vpnku/actions/runs/51247785314) lulus di VM Ubuntu 24.04. Cakupan meliputi autostart, sambung ulang, boot tanpa endpoint, rollback 180 detik, reboot saat transaksi tertunda dan pelepasan lewat konsol.
+- Lab memakai TUN untuk meniru rute dan penanda Tailscale. Beberapa pemeriksaan XRDP hanya membuka koneksi TCP ke port 3389. Peluncur Direct diuji memakai `xmessage` dalam sesi XFCE/X11 melalui XRDP. Bukti tersebut belum mencakup login penuh pada setiap kondisi atau aplikasi target pengguna.
 
-Workflow **VPN integration** memakai lab namespace dan installer terisolasi. Workflow
-**Ubuntu boot and recovery** memakai QEMU Ubuntu 24.04 dan TUN dengan rute
-serta mark yang meniru jalur mesh Tailscale. Lab menguji sesi admin,
-aplikasi X11 native di XFCE melalui XRDP, dua proxy, autostart, sambung ulang,
-putus manual, dan reboot saat transaksi pemulihan masih tertunda.
-Pada `737f7ad`, VM membuktikan dua SOCKS5 terpisah, pemulihan link VPN
-utama dan proxy, serta jalur admin mesh simulasi saat VPN utama aktif,
-terputus, dan tersambung kembali. Uji VM berhenti ketika assertion fixture
-Direct ikut menangkap pemeriksaan prasyarat aplikasi.
-[Bukti VM](https://github.com/milyarderpro/vpnku/actions/runs/51246898707)
+## Verifikasi VPS uji
 
-Lihat hasil VM pada commit terakhir di [Checks PR #6](https://github.com/milyarderpro/vpnku/pull/6/checks).
+Gunakan hanya VPS uji terpisah yang disetujui. Gunakan akun dan profil uji. Jangan menyimpan kredensial, alamat publik atau kunci dalam laporan. Jangan membuka port admin publik.
 
-**UNVERIFIED pada VPS uji** · Tailscale nyata, SSH dan XRDP nyata melalui
-Tailscale, jenis sesi desktop VPS, serta konsol independen provider.
-Uji 1Browser tetap dilakukan pengguna.
+1. **Pastikan akses cadangan.** Dari konsol provider yang tidak bergantung pada Tailscale, buktikan login dan akses admin. Jika tidak tersedia, berhenti sebelum mengubah jaringan.
+2. **Catat kondisi awal.** Gunakan gateway privat statis, networkd, resolved dan UFW seperti target. Buka SSH dan desktop Remmina melalui IP Tailscale. Di terminal dalam XFCE jalankan `echo "$XDG_SESSION_TYPE $DISPLAY"`. Catat jenis sesi saja. Pertahankan kedua sesi selama uji.
+3. **Periksa kesiapan.** Ikuti [pratinjau dan syarat firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Kondisi awal target `nftables.service` disabled/inactive ditolak. Jangan mengubah firewall VPS aktif. Jika pratinjau masih menolak atau jalur pemulihan belum terbukti, berhenti.
+4. **Uji pemulihan dahulu.** Ikuti [aktivasi di lab](QUICK_START.md#aktivasi-dan-pemulihan-di-vm-uji) dengan profil uji. Pada percobaan pertama, biarkan timer 180 detik memulihkan kondisi awal tanpa konfirmasi. Pastikan SSH dan XRDP bisa login lagi. Pemulihan dapat mengembalikan IP asli.
+5. **Uji akses dengan Tailscale nyata.** Ulangi aktivasi. Pastikan sesi lama tetap responsif, buka koneksi SSH baru tanpa memakai ulang koneksi lama dan lakukan autentikasi XRDP baru sebelum konfirmasi. Jika satu gagal atau waktu tidak cukup, jangan konfirmasi. Gunakan [pemulihan lewat konsol](QUICK_START.md#9-pencopotan-dan-pemulihan-tanpa-internet).
+6. **Sesudah konfirmasi**, ulangi pemeriksaan sesi lama dan login baru saat tunnel diputus dan disambungkan kembali di lingkungan uji. Pastikan akses umum tetap terblokir selama putus, kedua proxy terisolasi dan Direct bekerja untuk aplikasi yang didukung. Setelah boot uji yang disetujui, periksa login baru untuk kedua jalur. Pengujian 1Browser hanya oleh pengguna.
+
+Catat commit, kondisi, hasil SSH, XRDP, perlindungan dan pemulihan. Centang hanya hasil yang terbukti di [plan](IMPLEMENTATION_PLAN.md). Aktivasi produksi memerlukan persetujuan terpisah.
