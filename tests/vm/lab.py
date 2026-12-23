@@ -295,6 +295,9 @@ def scenarios(
         assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
         print("PASS real Chrome Direct DNS on the physical TAP", flush=True)
         print(ssh(f"{SCRIPT} direct-installed-apps", timeout=130), flush=True)
+        observed = packets(tap, chrome_dns=True)
+        assert 0 in observed and len(observed) > 1, "Missing installed-app physical DNS or HTTPS"
+        print("PASS installed app DNS and HTTPS on the physical TAP", flush=True)
         ssh(f"{SCRIPT} direct-chrome-finish")
         for port, address in ((1080, "8.8.8.8"), (1081, "1.1.1.1")):
             ssh(proxy_check.format(port, address))
