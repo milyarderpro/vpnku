@@ -24,9 +24,14 @@ FAMILIES = ("-4", "-6")
 # networkd discards other rule protocols on startup. Keep the app's specific
 # selectors and reserved priorities without changing networkd's global policy.
 ROUTE_PROTOCOL = "kernel"
-DNS_ROUTE_RULES = dict(enumerate(
-    ((17, 53), (17, 853), (17, 5353), (17, 5355), (6, 53), (6, 853), (6, 5355)), start=5111,
-))
+DNS_PORTS = ((17, 53), (17, 853), (17, 5353), (17, 5355), (6, 53), (6, 853), (6, 5355))
+# A bound local DNS socket can miss the tunnel table. Stop before the LAN
+# and Direct lookups. Forwarded DNS from the Direct app has a different iif.
+DNS_ROUTE_RULES = {
+    priority: (number, port, action)
+    for start, action in ((5111, ("lookup", ROUTE_TABLE)), (5118, ("unreachable",)))
+    for priority, (number, port) in enumerate(DNS_PORTS, start)
+}
 IP_PROTOCOL_NAMES = {6: "tcp", 17: "udp"}
 ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
@@ -34,8 +39,8 @@ ROUTE_RULES = (
     ("pref", "32757", "iif", DEVICE, "lookup", BRIDGE_TABLE),
     ("pref", "32761", "lookup", ROUTE_TABLE),
     ("pref", "32762", "unreachable"),
-    *(("pref", str(priority), "iif", "lo", "ipproto", str(number), "dport", str(port),
-       "lookup", ROUTE_TABLE) for priority, (number, port) in DNS_ROUTE_RULES.items()),
+    *(("pref", str(priority), "iif", "lo", "ipproto", str(number), "dport", str(port), *action)
+      for priority, (number, port, action) in DNS_ROUTE_RULES.items()),
 )
 LEGACY_RULE = ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0")
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
@@ -366,10 +371,11 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
     if priority == 32762:
         return fields == {"action": "unreachable"} and protocol == ROUTE_PROTOCOL
     if priority in DNS_ROUTE_RULES:
-        number, port = DNS_ROUTE_RULES[priority]
+        number, port, action = DNS_ROUTE_RULES[priority]
         ipproto = str(fields.pop("ipproto", "")).removeprefix("ipproto-")
+        verdict = {"action": "unreachable"} if action == ("unreachable",) else {"table": ROUTE_TABLE}
         return protocol == ROUTE_PROTOCOL and ipproto in (IP_PROTOCOL_NAMES[number], str(number)) and fields == {
-            "iif": "lo", "dport": port, "table": ROUTE_TABLE,
+            "iif": "lo", "dport": port, **verdict,
         }
     if fields.get("iif_detached", True) is None:
         del fields["iif_detached"]

@@ -109,7 +109,7 @@ class GuardTests(unittest.TestCase):
     @patch.object(main_guard.main_network, "rows", return_value=[])
     def test_boot_policy_uses_protocol_preserved_by_networkd(self, _rows):
         main_guard._policy()
-        self.assertEqual(self.run.call_count, 24)
+        self.assertEqual(self.run.call_count, 38)
         self.assertTrue(all(call.args[0][-2:] == ["protocol", "kernel"]
                             for call in self.run.call_args_list))
 
@@ -142,6 +142,35 @@ class GuardTests(unittest.TestCase):
         for protocol in ("ipproto-17", "17", "udp"):
             self.assertTrue(main_guard._owned_rule(dict(row, ipproto=protocol), rule))
         self.assertFalse(main_guard._owned_rule(dict(row, ipproto="ipproto-6"), rule))
+
+    def test_dns_failure_rules_match_local_dns_before_lan_and_direct(self):
+        rows = []
+        stops = []
+        for lookup in (rule for rule in main_guard.ROUTE_RULES if 5111 <= int(rule[1]) <= 5117):
+            (stop,) = (
+                rule for rule in main_guard.ROUTE_RULES
+                if rule[2:8] == lookup[2:8] and rule[-1] == "unreachable"
+            )
+            self.assertLess(int(lookup[1]), int(stop[1]))
+            self.assertLess(int(stop[1]), 32756)
+            row = {
+                "priority": int(stop[1]), "src": "all", "iif": "lo", "protocol": "kernel",
+                "ipproto": lookup[5], "dport": int(lookup[7]), "action": "unreachable",
+            }
+            self.assertTrue(main_guard._owned_rule(row, stop))
+            self.assertFalse(main_guard._owned_rule(dict(row, iif="vpd-lab"), stop))
+            self.assertFalse(main_guard._owned_rule(dict(row, action="blackhole"), stop))
+            rows.append(row)
+            stops.append(stop)
+
+        self.assertEqual(len(stops), 7)
+        self.run.reset_mock()
+        with patch.object(main_guard.main_network, "rows", return_value=rows):
+            main_guard._policy(remove=True)
+        self.assertEqual([call.args[0] for call in self.run.call_args_list], [
+            ["ip", family, "rule", "del", *stop, "protocol", "kernel"] for family in ("-4", "-6")
+            for stop in stops
+        ])
 
     @patch.object(main_guard.main_network, "rows")
     def test_legacy_unrestricted_rule_is_removed_without_reinstalling_it(self, rows):
