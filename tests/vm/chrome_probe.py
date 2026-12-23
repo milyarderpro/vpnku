@@ -247,12 +247,9 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         "Exec=/usr/bin/xmessage -name vpn-lab-viewer VPN lab\n",
     )
     chrome = "google-chrome.desktop"
-    policy = Path("/etc/opt/chrome/policies/managed/vpn-lab.json")
-    policy.parent.mkdir(parents=True, exist_ok=True)
-    policy.write_text(json.dumps({
-        "BrowserSignin": 0, "DefaultBrowserSettingEnabled": False,
-        "PromotionalTabsEnabled": False,
-    }))
+    # The legacy probe initialized the disposable profile with --no-first-run.
+    # Mark that fixture initialized so the unmodified desktop launcher opens a tab.
+    lab.command("touch", str(lab.profile / "First Run"))
     ids = {}
     try:
         for app in (toy, chrome):
@@ -313,7 +310,6 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         for identifier in ids.values():
             lab.vpn("exclude", "remove", identifier)
         desktop.unlink()
-        policy.unlink()
 
 
 def main() -> None:
