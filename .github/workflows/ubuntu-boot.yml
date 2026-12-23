@@ -46,5 +46,5 @@ jobs:
           cd "$LAB"
           if [[ $ACCEL == kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
           sudo env LAB_UFW="${{ matrix.ufw }}" ACCEL="$ACCEL" PYTHONPATH="$GITHUB_WORKSPACE/src:$GITHUB_WORKSPACE/tests/integration" \
-            unshare --net --mount --pid --fork --kill-child --propagation private \
+            unshare --net --mount --pid --mount-proc --fork --kill-child --propagation private \
             bash -euc 'mount -t tmpfs tmpfs /run; exec /usr/bin/python3 -Bu "$1/tests/vm/lab.py"' lab "$GITHUB_WORKSPACE"
