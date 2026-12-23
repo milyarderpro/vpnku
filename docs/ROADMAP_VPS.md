@@ -70,6 +70,7 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 
 - [x] Pratinjau awal `vpn main vpnmain --dry-run` selesai dengan hasil `Preview blocked`. VPN Manager mendeteksi `nftables.service` aktif atau masih bisa dijalankan. Tidak ada perubahan jaringan.
 - [x] Inventaris awal · `sudo nft list tables` menampilkan `filter`, `nat` dan `mangle` untuk IPv4 dan IPv6. Nama tabel saja belum menunjukkan isi aturan atau konflik iptables lama.
+- [x] `iptables v1.8.10 (nf_tables)` terkonfirmasi. Pemeriksaan tabel lama tidak menampilkan `mangle`. Karena pesan galat disembunyikan, hasil kosong belum memastikan kedua berkas bisa dibaca. Pratinjau berhenti di pemeriksaan layanan sebelum memeriksa aturan.
 - [ ] Verifikasi kompatibilitas firewall di VPS uji mengikuti [panduan firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Di VPS target, UFW inactive dan `nftables.service` loaded, inactive, disabled. Baris 3 `/etc/nftables.conf` berisi `flush ruleset`. Belum ada bukti perintah tersebut dijalankan. Lab sebelumnya memakai UFW aktif. Jangan mengubah UFW atau melakukan mask otomatis. Pastikan pratinjau target lulus sebelum aktivasi.
 - [ ] Dari terminal XFCE melalui Remmina, cek `echo "$XDG_SESSION_TYPE $DISPLAY"`. Catat jenis sesi untuk Direct.
 - [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
