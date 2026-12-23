@@ -232,7 +232,18 @@ def verify(snapshot: dict[str, Any]) -> None:
     _verified(main_vpn.require(snapshot["token"]))
 
 
-def _launch(state: "MainVPN", rules: Rules, target: str) -> dict[str, Any]:
+def cleanup(name: str) -> None:
+    from vpn_manager.services import main_vpn
+
+    with config.change_lock(config.LOCK_FILE), recovery.main_operation():
+        state = main_vpn.current()
+        if state and state.guard.app == name and not direct.running(name):
+            stop_app(state)
+
+
+def _launch(
+    state: "MainVPN", rules: Rules, target: str, environment: dict[str, str],
+) -> dict[str, Any]:
     direct.application(target)
     if state.guard.app:
         if direct.running(state.guard.app):
@@ -240,7 +251,7 @@ def _launch(state: "MainVPN", rules: Rules, target: str) -> dict[str, Any]:
         stop_app(state)
         state = replace(state, guard=replace(state.guard, app=None))
     index = _verified(state)
-    name, uid, dns = direct.prepare(target, state.guard.uplinks)
+    name, uid, dns, session = direct.prepare(target, state.guard.uplinks, environment)
     snapshot = {
         "token": state.token,
         "before": asdict(rules),
@@ -253,13 +264,15 @@ def _launch(state: "MainVPN", rules: Rules, target: str) -> dict[str, Any]:
         guard = replace(state.guard, app=name)
         _install(state, guard, index)
         _verified(replace(state, guard=guard))
-        direct.launch(name, uid, target)
+        direct.launch(name, uid, target, session)
         return {"application": target, "warning": WARNING}
 
     return recovery.start_network({"direct": snapshot}, start, confirm=False)
 
 
-def execute(options: Namespace, store: ProfileStore) -> dict[str, Any]:
+def execute(
+    options: Namespace, store: ProfileStore, environment: dict[str, str] | None = None,
+) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
 
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
@@ -282,7 +295,7 @@ def execute(options: Namespace, store: ProfileStore) -> dict[str, Any]:
                     target = options.target
                 if not state:
                     raise InputError("Configure main protection before launching Direct.")
-                return _launch(state, current, target)
+                return _launch(state, current, target, environment or {})
             return _change(options, store, current, state)
 
 

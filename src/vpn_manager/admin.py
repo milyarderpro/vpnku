@@ -5,7 +5,7 @@ import sys
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import parse_arguments
+from vpn_manager.arguments import SESSION_KEYS, SESSION_LIMIT, parse_arguments
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
@@ -211,6 +211,22 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
         return _read_action(action, options, store)
 
 
+def _session(options: argparse.Namespace) -> dict[str, str]:
+    if options.command != "run" and options.exclude_action != "launch":
+        return {}
+    data = sys.stdin.buffer.read(SESSION_LIMIT + 1)
+    try:
+        environment = json.loads(data or b"{}")
+        if len(data) > SESSION_LIMIT or not isinstance(environment, dict) or any(
+            key not in SESSION_KEYS or not isinstance(value, str) or not value.isprintable()
+            for key, value in environment.items()
+        ):
+            raise ValueError
+    except (UnicodeError, ValueError):
+        raise InputError("Invalid desktop session settings.") from None
+    return environment
+
+
 def main() -> int:
     try:
         check_owner()
@@ -227,7 +243,7 @@ def main() -> int:
             else:
                 result, code = main_vpn.apply(options.profile, ProfileStore()), 0
         elif action in {"exclude", "run"}:
-            result, code = exclusions.execute(options, ProfileStore()), 0
+            result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
         elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0
         elif action in READ_ACTIONS | CHANGE_ACTIONS:

@@ -17,7 +17,7 @@ def main() -> None:
         raise RuntimeError("Disposable VM required")
     store = ProfileStore()
     name = "vpd0123456789ab"
-    prepared = name, config.owner_uid(), "192.0.2.53"
+    prepared = name, config.owner_uid(), "192.0.2.53", direct.Desktop(())
     run = direct.run
 
     def desktop(args):

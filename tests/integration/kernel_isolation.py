@@ -503,7 +503,7 @@ def _assert_guarded(ports: list[int]) -> None:
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
-    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS)),
+    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, direct.Desktop(()))),
           patch.object(direct, "launch"), patch.object(systemd, "change_services")):
         report, code = run_cli(store, "exclude", "add", "app", "firefox")
         assert code == 0, report
@@ -584,6 +584,7 @@ def run_main_test(scratch: Path) -> None:
         for target, stub in (
             (systemd, "arm_recovery_timer"), (systemd, "cancel_recovery_timer"),
             (systemd, "require_main_boot_guard"), (systemd, "queue_main_lan"),
+            (systemd, "change_services"),
         ):
             stack.enter_context(patch.object(target, stub))
         stack.enter_context(patch.object(main_network, "LEGACY_TABLES", (scratch / "legacy",)))

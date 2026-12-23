@@ -5,8 +5,8 @@ import sys
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, VpnError
-from vpn_manager.linux import namespace, socks
-from vpn_manager.services import automatic, main_vpn, recovery
+from vpn_manager.linux import direct, namespace, socks
+from vpn_manager.services import automatic, exclusions, main_vpn, recovery
 from vpn_manager.services.connections import setup_network
 from vpn_manager.services.profiles import ProfileStore, resource_name, validate_profile_name
 from vpn_manager.wg_config import validate_proxy_port
@@ -60,6 +60,15 @@ def main() -> int:
     if len(sys.argv) < 3:
         return 2
     action, profile, *arguments = sys.argv[1:]
+    if action == "direct-cleanup":
+        if os.geteuid() != 0 or arguments or not direct.NAME.fullmatch(profile):
+            return 2
+        try:
+            exclusions.cleanup(profile)
+        except (VpnError, OSError):
+            print("VPN Manager: Direct cleanup pending.", file=sys.stderr)
+            return 1
+        return 0
     try:
         validate_profile_name(profile)
         if action == "automatic" and not arguments and os.geteuid() == 0:
