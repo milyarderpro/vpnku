@@ -221,3 +221,21 @@ menguji checkout gabungan `921f5bc` dengan isi yang identik dengan kandidat.
 Uji lab memakai Ubuntu Server dengan systemd-networkd dan systemd-resolved.
 Validasi Tailscale nyata untuk SSH/XRDP, jenis sesi XFCE dan kesiapan VPS produksi
 tetap masuk Tahap 3.
+
+
+## Tahap 3
+
+Tes unit mencakup pilihan boot, batas percobaan, penghentian manual,
+serialisasi, perlindungan utama selama percobaan gagal, DISPLAY XRDP
+dinamis, izin Xauthority dan pemilihan Wayland.
+
+Workflow **VPN integration** memakai lab namespace dan installer terisolasi. Workflow
+**Ubuntu boot and recovery** memakai QEMU Ubuntu 24.04 dan TUN dengan rute
+serta mark yang meniru jalur mesh Tailscale. Lab menguji sesi admin,
+aplikasi X11 native di XFCE melalui XRDP, dua proxy, autostart, sambung ulang,
+putus manual, dan reboot saat transaksi pemulihan masih tertunda.
+Lihat hasil pada Checks draft PR untuk commit yang diperiksa.
+
+**UNVERIFIED pada VPS uji** · Tailscale nyata, SSH dan XRDP nyata melalui
+Tailscale, jenis sesi desktop VPS, serta konsol independen provider.
+Uji 1Browser tetap dilakukan pengguna.

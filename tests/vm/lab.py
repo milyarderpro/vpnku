@@ -146,6 +146,8 @@ def scenarios(
 ) -> None:
     login(vm)
     ssh(f"{SCRIPT} firewall-conflict")
+    denied = json.loads(ssh("sudo -u nobody vpn autostart primary on --json", code=3))
+    assert denied["schema_version"] == 1 and "message" in denied
     for index, name in enumerate((*fixtures.PROFILES, "primary")):
         port = f" --port {1080 + index}" if index < 2 else ""
         ssh(f"umask 077; cat >lab.conf && vpn import lab.conf {name}{port} && rm lab.conf",

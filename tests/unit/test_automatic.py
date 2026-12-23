@@ -21,6 +21,7 @@ class AutomaticTests(unittest.TestCase):
         ))
         self.clock = self.enterContext(patch.object(automatic.time, "monotonic", return_value=100))
         self.units = self.enterContext(patch.object(automatic.systemd, "change_services"))
+        self.enterContext(patch.object(automatic.systemd, "timer_enabled", return_value=True))
         self.enable = self.enterContext(patch.object(automatic.systemd, "configure_timer"))
         self.enterContext(patch.object(automatic, "ProfileStore", return_value=self.store))
         self.healthy = self.enterContext(patch.object(automatic, "_healthy", return_value=False))

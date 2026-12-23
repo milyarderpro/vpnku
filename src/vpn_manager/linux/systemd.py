@@ -9,6 +9,7 @@ SYSTEMD_TIMEOUT_SECONDS = 45
 UNIT_DIR = Path("/etc/systemd/system")
 RECOVERY_BOOT_UNIT = "vpn-manager-recovery-boot.service"
 WORKER_MESSAGES = PROXY_FAILURE_MESSAGES | {
+    "VPN Manager: automatic connection check failed.",
     "VPN Manager: jaringan siap.",
     "VPN Manager: jaringan dibersihkan.",
     "VPN Manager: pengaturan jaringan gagal.",
@@ -60,6 +61,11 @@ def configure_timer(action: str, unit: str) -> None:
     if action not in {"enable", "disable"}:
         raise ValueError("Unexpected timer action")
     run(["systemctl", action, unit], timeout_seconds=SYSTEMD_TIMEOUT_SECONDS)
+
+
+def timer_enabled(unit: str) -> bool:
+    result = run(["systemctl", "is-enabled", unit], check=False)
+    return result.returncode == 0 and result.stdout.strip() == b"enabled"
 
 
 def require_main_boot_guard() -> None:
@@ -145,7 +151,7 @@ def read_journal(unit: str) -> list[str]:
 def timeline(units: tuple[str, ...]) -> list[tuple[int, str, str]]:
     """Merge only approved journal messages, preserving the original event time."""
     entries = []
-    for unit, source in zip(units, ("Tunnel", "Proxy", "SOCKS"), strict=True):
+    for unit, source in zip(units, ("Tunnel", "Proxy", "SOCKS", "Automatic")):
         for stamp, message in _events(unit):
             entries.append((stamp, source, message.removeprefix(f"{unit} — ")))
     return sorted(entries, key=lambda entry: entry[0])

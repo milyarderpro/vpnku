@@ -325,7 +325,8 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         console.print("✗ " + error_text(message), style="red")
     elif action == "autostart":
         mode = payload["autostart"]
-        console.print(f"{name}  Autostart: {mode or 'off'}  ·  Reconnect: {payload['reconnect']}")
+        boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")
+        console.print(f"{name}  Autostart: {boot}  ·  Reconnect: {payload['reconnect']}")
     elif action in {"exclude", "run"}:
         if "application" in payload:
             console.print(f"Started {payload['application']} via Direct.", style="green")

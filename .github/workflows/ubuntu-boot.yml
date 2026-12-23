@@ -2,7 +2,7 @@ name: Ubuntu boot and recovery
 
 on:
   pull_request:
-    branches: [main, test/stage-2c-integration, test/ubuntu-boot]
+    branches: [main]
     types: [opened, synchronize, reopened, edited]
     paths:
       - '.github/workflows/ubuntu-boot.yml'
@@ -20,11 +20,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       ((github.base_ref == 'test/stage-2c-integration' && github.head_ref == 'test/ubuntu-boot') ||
-        ((github.base_ref == 'test/ubuntu-boot' || github.base_ref == 'main') &&
-         github.head_ref == 'fix/audit-2b2-2c')))
+       github.base_ref == 'main' && github.head_ref == 'feat/stage-3-vps-mvp')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -32,7 +30,7 @@ jobs:
       - name: Install lab dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils genisoimage python3-pexpect wireguard-tools iproute2
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils genisoimage python3-pexpect wireguard-tools iproute2 freerdp2-x11 xvfb xauth
           sudo modprobe wireguard
           if test -e /dev/kvm; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
       - name: Provision disposable Ubuntu 24.04 guest

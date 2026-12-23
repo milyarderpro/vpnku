@@ -28,7 +28,17 @@ def _timer(name: str) -> str:
 
 def _state(name: str) -> Retry | None:
     path = config.RUNTIME_DIR / (resource_name(name) + ".retry.json")
-    return Retry(**config.read_json(path)) if path.exists() else None
+    if not path.exists():
+        return None
+    try:
+        state = Retry(**config.read_json(path))
+        if state.mode not in ("profile", "main", "down") or any(
+            type(value) is not int or value < 0 for value in (state.attempts, state.due)
+        ):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise VpnError("Invalid reconnect state.") from None
+    return state
 
 
 def _save(name: str, state: Retry) -> None:
@@ -56,8 +66,10 @@ def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
         systemd.configure_timer("enable", _timer(name))
         config.write_json(path, mode)
     state = _state(name)
+    setting = _setting(name)
     return {
-        "profile": name, "autostart": _setting(name),
+        "profile": name, "autostart": setting,
+        "autostart_armed": bool(setting and systemd.timer_enabled(_timer(name))),
         "reconnect": (
             "idle" if state is None or state.mode == "down"
             else "exhausted" if state.attempts >= len(DELAYS)

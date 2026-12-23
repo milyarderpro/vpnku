@@ -92,7 +92,8 @@ def _read_action(
         return result, int(requested and check["state"] != "verified")
     profile = store.get(options.profile)
     if action == "logs":
-        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name))
+        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name),
+                 f"vpn-manager-auto@{profile.name}.service")
         if not options.json:
             return {**profile.public(), "entries": systemd.timeline(units)}, 0
         return {**profile.public(),
