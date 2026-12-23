@@ -80,6 +80,11 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 **Backlog setelah MVP VPS** · Menu Gum, topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
 
+### Backlog · Satu kunci WireGuard untuk beberapa lokasi
+
+- [ ] Setelah MVP, evaluasi penggunaan satu kunci klien Surfshark untuk profil dengan kunci publik server berbeda. Uji koneksi bergantian dan bersamaan, sambung ulang, isolasi trafik dan IP tiap profil. Cegah dua koneksi bersamaan dengan pasangan identitas klien dan server yang sama. Jangan merekam kunci privat dalam log atau hasil uji.
+- Selama kompatibilitas belum terbukti, pertahankan penolakan kunci duplikat. Pekerjaan ini tidak menghambat [pengujian SOCKS5 di VPS](ROADMAP_VPS.md#06-socks5-dan-1browser).
+
 ## Pengujian manual 1Browser oleh pengguna
 
 **Hanya pengguna** · AI tidak membuka, menjalankan, mengatur atau menguji 1Browser di PC maupun VPS. Berikan alamat proxy dan hasil CLI. Pengguna menguji browser bila perlu, tanpa menahan pekerjaan teknis lain.
