@@ -13,7 +13,7 @@ awk -v file="$image" '$2 == "*"file || $2 == file {print $1 "  guest.img"}' sums
 qemu-img resize guest.img 10G
 ssh-keygen -q -t ed25519 -N '' -f owner
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=api.ipify.org \
-    -addext subjectAltName=DNS:api.ipify.org -keyout key.pem -out certificate.pem 2>openssl.log
+    -addext subjectAltName=DNS:api.ipify.org,DNS:*.ipify.org -keyout key.pem -out certificate.pem 2>openssl.log
 git -C "$repo" archive HEAD scripts src systemd tests/vm > vpn.tar
 cat > user-data <<EOF2
 #cloud-config
@@ -29,7 +29,7 @@ write_files:
 runcmd:
   - mkdir /opt/vpn-lab
   - tar xf /root/vpn.tar -C /opt/vpn-lab
-  - bash /opt/vpn-lab/tests/vm/setup.sh && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
+  - bash /opt/vpn-lab/tests/vm/setup.sh ${LAB_UFW:-active} && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
   - poweroff
 EOF2
 echo 'instance-id: vpn-lab' > meta-data

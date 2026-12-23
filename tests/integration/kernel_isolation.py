@@ -79,7 +79,11 @@ class PublicIPServer(http.server.ThreadingHTTPServer):
 class PublicIP(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         body = TEST_PUBLIC_IPS[self.server.marker].encode() + b"\n"
+        if self.path == "/chrome-lab":
+            title = f"VPN lab {self.server.marker} {body.decode().strip()}"
+            body = f"<title>{title}</title><p>{title}</p>".encode()
         self.send_response(200)
+        self.send_header("Content-Type", "text/html" if self.path == "/chrome-lab" else "text/plain")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

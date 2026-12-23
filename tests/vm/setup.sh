@@ -8,6 +8,22 @@ apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
     nftables wireguard-tools openssh-server curl ufw microsocks \
     xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils
+if [[ ${1:-active} == inactive ]]; then
+    apt-get install -y --no-install-recommends gnupg
+    # Scope APT trust to Google's Chrome repository and verify the primary key.
+    curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /root/chrome-signing.pub
+    export GNUPGHOME=/root/chrome-gnupg
+    install -d -m 0700 "$GNUPGHOME"
+    gpg --batch --import /root/chrome-signing.pub
+    gpg --batch --export EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796 >/usr/share/keyrings/lab-chrome.gpg
+    test -s /usr/share/keyrings/lab-chrome.gpg
+    unset GNUPGHOME
+    echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/lab-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main' \
+        >/etc/apt/sources.list.d/google-chrome.list
+    apt-get -o Acquire::Retries=3 update
+    apt-get install -y --no-install-recommends google-chrome-stable libnss3-tools xdotool
+    google-chrome-stable --version
+fi
 adduser xrdp ssl-cert
 sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service

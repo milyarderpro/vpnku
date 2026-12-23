@@ -23,8 +23,9 @@ diagnose_failure() {
             -p StartLimitIntervalUSec -p StartLimitBurst docker.service
         journalctl -b -u docker.service -u docker.socket -u containerd.service --no-pager -n 100
         timeout 5s docker ps -a
-        if [[ $phase == direct ]]; then
+        if [[ $phase == direct* ]]; then
             journalctl -b --no-pager -n 80 -u 'vpn-manager-vpd*' -u 'vpn-manager-direct-cleanup@*'
+            journalctl -k -b --no-pager -g 'apparmor.*(chrome|userns)|chrome.*(segfault|trap)'
         fi
         ip -4 rule show
         ip -4 route show table all
@@ -354,6 +355,34 @@ case "$1" in
         test "$(mapping 51204 late-canary)" = 10.0.2.15
         docker rm -f late-canary >/dev/null
         docker network rm late >/dev/null
+        ;;
+    direct-chrome-blocked)
+        docker stop canary >/dev/null
+        test -z "$(docker ps -q)"
+        iptables --version | grep -F '(nf_tables)'
+        iptables -S FORWARD
+        iptables -S DOCKER-USER
+        iptables -S FORWARD | grep -Fx -- '-P FORWARD DROP'
+        test "$(iptables -S DOCKER-USER | grep -vE '^(-N DOCKER-USER|-A DOCKER-USER -j RETURN)$' || true)" = ""
+        iptables -C FORWARD -j DOCKER-USER
+        iptables -C FORWARD -j DOCKER-FORWARD
+        iptables -C FORWARD -j ts-forward
+        PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py blocked
+        ;;
+    direct-chrome-allowed)
+        # Guest-only allow rules, limited to the Direct peer and physical uplink.
+        uplink=$(ip -4 route show table main default | awk '{print $5}')
+        test -n "$uplink"
+        out=(-i vpd+ -o "$uplink" -s 198.18.255.250/32 -m conntrack --ctstate NEW,ESTABLISHED,RELATED -j ACCEPT)
+        reply=(-i "$uplink" -o vpd+ -d 198.18.255.250/32 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT)
+        iptables -I DOCKER-USER "${out[@]}"
+        trap 'iptables -D DOCKER-USER "${out[@]}"' EXIT
+        iptables -I DOCKER-USER "${reply[@]}"
+        trap 'iptables -D DOCKER-USER "${reply[@]}"; iptables -D DOCKER-USER "${out[@]}"' EXIT
+        PYTHONPATH=/usr/local/lib/vpn-manager python3 /opt/vpn-lab/tests/vm/chrome_probe.py allowed
+        ;;
+    direct-chrome-finish)
+        docker start canary >/dev/null
         ;;
     direct)
         # Only the disposable guest changes its Docker policy, never VPN Manager.
