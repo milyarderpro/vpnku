@@ -68,20 +68,28 @@ def wait_for_xrdp() -> None:
 
 
 def start_desktop(stack: ExitStack, password: str) -> None:
+    certificate = ssh("sudo openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256")
+    fingerprint = certificate.split("=", 1)[1]
+    assert len(bytes.fromhex(fingerprint.replace(":", ""))) == 32
     rdp = subprocess.Popen(
-        ["xvfb-run", "-a", "xfreerdp", "/v:100.64.10.1", "/u:ubuntu", "/from-stdin",
-         "/cert:ignore", "/size:900x700", "/log-level:ERROR"],
+        ["xvfb-run", "-a", "xfreerdp", "/v:100.64.10.1", "/u:ubuntu", "/from-stdin:force",
+         "/sec:tls", f"/cert:fingerprint:sha256:{fingerprint}", "+disp",
+         "/size:900x700", "/log-level:ERROR"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
     )
     stack.callback(fixtures.cleanup_child, rdp)
     assert rdp.stdin is not None
     rdp.stdin.write((password + "\n").encode())
     rdp.stdin.close()
-    try:
-        wait_for("test -s /home/ubuntu/lab-desktop && pgrep -u ubuntu -x xfce4-session >/dev/null")
-    except RuntimeError:
+    deadline = time.monotonic() + 50
+    while rdp.poll() is None and time.monotonic() < deadline:
+        if ssh("test -s /home/ubuntu/lab-desktop && "
+               "pgrep -u ubuntu -x xfce4-session >/dev/null && echo ready || true") == "ready":
+            break
+        time.sleep(1)
+    else:
         print(ssh("sudo journalctl -b -u xrdp -u xrdp-sesman --no-pager -n 80"), flush=True)
-        raise
+        raise RuntimeError("XRDP did not start the owner's XFCE session.")
     ssh("ss -Htn state established sport = :3389 | awk 'NR==1 {print $NF}' "
         "> /home/ubuntu/lab-rdp-peer; test -s /home/ubuntu/lab-rdp-peer")
     assert rdp.poll() is None
@@ -175,9 +183,11 @@ def scenarios(
     expect_refusal("firewall", "service_unsupported")
     ssh(f"{SCRIPT} firewall-compatible")
     print("PASS global nftables reload and matching refusal with UFW and unmasked service", flush=True)
-    # Keep all three measured restarts separate from Docker's initial
-    # start, without changing the stock unit's 60-second rate limit.
-    time.sleep(65)
+    # Allow the stock Docker rate-limit interval to elapse during mesh/XRDP setup.
+    baseline_at = time.monotonic() + 65
+    password = secrets.token_hex(16)
+    start_mesh_session(stack, password)
+    time.sleep(max(0, baseline_at - time.monotonic()))
     ssh(f"{SCRIPT} baseline")
     assert {0, 68, 92} <= packets(tap), "Missing physical DNS, host or Docker positive control"
     print("PASS serial login, SSH, physical host/bridge, and uplink-bound LAN DNS", flush=True)
@@ -189,8 +199,6 @@ def scenarios(
     expect_refusal("host_routes", "conflict")
     ssh(f"{SCRIPT} public-route-remove")
     print("PASS preflight refuses a public non-default route via the uplink", flush=True)
-    password = secrets.token_hex(16)
-    start_mesh_session(stack, password)
     print(ssh("vpn main primary --dry-run --verbose"))
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])

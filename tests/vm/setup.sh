@@ -9,6 +9,7 @@ apt-get install -y --no-install-recommends docker.io conntrack busybox-static ip
     nftables wireguard-tools openssh-server curl ufw microsocks \
     xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils
 adduser xrdp ssl-cert
+sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
 SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh

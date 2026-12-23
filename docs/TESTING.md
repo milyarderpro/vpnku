@@ -225,16 +225,21 @@ tetap masuk Tahap 3.
 
 ## Tahap 3
 
-Tes unit mencakup pilihan boot, batas percobaan, penghentian manual,
-serialisasi, perlindungan utama selama percobaan gagal, DISPLAY XRDP
-dinamis, izin Xauthority dan pemilihan Wayland.
+**Cloud** · 141 tes unit lulus pada `664b930`. Cakupan meliputi pilihan
+boot, batas percobaan, penghentian manual, serialisasi, perlindungan
+utama selama percobaan gagal, DISPLAY XRDP dinamis, izin Xauthority,
+pemilihan Wayland, dan pemeriksaan rute balik mesh.
+
+**GitHub Actions** · VPN integration pada `5227a59` lulus untuk instalasi,
+upgrade, pencopotan, dua SOCKS5, Direct IP dan subnet, DNS, kill switch,
+dan rollback kernel. [Hasil workflow](https://github.com/milyarderpro/vpnku/actions/runs/51244070794)
 
 Workflow **VPN integration** memakai lab namespace dan installer terisolasi. Workflow
 **Ubuntu boot and recovery** memakai QEMU Ubuntu 24.04 dan TUN dengan rute
 serta mark yang meniru jalur mesh Tailscale. Lab menguji sesi admin,
 aplikasi X11 native di XFCE melalui XRDP, dua proxy, autostart, sambung ulang,
 putus manual, dan reboot saat transaksi pemulihan masih tertunda.
-Lihat hasil pada Checks draft PR untuk commit yang diperiksa.
+Lihat bukti VM dan hasil pada commit terakhir di [Checks PR #6](https://github.com/milyarderpro/vpnku/pull/6/checks).
 
 **UNVERIFIED pada VPS uji** · Tailscale nyata, SSH dan XRDP nyata melalui
 Tailscale, jenis sesi desktop VPS, serta konsol independen provider.
