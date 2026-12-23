@@ -67,7 +67,8 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
 - [x] VM Ubuntu Server menguji SSH saat subnet Direct mencakup LAN dan pemeriksaan DNS serta HTTPS aplikasi saat Docker memblokir atau mengizinkan jalur. Proses grafis diganti dengan `sleep`.
 
-- [ ] F08 · Verifikasi Chrome native dengan profil sementara di VM XFCE/XRDP. Pastikan sandbox aktif, DNS dan IP Direct benar, kedua SOCKS5 serta VPN utama tetap terisolasi, forwarding ditolak dengan aman jika diblokir dan sesi dibersihkan setelah keluar.
+- [x] F08 · Chrome native lulus di VM XFCE/XRDP dengan izin forwarding sementara khusus lab. Sandbox, IP dan DNS, isolasi VPN dan SOCKS5, pencabutan dan cleanup lulus. Kebijakan Docker bawaan menolak peluncuran tanpa kebocoran. [Bukti PR #8](TESTING.md#chrome-direct-pr-8)
+- [ ] Review izin forwarding khusus Chrome Direct untuk kebijakan VPS target.
 
 ## Tahap 3 · Rilis MVP VPS Ubuntu XFCE
 

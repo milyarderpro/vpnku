@@ -187,18 +187,18 @@ Untuk subnet yang mencakup LAN fisik, koneksi lokal seperti SSH tetap mengikuti 
 
 ```bash
 vpn exclude launch 01
-vpn run direct firefox
+vpn run direct chrome
 ```
 
 Perintah pertama memakai aturan aplikasi aktif. Perintah kedua memberi izin sekali jalan tanpa mengubah daftar. Keduanya memakai peluncur CLI yang sama. Peluncur bawaan tetap memakai jalur biasa. Tutup sesi sebelumnya sebelum membuka sesi baru. Menonaktifkan atau menghapus aturan aplikasi yang aktif menghentikan sesi terkait. **Profil aplikasi sementara dihapus ketika layanan berhenti.** Simpan data penting di luar profil itu.
 
 Peluncur memerlukan perlindungan utama yang sudah dikonfirmasi, termasuk saat tunnel diputus dengan `vpn down`. Jalankan dari terminal dalam sesi desktop pemilik. XFCE lewat XRDP memakai `DISPLAY` X11 sesi tersebut dan berkas autentikasi pribadi pemilik. Wayland memakai socket sesi pemilik. Hanya satu sesi Direct native `chrome`, `firefox`, `firefox-esr` atau `thunderbird` dapat berjalan. Snap dan skrip pembungkus ditolak. Peluncur memerlukan systemd, DNS IPv4 antarmuka fisik dari systemd-resolved, jaringan `198.18.255.248/30` yang kosong, dan IPv4 forwarding yang sudah tersedia. Firewall lain tetap bisa memblokir forwarding. VPN Manager tidak mengubah pengaturan forwarding global. Setelah aplikasi tutup, unit cleanup melepas namespace. Pencabutan aturan atau pelepasan perlindungan juga mengakhiri sesi Direct.
 
-Kandidat Chrome masih menunggu pengujian VM. Target `chrome` menggunakan berkas asli `/opt/google/chrome/chrome` dengan profil sementara terpisah. Tutup Chrome biasa terlebih dahulu. Pertahankan sandbox Chrome dan aturan forwarding host. Jika pemeriksaan gagal, hentikan peluncuran.
+Target `chrome` membuka Google Chrome dari `/opt/google/chrome/chrome` dengan profil sementara. Tutup semua proses Chrome biasa sebelum memulai Chrome Direct dari terminal XFCE/XRDP. Setelah Chrome Direct terbuka, peluncur Chrome biasa tetap memakai VPN utama. Untuk aturan tersimpan, jalankan `vpn exclude add app chrome`, lalu `vpn exclude launch ID` dengan ID dari `vpn exclude list`.
 
 Sebelum membuka aplikasi, peluncur menguji DNS dan HTTPS ke `api.ipify.org` dari namespace dan UID aplikasi. **Layanan ini akan melihat IP asli meski aplikasi kemudian gagal dibuka.** Di lab, cek IP asli dari aplikasi Direct yang terbuka dan cek IP VPN dari terminal biasa dengan `vpn status --host-ip`. Tutup aplikasi atau nonaktifkan aturannya, lalu periksa sesi dan namespace Direct sudah bersih.
 
-Periksa dulu `sysctl net.ipv4.ip_forward`, `resolvectl dns ens34`, `ip -4 route show table main` dan `sudo iptables -S FORWARD`. Untuk Docker dengan backend iptables, baca juga `sudo iptables -S DOCKER-USER` jika chain itu tersedia. Docker bisa memblokir forwarding aplikasi meski tanpa kontainer. Lab membuktikan peluncuran ditolak saat forwarding diblokir dan berhasil dengan kebijakan lab yang mengizinkannya. Jika peluncuran gagal karena DNS atau forwarding, biarkan perlindungan aktif dan gunakan pengecualian IP/subnet bila sesuai. Biarkan kebijakan firewall dan forwarding global tetap berlaku. [Bukti lab](TESTING.md#tahap-3)
+Periksa dulu `sysctl net.ipv4.ip_forward`, `resolvectl dns ens34`, `ip -4 route show table main` dan `sudo iptables -S FORWARD`. Untuk Docker dengan backend iptables, baca juga `sudo iptables -S DOCKER-USER` jika chain itu tersedia. Docker bisa memblokir forwarding aplikasi meski tanpa kontainer. Dalam lab PR #8, Docker tanpa kontainer tetap memblokir Chrome Direct saat kebijakan `FORWARD DROP` berlaku dan `DOCKER-USER` kosong. Peluncur menolak sesi sebelum Chrome dibuka. Uji berhasil setelah lab memberi izin sementara untuk peer Direct dan uplink. Jika gagal karena DNS atau forwarding, biarkan perlindungan dan kebijakan firewall tetap aktif. [Bukti Chrome Direct](TESTING.md#chrome-direct-pr-8)
 
 ## 8. Autostart dan sambung ulang
 
