@@ -6,7 +6,7 @@
 
 - [x] Data pengguna · Ubuntu 24.04.5 LTS, satu rute default IPv4 statis melalui gateway LAN privat /24, systemd-networkd dan systemd-resolved aktif. NetworkManager tidak aktif. Gunakan topologi ini di lab. Dukungan gateway publik di luar cakupan VPS ini.
 - [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit UFW aktif. Unit nftables.service inactive dan disabled.
-- [ ] Firewall lab · Uji penolakan nftables.service yang disabled/inactive, lalu uji UFW aktif dengan mask permanen manual. Buktikan UFW reload, boot, SSH lab dan pemulihan kondisi awal. Lihat [prosedur](QUICK_START.md#6-lihat-pratinjau-vpn-utama).
+- [x] Firewall lab · Preview dan aktivasi menolak nftables.service yang disabled/inactive. UFW aktif lulus reload, boot, SSH lab dan pemulihan kondisi awal dengan mask permanen manual. [Prosedur](QUICK_START.md#6-lihat-pratinjau-vpn-utama) · [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
 - [ ] Sebelum aktivasi VPS · Verifikasi prosedur firewall dan login baru SSH/XRDP melalui Tailscale nyata di lingkungan rilis. Siapkan konsol independen.
 - [x] Konfirmasi pengguna · SSH dan Remmina ke XRDP memakai IP Tailscale. Docker hanya terpasang, belum digunakan dan tidak ada kontainer berjalan. Ini mencatat kondisi awal, pengujian akses saat VPN aktif masih terbuka.
 - [ ] Pastikan jenis sesi XFCE saat desktop aktif. Hasil tty berasal dari SSH dan belum membedakan X11 dari Wayland. Pemeriksaan ini hanya diperlukan untuk Direct aplikasi.
@@ -15,10 +15,10 @@
 
 Lanjutkan di PR #5. Review atas `0cea092` menerima R1 dan R3. R2 lulus untuk rute publik tambahan yang diuji. Selesaikan hanya poin berikut dan regresi terkait.
 
-- [ ] DNS · Jika pencarian DNS sistem melalui VPN gagal, hentikan sebelum aturan LAN dan Direct. Di VM, uji resolver LAN yang terikat ke antarmuka fisik saat tunnel turun dan tabel guard hilang. Pastikan probe berjalan dan tidak ada paket DNS keluar lewat jalur fisik.
-- [ ] Gateway · Cocokkan pratinjau, aktivasi, upgrade dan boot dengan gateway VPS target. Uji gateway privat statis dan penolakan gateway publik yang belum didukung. Tolak jalur yang belum aman sebelum perubahan. Buktikan instalasi lama tetap utuh jika ditolak. Penolakan gateway target belum memenuhi syarat rilis VPS.
-- [ ] Docker · Uji bridge yang muncul setelah aktivasi. Buktikan trafik umum tidak bocor saat tunnel turun. Jika hanya konektivitas yang gagal, dokumentasikan batasnya dan tunda dukungan dinamis. Pertahankan konektivitas bridge standar yang sudah ada saat aktivasi dan uji restart.
-- [ ] Cocokkan tes unit, integrasi dan VM GitHub Actions dengan kandidat kode gabungan. Tinjau perubahan dan regresi terkait saja. Jika syarat merge di [PRD](PRD.md#keputusan-terpisah) terpenuhi, tutup review teknis. Merge tetap menunggu instruksi pengguna.
+- [x] DNS · Rule penghentian mendahului LAN dan Direct. Di VM, firewall menolak probe DNS yang terikat ke uplink ketika tunnel turun dan tabel guard utama hilang. TAP melihat trafik DNS pada kontrol awal dan nol paket DNS pada kondisi terblokir. Direct aplikasi tetap lulus.
+- [x] Gateway · Gateway privat statis lulus aktivasi, boot, SSH lab, pelepasan dan rollback. Preview dan aktivasi menolak gateway publik. Installer terisolasi membuktikan upgrade yang ditolak mempertahankan instalasi lama.
+- [x] Docker · Bridge yang muncul setelah aktivasi kehilangan rute balik meski trafik keluar memakai NAT tunnel. TAP melihat nol kebocoran pada skenario VM, termasuk saat tunnel turun. Bridge standar dan restart Docker lulus. Dukungan dinamis masuk backlog.
+- [x] Kandidat kode `add2e54` lulus 131 tes unit dan dua workflow GitHub Actions. Syarat teknis merge tahap terpenuhi. Merge menunggu instruksi pengguna. [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
 
 ## Tahap 1 · Pertahankan yang sudah bekerja
 

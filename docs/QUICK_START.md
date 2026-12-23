@@ -130,7 +130,11 @@ Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console l
 
 Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard tidak terverifikasi atau tunnel turun, pemeriksaan host dilewati dan dilaporkan gagal. Jika status utama berubah selama pemeriksaan atau waktu pemulihan tersisa kurang dari 30 detik, perintah bisa berhenti dengan kode 4 sebelum mengukur IP host. Jangan konfirmasi transaksi bila hasilnya belum cocok.
 
-Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. Jika namespace pembanding tidak dapat dibuat atau aturan berbeda, perlindungan dilaporkan `unverified` dan profil utama tidak siap.
+Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. VPN Manager
+memeriksa tabel guard utama dan tabel DNS keluaran yang terpisah. Jika salah satu
+tabel hilang, aturannya berbeda, atau namespace pembanding gagal dibuat, perlindungan
+dilaporkan `unverified`. Gunakan `vpn down vpnmain` dari konsol untuk memasang kembali
+perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
 
 1. Jalankan `vpn main vpnmain --dry-run`, lalu `vpn main vpnmain --apply` jika kondisi didukung. Simpan ID yang muncul.
 2. Periksa `vpn status --host-ip`, akses admin yang dipakai, dan proxy. Jalankan `vpn confirm ID` dalam 180 detik. Gunakan `vpn rollback ID` dari console atau tunggu timer untuk kembali ke kondisi awal. Jaringan bawaan dapat memakai IP publik asli.

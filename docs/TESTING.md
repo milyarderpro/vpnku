@@ -174,10 +174,50 @@ networkd. Pelepasan tetap mencocokkan selector dan prioritas milik VPN Manager.
 #### Tindak lanjut review independen
 
 - **R1** · Installer terisolasi menguji upgrade konfigurasi lama dengan unit nftables disabled/inactive dan dengan mask permanen. Tes memeriksa isi file lama dan memastikan penolakan terjadi sebelum reload unit.
-- **R2** · Mock menguji penolakan rute publik non-default dan pelepasan aturan lama. VM menambah rute publik via uplink setelah proteksi aktif, menghapus tabel guard saat tunnel turun, lalu menguji host dan Docker. Rute lab harus tetap ada setelah pelepasan. Jalur LAN dipatok ke antarmuka yang disetujui. Kueri DNS aplikasi host tetap diarahkan ke tunnel atau dibuang saat tunnel turun.
+- **R2** · Mock menguji penolakan rute publik non-default dan pelepasan aturan lama. VM menambah rute publik via uplink setelah proteksi aktif, menghapus tabel guard saat tunnel turun, lalu menguji host dan Docker. Rute lab harus tetap ada setelah pelepasan. Jalur LAN dipatok ke antarmuka yang disetujui.
 - **R3** · Kontainer khusus mengirim probe boot dengan ID terpisah. Penghitung paket pada VM harus bertambah sebelum pemeriksaan lewat SSH. TAP memantau kebocoran sejak reboot.
 
 Hasil untuk commit terbaru tersedia di [Checks PR #5](https://github.com/milyarderpro/vpnku/pull/5/checks).
 
 Rute LAN terikat antarmuka dipasang setelah jaringan siap. Guard firewall dan rute
 pembuangan sudah berlaku lebih awal, sebelum pengelola jaringan dimulai.
+
+#### Regresi DNS, gateway, Docker dan UFW
+
+[Uji VM awal](https://github.com/milyarderpro/vpnku/actions/runs/51229991666) menemukan
+bahwa soket IPv4 yang terikat ke uplink masih dapat mengirim setelah rule `unreachable`.
+Kernel dapat membentuk rute langsung ke link tersebut setelah lookup gagal.
+Rule routing DNS kini berhenti sebelum pengecualian LAN dan Direct. Tabel nftables
+`vpn_manager_dns` memeriksa jalur keluaran dan tetap berlaku saat tabel
+`vpn_manager_main` hilang. Trafik terusan dari namespace Direct mengikuti aturan
+forwarding yang sudah ada.
+
+Kandidat kode `add2e54` lulus 131 tes unit tanpa sudo. Kedua workflow
+menguji checkout gabungan `921f5bc` dengan isi yang identik dengan kandidat.
+[VPN integration](https://github.com/milyarderpro/vpnku/actions/runs/51231529800) ·
+[Ubuntu boot and recovery](https://github.com/milyarderpro/vpnku/actions/runs/51231529817)
+
+- **DNS** · Resolver LAN menjawab kueri IPv4 yang diikat ke uplink pada kontrol positif.
+  Saat tunnel turun dan tabel guard utama dihapus, percobaan kirim kueri yang sama
+  ditolak oleh firewall keluaran. TAP melihat nol paket DNS dan nol paket tangkapan
+  yang dibuang. DNS lewat WireGuard dan DNS Direct aplikasi lulus.
+- **Gateway** · VM menolak gateway publik di preview dan apply, lalu memakai gateway
+  privat statis untuk aktivasi, akses SSH LAN, boot dan rollback timer. Installer
+  terisolasi menolak upgrade yang memakai gateway publik. Hash berkas instalasi,
+  tautan unit dan snapshot jaringan tetap cocok. Upgrade dengan gateway privat
+  mempertahankan konfigurasi lama dan memperbarui dependensi guard.
+- **Docker** · Kontainer pada bridge baru berhasil membuat pemetaan NAT tunnel
+  tetapi kehilangan konektivitas karena rute balik belum ada. TAP melihat nol
+  paket uji langsung saat tunnel aktif, saat turun dan saat tabel guard utama hilang
+  dengan tunnel turun. Setelah pelepasan, probe bridge baru kembali berhasil
+  lewat jalur fisik. Docker bridge standar, conntrack, restart dan probe boot lulus.
+- **Firewall** · UFW dengan backend iptables-nft lulus reload, SSH LAN, boot dan
+  rollback 180 detik dengan nftables.service yang di-mask permanen secara manual.
+  Kondisi UFW aktif dengan unit nftables disabled/inactive ditolak. Lab membuktikan
+  reload nftables menghapus tabel uji dan guard menahan boot jaringan jika unit
+  itu aktif. Setelah melepas proteksi, unmask manual mengembalikan disabled/inactive
+  dengan UFW tetap aktif dan login SSH baru berhasil.
+
+Uji lab memakai Ubuntu Server dengan systemd-networkd dan systemd-resolved.
+Validasi Tailscale nyata untuk SSH/XRDP, jenis sesi XFCE dan kesiapan VPS produksi
+tetap masuk Tahap 3.
