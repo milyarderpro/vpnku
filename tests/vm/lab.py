@@ -3,8 +3,10 @@
 import json
 import os
 import socket
+import socketserver
 import struct
 import subprocess
+import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -75,40 +77,46 @@ def no_leak(tap: socket.socket, stage: str) -> None:
     print("PASS", stage, flush=True)
 
 
+def expect_refusal(check: str, state: str) -> None:
+    preview = json.loads(ssh("vpn main primary --dry-run --json", code=1))
+    refused = json.loads(ssh("vpn main primary --apply --json", code=1))
+    assert preview["checks"][check] == state, preview
+    assert any(
+        reason["check"] == check and reason["message"] == refused["message"]
+        for reason in preview["reasons"]
+    ), (preview, refused)
+
+
 def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     login(vm)
     ssh(f"{SCRIPT} firewall-conflict")
     ssh("umask 077; cat >primary.conf && vpn import primary.conf primary && rm primary.conf", config)
-    preview = json.loads(ssh("vpn main primary --dry-run --json", code=1))
-    refused = json.loads(ssh("vpn main primary --apply --json", code=1))
-    assert any(
-        reason["check"] == "firewall" and reason["message"] == refused["message"]
-        and "nftables.service" in reason["message"] for reason in preview["reasons"]
-    ), (preview, refused)
+    expect_refusal("firewall", "service_unsupported")
+    ssh(f"{SCRIPT} firewall-disabled")
+    expect_refusal("firewall", "service_unsupported")
     ssh(f"{SCRIPT} firewall-compatible")
-    print("PASS nftables.service reload and matching preview/apply refusal", flush=True)
+    print("PASS global nftables reload and matching refusal with UFW and unmasked service", flush=True)
     # Keep all three measured restarts separate from Docker's initial
     # start, without changing the stock unit's 60-second rate limit.
     time.sleep(65)
     ssh(f"{SCRIPT} baseline")
-    assert {68, 92} <= packets(tap), "Missing host or Docker positive control"
-    print("PASS serial login, SSH and physical host/bridge paths", flush=True)
+    assert {0, 68, 92} <= packets(tap), "Missing physical DNS, host or Docker positive control"
+    print("PASS serial login, SSH, physical host/bridge, and uplink-bound LAN DNS", flush=True)
+    ssh(f"{SCRIPT} public-gateway-add")
+    expect_refusal("host_routes", "gateway_unsupported")
+    ssh(f"{SCRIPT} public-gateway-remove")
+    print("PASS preview/apply refuse a public default gateway without activation", flush=True)
     ssh(f"{SCRIPT} public-route-add")
-    unsafe = json.loads(ssh("vpn main primary --dry-run --json", code=1))
-    assert unsafe["checks"]["host_routes"] == "conflict", unsafe
-    refused = json.loads(ssh("vpn main primary --apply --json", code=1))
-    assert any(
-        reason["check"] == "host_routes" and reason["message"] == refused["message"]
-        for reason in unsafe["reasons"]
-    ), refused
+    expect_refusal("host_routes", "conflict")
     ssh(f"{SCRIPT} public-route-remove")
     print("PASS preflight refuses a public non-default route via the uplink", flush=True)
     print(ssh("vpn main primary --dry-run --verbose"))
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
     packets(tap)
+    ssh(f"{SCRIPT} firewall-reload")
     ssh(f"{SCRIPT} tunnel")
-    no_leak(tap, "WireGuard DNS and old/new Docker flows across two restarts")
+    no_leak(tap, "UFW reload, WireGuard DNS and old/new Docker flows across two restarts")
     # The command must survive on the existing session, and a fresh login must work.
     added = json.loads(ssh("vpn exclude add subnet 10.0.2.0/24 --json"))
     ssh("vpn confirm " + added["transaction_id"])
@@ -118,9 +126,12 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     observed = packets(tap)
     assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
     print("PASS Direct probe refusal, physical DNS and HTTPS with Docker", flush=True)
+    ssh(f"{SCRIPT} late-bridge-start")
+    no_leak(tap, "new Docker bridge uses tunnel NAT but loses the return path")
     ssh("vpn down primary")
+    ssh(f"{SCRIPT} late-bridge-down")
     ssh(f"{SCRIPT} blocked")
-    no_leak(tap, "disconnected host and Docker before and after restart")
+    no_leak(tap, "disconnected host and Docker, including the late bridge, before and after restart")
     ssh(f"{SCRIPT} arm-boot")
     reboot(vm)
     ssh(f"{SCRIPT} protected")
@@ -141,8 +152,8 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     reboot(vm)
     ssh(f"{SCRIPT} protected")
     no_leak(tap, "guard restored after failure")
-    ssh(f"{SCRIPT} lose-guard")
-    no_leak(tap, "public non-default route cannot bypass fallback for host or Docker")
+    print(ssh(f"{SCRIPT} lose-guard"), flush=True)
+    no_leak(tap, "missing guard table: bound LAN DNS, host and both Docker bridges")
     missing = json.loads(ssh("vpn status --json"))
     assert missing["main_vpn"]["protection"] == "unverified", missing
     restored = json.loads(ssh("vpn down primary --json"))
@@ -151,7 +162,8 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     ssh("vpn recovery release --allow-direct")
     ssh("sudo nft list table inet vpn_lab_external")
     ssh(f"{SCRIPT} recovered")
-    assert {68, 92} <= packets(tap)
+    ssh(f"{SCRIPT} late-bridge-recovered")
+    assert {68, 92, 100} <= packets(tap), "Missing physical Docker late-bridge positive control"
     ssh(f"{SCRIPT} public-route-remove")
     start = time.monotonic()
     try:
@@ -173,6 +185,9 @@ def scenarios(vm: pexpect.spawn, tap: socket.socket, config: bytes) -> None:
     assert 180 <= time.monotonic() - start < 240
     assert {68, 92} <= packets(tap)
     print("PASS automatic systemd rollback after CLI exit", flush=True)
+    ssh(f"{SCRIPT} firewall-restore-disabled")
+    ssh("true")
+    print("PASS manual unmask restores disabled/inactive nftables with UFW and fresh SSH", flush=True)
 
 
 def main() -> None:
@@ -187,6 +202,9 @@ def main() -> None:
     fixtures.ip("addr", "add", fixtures.HOST_DNS_ADDRESS + "/32", "dev", "tap0")
     config = fixtures.make_client(2)
     with ExitStack() as stack:
+        lan_dns = stack.enter_context(socketserver.UDPServer(("10.0.2.2", 53), fixtures.Resolver))
+        threading.Thread(target=lan_dns.serve_forever, daemon=True).start()
+        stack.callback(lan_dns.shutdown)
         physical = fixtures.start_child("peer", "host", str(LAB))
         stack.callback(fixtures.cleanup_child, physical)
         peer = fixtures.start_child("peer", "primary", str(LAB), device="test-peer-2")

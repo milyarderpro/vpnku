@@ -89,14 +89,29 @@ Pemulihan jaringan di versi mendatang dapat mengembalikan IP asli. Pada 2A yang 
 
 ## 6. Lihat pratinjau VPN utama
 
-VPN utama memerlukan `nftables.service` yang absen atau sudah di-mask permanen dan berhenti.
-Unit yang masih bisa dijalankan dapat menghapus seluruh aturan firewall saat start, reload,
-atau stop. Jika mesin mengandalkan unit tersebut, biarkan firewall berjalan dan gunakan
-profil VPN terisolasi. Hindari perintah yang mengganti seluruh ruleset saat guard aktif.
+VPN utama memerlukan `nftables.service` yang absen atau sudah di-mask permanen dan inactive.
+Status disabled masih mengizinkan unit dijalankan. Konfigurasi bawaan Ubuntu dapat
+mengosongkan seluruh ruleset saat dimuat, dan penghentian unit juga dapat mengosongkannya.
+Jika mesin mengandalkan unit tersebut untuk memuat firewall, pertahankan konfigurasi awal
+dan gunakan profil VPN terisolasi.
 
-Jika VPN utama sudah terkonfigurasi, installer menolak upgrade ketika kondisi
-layanan firewall tersebut tidak memenuhi syarat. Instalasi lama tetap bisa dipakai.
-Pada upgrade yang lolos, pembatasan rute baru berlaku saat guard dipasang kembali.
+Untuk VM uji dengan UFW aktif sebagai firewall dan `nftables.service` inactive/disabled,
+catat kondisi awal dan periksa `sudo ufw status`, `systemctl is-active nftables.service`
+serta `systemctl is-enabled nftables.service`. Dari konsol pemulihan, jalankan
+`sudo systemctl mask nftables.service` secara manual. Mask mencegah unit itu dijalankan
+ke depannya. UFW dengan backend iptables-nft memakai unitnya sendiri. Periksa ulang UFW
+dan buka sesi admin baru sebelum mencoba VPN utama. Bila kondisi awalnya disabled/inactive,
+pulihkan dari konsol setelah perlindungan VPN utama dilepas dengan
+`sudo systemctl unmask nftables.service`, lalu periksa kembali kedua status unit, UFW,
+dan sesi admin baru. Biarkan unit disabled dan inactive. Uji Tailscale dan XRDP nyata
+tetap mengikuti syarat rilis VPS.
+
+Pratinjau dan aktivasi memerlukan gateway default pada prefiks LAN privat yang
+terhubung langsung ke uplink. Jika VPN utama sudah terkonfigurasi, installer memeriksa
+layanan firewall dan mencocokkan gateway dengan prefiks LAN yang tersimpan untuk boot.
+Jika pengecekan gagal, installer mempertahankan instalasi lama. Pembaruan rule berlaku
+saat guard berikutnya dipasang kembali, misalnya lewat `vpn down vpnmain` lalu
+`vpn up vpnmain` di lab, atau saat boot.
 
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 
@@ -122,7 +137,7 @@ Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. Jika 
 3. Setelah konfirmasi, `vpn down vpnmain` memutus tunnel sambil tetap memblokir trafik internet umum. `vpn up vpnmain` menyambung kembali dengan alamat endpoint yang tersimpan.
 4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
 
-VPN utama mendukung Docker bridge dan Tailscale mesh dengan rute yang dikenali. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
+VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
 
 ## 7. Direct di VM uji
 

@@ -9,6 +9,7 @@ guard=vpn-manager-recovery-boot.service
 state=/var/lib/vpn-manager/main.json
 target=93.184.215.14
 public_route=(93.184.215.0/24 via 10.0.2.2)
+late_subnet=172.29.103.0/24
 
 diagnose_failure() {
     local rc=$1 line=$2
@@ -73,10 +74,10 @@ restart_docker() {
 }
 
 mapping() {
-    local id=$1 entries source tuple reply
+    local id=$1 container=${2:-canary} entries source tuple reply
     entries=$(conntrack -L -p icmp --orig-dst "$target" --icmp-id "$id") || return 1
     if [[ -z $entries ]]; then return 0; fi
-    source=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' canary) || return 1
+    source=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container") || return 1
     tuple="src=$source dst=$target type=8 code=0 id=$id src=$target dst="
     printf '%s\n' "$entries" >&2
     if [[ $entries == *$'\n'* || $entries != *"$tuple"* ]]; then return 1; fi
@@ -112,21 +113,98 @@ blocked_flows() {
     probe blocked docker exec canary /bin/ping -n -e 51004 -c 1 -W 1 -s 64 "$target"
 }
 
+uplink() {
+    ip -4 route show table main default | awk '{print $5}'
+}
+
+ufw_ready() {
+    systemctl is-active --quiet ufw.service
+    ufw status | grep -qx 'Status: active'
+    iptables --version | grep -Fq '(nf_tables)'
+    iptables -S ufw-user-input | grep -Fq -- '--dport 22 -j ACCEPT'
+}
+
+lan_dns() {
+    local device
+    device=$(uplink)
+    resolvectl dns "$device" | grep -F '10.0.2.2'
+    if [[ $1 == blocked ]]; then
+        test ! -e /sys/class/net/vpmmain0
+        if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
+    fi
+    python3 - "$device" "$1" <<'PY'
+import errno
+import socket
+import sys
+
+device, expected = sys.argv[1:]
+query = bytes.fromhex("471101000001000000000000") + b"\x03lan\x04test\x00\x00\x01\x00\x01"
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+    client.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, device.encode() + b"\0")
+    client.settimeout(3)
+    try:
+        client.sendto(query, ("10.0.2.2", 53))
+    except OSError as error:
+        assert expected == "blocked" and error.errno == errno.ENETUNREACH, error
+        print("Bound LAN DNS send reached the unreachable routing rule")
+    else:
+        assert expected == "open", "Bound LAN DNS query was sent"
+        reply, peer = client.recvfrom(512)
+        assert peer == ("10.0.2.2", 53) and reply[:4] == b"\x47\x11\x81\x80", (peer, reply[:4])
+        print("Bound LAN DNS query received a response")
+PY
+}
+
+late_probe() {
+    local expected=$1 flow=$2
+    docker exec late-canary /bin/busybox ip route | grep '^default '
+    probe "$expected" docker exec late-canary /bin/ping -n -e "$flow" -c 1 -W 1 -s 72 "$target"
+}
+
 case "$1" in
     firewall-conflict)
         systemctl is-active --quiet nftables.service
+        nft add table inet vpn_lab_reload
         systemctl reload nftables.service
+        if nft list table inet vpn_lab_reload >/dev/null 2>&1; then exit 1; fi
         nft list table inet vpn_lab_external >/dev/null
         ;;
-    firewall-compatible)
+    firewall-disabled)
         systemctl is-active --quiet nftables.service
         nft list table inet vpn_lab_external >/dev/null
         test ! -e "$state"
         nft list tables | if grep -F 'table inet vpn_manager_main'; then exit 1; fi
         # Changes here are only for the disposable guest.
         systemctl disable --now nftables.service
+        ufw allow from 10.0.2.0/24 to any port 22 proto tcp
+        ufw --force enable
+        ufw_ready
+        test "$(systemctl is-enabled nftables.service)" = disabled
+        test "$(systemctl is-active nftables.service)" = inactive
+        ;;
+    firewall-compatible)
+        ufw_ready
         systemctl mask nftables.service
         systemctl enable --now docker.service
+        ;;
+    firewall-reload)
+        ufw reload
+        ufw_ready
+        nft list table inet vpn_manager_main >/dev/null
+        ;;
+    public-gateway-add)
+        device=$(uplink)
+        ip -4 address add 192.0.2.15/24 dev "$device"
+        ip -4 route replace default via 192.0.2.12 dev "$device"
+        ip -4 route show table main default | grep -F 'via 192.0.2.12'
+        ;;
+    public-gateway-remove)
+        test ! -e "$state"
+        test ! -e /var/lib/vpn-manager/recovery.json
+        if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
+        device=$(uplink)
+        ip -4 route replace default via 10.0.2.2 dev "$device"
+        ip -4 address del 192.0.2.15/24 dev "$device"
         ;;
     public-route-add)
         ip -4 route add "${public_route[@]}"
@@ -145,6 +223,8 @@ case "$1" in
         ip -6 rule show | grep '^32762:.*unreachable'
         ip -4 route get "$target" | grep -E 'dev vps[0-9a-f]{12} '
         paths blocked "public route with missing firewall table" 51009
+        late_probe blocked 51203
+        lan_dns blocked
         ;;
     release-without-guard)
         nft list table inet vpn_lab_external >/dev/null
@@ -165,6 +245,7 @@ case "$1" in
         test -z "$(ip -6 route show default)"
         systemctl disable --now nftables.service
         systemctl mask nftables.service
+        ufw reload
         ;;
     baseline)
         systemctl is-active --quiet "$guard"
@@ -178,6 +259,7 @@ case "$1" in
         test "$(mapping 51001)" = 10.0.2.15
         probe open docker exec canary /bin/ping -n -e 51010 -c 1 -W 1 -s 64 "$target"
         test "$(mapping 51010)" = 10.0.2.15
+        lan_dns open
         ;;
     tunnel)
         systemctl is-active --quiet systemd-resolved
@@ -205,6 +287,23 @@ case "$1" in
         restart_docker "with tunnel down"
         paths blocked "disconnected after Docker restart" 51006
         blocked_flows
+        ;;
+    late-bridge-start)
+        docker network create --subnet "$late_subnet" --opt com.docker.network.bridge.name=lab-late late >/dev/null
+        docker run -d --restart always --stop-timeout 2 --name late-canary --network late vpn-lab:local \
+            /bin/busybox sleep 86400 >/dev/null
+        test -z "$(ip -4 route show table 51844 "$late_subnet")"
+        late_probe blocked 51201
+        test "$(mapping 51201 late-canary)" = 10.23.0.2
+        ;;
+    late-bridge-down)
+        late_probe blocked 51202
+        ;;
+    late-bridge-recovered)
+        late_probe open 51204
+        test "$(mapping 51204 late-canary)" = 10.0.2.15
+        docker rm -f late-canary >/dev/null
+        docker network rm late >/dev/null
         ;;
     direct)
         # Only the disposable guest changes its Docker policy, never VPN Manager.
@@ -279,6 +378,7 @@ UNIT
     protected)
         systemctl is-active --quiet "$guard"
         systemctl is-active --quiet lab-probe
+        ufw_ready
         ready=$(systemctl show -p ActiveEnterTimestampMonotonic --value "$guard")
         start=$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-networkd)
         test "$ready" -gt 0 && test "$ready" -le "$start" || exit 1
@@ -309,9 +409,16 @@ UNIT
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
         for family in -4 -6; do
-            if ip "$family" rule show | grep -E '^(5100|511[1-7]|32756|32757|32758|32760|32761|32762):'; then exit 1; fi
+            if ip "$family" rule show | grep -E '^(5100|511[1-9]|512[0-4]|32756|32757|32758|32760|32761|32762):'; then exit 1; fi
         done
         paths open "$1" 51008
+        ;;
+    firewall-restore-disabled)
+        test ! -e "$state"
+        systemctl unmask nftables.service
+        test "$(systemctl is-enabled nftables.service)" = disabled
+        test "$(systemctl is-active nftables.service)" = inactive
+        ufw_ready
         ;;
     *) exit 2 ;;
 esac

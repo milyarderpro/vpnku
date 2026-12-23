@@ -6,7 +6,7 @@ test -f /opt/vpn-lab/tests/vm/setup.sh
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
-    nftables wireguard-tools openssh-server curl
+    nftables wireguard-tools openssh-server curl ufw
 update-ca-certificates
 SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
 # The first isolated boot exercises the Ubuntu service with a global flush.

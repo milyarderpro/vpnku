@@ -6,7 +6,8 @@
 
 - [x] Data pengguna · Ubuntu 24.04.5 LTS, satu rute default IPv4 statis melalui gateway LAN privat /24, systemd-networkd dan systemd-resolved aktif. NetworkManager tidak aktif. Gunakan topologi ini di lab. Dukungan gateway publik di luar cakupan VPS ini.
 - [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit UFW aktif. Unit nftables.service inactive dan disabled.
-- [ ] Sebelum aktivasi · Versi sekarang menolak nftables.service yang disabled. Uji kompatibilitas dan prosedur persiapan di lab dengan UFW dan Tailscale. Pertahankan perlindungan firewall, tanpa mask otomatis atau perubahan pada VPS aktif.
+- [ ] Firewall lab · Uji penolakan nftables.service yang disabled/inactive, lalu uji UFW aktif dengan mask permanen manual. Buktikan UFW reload, boot, SSH lab dan pemulihan kondisi awal. Lihat [prosedur](QUICK_START.md#6-lihat-pratinjau-vpn-utama).
+- [ ] Sebelum aktivasi VPS · Verifikasi prosedur firewall dan login baru SSH/XRDP melalui Tailscale nyata di lingkungan rilis. Siapkan konsol independen.
 - [x] Konfirmasi pengguna · SSH dan Remmina ke XRDP memakai IP Tailscale. Docker hanya terpasang, belum digunakan dan tidak ada kontainer berjalan. Ini mencatat kondisi awal, pengujian akses saat VPN aktif masih terbuka.
 - [ ] Pastikan jenis sesi XFCE saat desktop aktif. Hasil tty berasal dari SSH dan belum membedakan X11 dari Wayland. Pemeriksaan ini hanya diperlukan untuk Direct aplikasi.
 
