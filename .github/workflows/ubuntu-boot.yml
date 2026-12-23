@@ -20,7 +20,11 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.base_ref == 'main' && github.head_ref == 'feat/stage-3-vps-mvp')
+       github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab'))
+    strategy:
+      fail-fast: false
+      matrix:
+        ufw: [active, inactive]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -39,6 +43,6 @@ jobs:
         run: |
           cd "$LAB"
           if [[ $ACCEL == kvm ]]; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
-          sudo env ACCEL="$ACCEL" PYTHONPATH="$GITHUB_WORKSPACE/src:$GITHUB_WORKSPACE/tests/integration" \
+          sudo env LAB_UFW="${{ matrix.ufw }}" ACCEL="$ACCEL" PYTHONPATH="$GITHUB_WORKSPACE/src:$GITHUB_WORKSPACE/tests/integration" \
             unshare --net --mount --pid --fork --kill-child --propagation private \
             bash -euc 'mount -t tmpfs tmpfs /run; exec /usr/bin/python3 -Bu "$1/tests/vm/lab.py"' lab "$GITHUB_WORKSPACE"

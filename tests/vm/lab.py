@@ -179,10 +179,13 @@ def scenarios(
         ssh(f"umask 077; cat >lab.conf && vpn import lab.conf {name}{port} && rm lab.conf",
             configs[index])
     expect_refusal("firewall", "service_unsupported")
-    ssh(f"{SCRIPT} firewall-disabled")
+    ufw = os.environ.get("LAB_UFW", "active")
+    if ufw not in {"active", "inactive"}:
+        raise ValueError("Unexpected lab UFW mode")
+    ssh(f"{SCRIPT} firewall-disabled {ufw}")
     expect_refusal("firewall", "service_unsupported")
     ssh(f"{SCRIPT} firewall-compatible")
-    print("PASS global nftables reload and matching refusal with UFW and unmasked service", flush=True)
+    print(f"PASS nftables reload and unmasked service refusal (UFW {ufw})", flush=True)
     # Allow the stock Docker rate-limit interval to elapse during mesh/XRDP setup.
     baseline_at = time.monotonic() + 65
     password = secrets.token_hex(16)
@@ -204,9 +207,9 @@ def scenarios(
     ssh("vpn confirm " + applied["transaction_id"])
     mesh_check(existing=True)
     packets(tap)
-    ssh(f"{SCRIPT} firewall-reload")
+    ssh(f"{SCRIPT} firewall-check")
     ssh(f"{SCRIPT} tunnel")
-    no_leak(tap, "UFW reload, WireGuard DNS and old/new Docker flows across two restarts")
+    no_leak(tap, "firewall check, WireGuard DNS and old/new Docker flows across two restarts")
     ssh("vpn autostart primary on && vpn autostart lab-a on")
     ssh("vpn up lab-a && vpn up lab-b")
     proxy_check = ("curl -fsS --max-time 3 --socks5-hostname 127.0.0.1:{} "
@@ -334,7 +337,7 @@ def scenarios(
     print("PASS reboot restored an unconfirmed transaction and rejected its old ID", flush=True)
     ssh(f"{SCRIPT} firewall-restore-disabled")
     ssh("true")
-    print("PASS manual unmask restores disabled/inactive nftables with UFW and fresh SSH", flush=True)
+    print(f"PASS nftables restored to disabled/inactive, UFW {ufw}, fresh SSH", flush=True)
     ssh(f"{SCRIPT} uninstall")
     mesh_check()
     print("PASS uninstall and reinstall preserve profiles, UFW and unrelated lab services", flush=True)
