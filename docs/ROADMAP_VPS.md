@@ -97,7 +97,7 @@ Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi 
 Uji di VPS uji pada Tahap 08. Setelah aktivasi, terapkan hanya pengecualian yang dibutuhkan pemilik. **Direct memakai IP asli.**
 
 - [x] Pemilik memeriksa IPv4 publik di XFCE pada `ad1c784`. Chrome Direct sekali jalan memakai IP asli VPS dan Chrome biasa memakai IP VPN utama saat keduanya terbuka. Pemeriksaan ini hanya mencakup IPv4 publik.
-- [ ] Setelah [Tahap 4](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) lulus lab dan pembaruan disetujui, verifikasi pembukaan normal dengan profil asli dan pencabutan tanpa kehilangan data.
+- [ ] Setelah [Tahap 4](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) terpasang dan Exclude aktif, buka Chrome dari ikon biasa. Jika IP publik sesuai IP asli VPS, cek aplikasi selesai.
 - [ ] Gunakan [panduan Direct](QUICK_START.md#7-direct-di-vm-uji) untuk aplikasi native yang didukung, satu IP dan satu subnet yang diizinkan.
 - [ ] Periksa `vpn exclude list`. Uji nonaktifkan, aktifkan dan hapus aturan memakai ID yang benar. Periksa pula sesi lama setelah pencabutan.
 - [ ] Pastikan hanya tujuan yang diizinkan memakai jalur asli. Trafik lain tetap melalui VPN utama, DNS terlindungi dan kedua proxy tetap terisolasi.

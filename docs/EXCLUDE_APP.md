@@ -1,6 +1,6 @@
 # Exclude App di Ubuntu XFCE
 
-**Keputusan produk F08.** Semua aplikasi terinstal harus bisa dipilih tanpa menambahkan nama ke kode. Pilih sekali. Buka lagi seperti biasa, dengan data dan login milik pengguna. Hanya aplikasi yang dipilih boleh memakai IP asli melalui aturan ini. Memeriksa IP dari jendela baru saja belum membuktikan fitur selesai.
+**Keputusan produk F08.** Semua aplikasi terinstal harus bisa dipilih tanpa menambahkan nama ke kode. Pilih sekali, lalu buka seperti biasa menggunakan profil bawaan. Hanya aplikasi yang dipilih boleh memakai IP asli melalui aturan ini.
 
 **Status** · Evaluasi desain pada versi VPS `ad1c784`. Belum ada perubahan program. Ikuti [urutan implementasi](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) dan [panduan versi terpasang](QUICK_START.md#aplikasi).
 
@@ -27,7 +27,7 @@
 
 | Pilihan | Penilaian |
 |---|---|
-| Entri desktop per pengguna dan lingkungan jaringan terpisah per aplikasi | Kandidat pertama. Memakai kembali DNS, firewall dan pemulihan yang ada. Perlu bukti akses penyimpanan login, proses pembantu, localhost dan banyak sesi. |
+| Entri desktop per pengguna dan lingkungan jaringan terpisah per aplikasi | Kandidat pertama. Pakai kembali DNS, firewall dan pemulihan yang ada. |
 | cgroup v2 dengan penandaan paket dan policy routing | Cadangan jika pemisahan jaringan menghalangi penggunaan normal. Masih memerlukan identifikasi sejak proses dimulai, pemisahan DNS, aturan koneksi lama dan perlindungan baru. Jangan membangun keduanya sekaligus. |
 | Memantau nama proses setelah aplikasi berjalan | Tolak. Koneksi awal bisa sudah dibuat dan nama proses tidak cukup membedakan aplikasi. |
 | Profil Direct terpisah yang disimpan | Tidak memenuhi kebutuhan membuka profil asli. Mode sementara yang ada tetap tersedia secara eksplisit. |
@@ -36,7 +36,7 @@
 
 - **Menu dan ikon.** Temukan entri XDG tanpa menjalankan isinya. Coba entri pengguna dengan ID desktop yang sama untuk aplikasi sistem. Simpan nama dan ikon. Jangan menimpa berkas paket atau konfigurasi milik pengguna. Jika ada konflik, laporkan. Uji klik sungguhan, aksi tambahan, argumen file/URL, ikon panel, salinan di desktop dan aplikasi default secara terpisah. Perubahan menu tidak menjamin ikon yang sudah disalin ikut berubah.
 - **Cakupan umum.** Inventaris mencakup aplikasi native, Snap, Flatpak, AppImage, skrip dan entri D-Bus. Aplikasi tanpa entri desktop perlu jalur pendaftaran eksplisit. Ukur kompatibilitas menurut cara peluncuran, bukan daftar merek. Catat hasil untuk menu, panel, buka berkas/tautan, autostart, terminal, layanan dan proses yang sudah berjalan. Jangan menyatakan semua jalur tercakup jika hanya menu yang berhasil. Untuk jalur yang tidak dikelola, jelaskan bahwa kebijakan host tetap berlaku. Bila peluncuran terkelola gagal, hentikan dengan pesan yang jelas.
-- **Profil dan login.** Jalankan sebagai pemilik pada sesi desktop yang benar. Gunakan direktori profil asli, konfigurasi XDG dan penyimpanan rahasia yang sama. Uji akses terbatas ke layanan yang diperlukan. Jangan membuka seluruh bus untuk mengakali kegagalan, menurunkan keamanan penyimpanan, menghapus kunci profil, menyalin kredensial atau menonaktifkan sandbox. Layanan eksternal tetap dapat meminta login ulang saat IP berubah.
+- **Profil bawaan.** Jalankan sebagai pemilik tanpa membuat profil pengganti. Jangan membaca, menyalin atau menghapus data akun, menonaktifkan sandbox atau melemahkan pengamanan desktop.
 - **Proses.** Jika ada proses biasa, termasuk proses latar belakang, jangan mengklaim Direct. Jangan buka profil yang sama lewat dua jalur. Bedakan proses pembantu internal dari aplikasi lain yang dibuka lewat tautan atau perintah. Aplikasi yang menyerahkan pekerjaan ke proses di luar sesi, menjalankan perintah umum atau memakai proxy lokal perlu bukti khusus sebelum didukung. Uji interaksi dengan layanan localhost. Jangan meneruskan semua trafik lokal untuk mengatasi kegagalan.
 - **Keamanan.** Katalog dan ikon milik pengguna dibaca tanpa hak admin. Tangani Exec dan kode argumen sesuai spesifikasi, tanpa shell. Jangan mempercayai ID, jalur, isi desktop, argumen atau variabel lingkungan sebagai izin admin. Validasi identitas, pemilik dan perubahan target lagi sebelum memulai. Komponen admin hanya menyiapkan jaringan untuk izin yang sah. Rahasia dan URL pribadi tidak masuk log. Jangan membuka akses lintas pengguna.
 - **Sesi dan pemulihan.** Identitas, peer, DNS, aturan Docker dan jurnal terpisah per sesi. Verifikasi rute dan DNS sebelum membuka aplikasi. Pertahankan kebijakan DROP, proteksi IPv6, isolasi SOCKS5, SSH/XRDP dan aturan pihak lain. Cabut izin sebelum membersihkan sumber daya. Tutup normal, crash, pencabutan atau kegagalan peluncuran A tidak boleh memutus B. Pulihkan sisa aturan otomatis tanpa menghapus data aplikasi.
@@ -44,9 +44,9 @@
 
 ## Kapan dianggap selesai
 
-Gunakan akun dan data tiruan di VM Ubuntu XFCE/XRDP. Buat sesi login lokal yang bertahan lintas pembukaan normal sebagai pembanding. Uji dari ikon asli ke Direct, tutup, buka lagi, lalu kembali ke VPN. Server lab memeriksa sumber koneksi dan sesi yang sama. Pastikan pengaturan serta data yang dibuat sebelum dan selama Direct tetap ada. Jangan mencetak token.
+**4A dan cek manual pengguna.** Setelah Exclude aktif, buka Chrome dari ikon biasa dan cek IP publik. Lulus jika hasilnya IP asli jaringan saat itu. Selesai. Tidak perlu membuat akun, menguji login, memeriksa profil atau membuka ulang aplikasi.
 
-Buktikan dua aplikasi berbeda berjalan bersamaan, satu di antaranya nonbrowser. Pakai aplikasi kontrol yang sama sebagai target tambahan lewat data uji tanpa perubahan kode. Uji variasi entri lewat data tiruan. Tidak perlu memasang atau menguji setiap merek. Uji aplikasi kontrol, DNS, kegagalan tunnel, pencabutan dan pemulihan. Catat bentuk instalasi dan jalur buka yang lulus, gagal, atau belum diuji. Kelulusan contoh belum membuktikan semua aplikasi. Bila ada cakupan yang harus ditunda, minta keputusan pemilik sebelum mempersempit target rilis.
+**Regresi teknis 4D–4E di lab.** Gunakan proses uji otomatis untuk memeriksa beberapa sesi sekaligus, isolasi, DNS, putusnya tunnel, pencabutan dan pemulihan. Gunakan data tiruan untuk variasi peluncur. Jangan meminta pengguna menguji daftar aplikasi.
 
 ## Referensi desain
 

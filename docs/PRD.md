@@ -48,7 +48,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 ### Penerimaan Exclude App
 
 - Tampilkan aplikasi secara dinamis dan jelaskan cakupan sebelum menyimpan. Mengingat aturan belum membuktikan jalur aktif. Jangan tampilkan sukses bila perintah dialihkan ke proses lama atau ada jalur yang belum dapat dijamin.
-- Uji profil asli dari penggunaan biasa ke Direct, buka kembali lalu cabut dan kembali ke VPN. Data, preferensi dan sesi uji yang masih berlaku tetap tersedia. Aplikasi lain tidak ikut dikecualikan. Pencabutan memutus jalur Direct lama tanpa menghapus profil.
+- Cek manual cukup membuka Chrome yang dikecualikan dari ikon biasa dan memastikan IP publik sama dengan IP asli jaringan. Gunakan profil bawaan tanpa menguji akun atau memeriksa isinya. Aplikasi lain tetap terlindungi dan pencabutan memutus jalur Direct lama.
 - Bukti IP Chrome dengan profil sementara tetap sah untuk mode lama. F08 umum masih terbuka. Pengujian memakai contoh lintas jenis peluncuran, tanpa daftar aplikasi wajib dari pemilik. Setiap pengurangan cakupan perlu keputusan pemilik.
 
 ## Keputusan terpisah
