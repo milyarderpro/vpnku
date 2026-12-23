@@ -306,9 +306,11 @@ class NetworkTests(unittest.TestCase):
         token = "b" * 32
         guard = main_guard.Guard(("eth0",), (), True, False, (IP + "/32",), NAME, True)
         entries = [{"chain": {"name": "owner_" + token}}]
+        dns_entries = [{"chain": {"name": "owner_" + token}}]
         for chain, rules in main_guard._rules(guard, 7).items():
+            table_entries = dns_entries if chain == "dns_output" else entries
             kind, hook, priority, policy = main_guard.HOOKS[chain]
-            entries.append(
+            table_entries.append(
                 {
                     "chain": {
                         "name": chain,
@@ -320,10 +322,12 @@ class NetworkTests(unittest.TestCase):
                 }
             )
             for rule in rules:
-                entries.append({"rule": {"chain": chain, "expr": [{"match": rule}]}})
-        expected = json.loads(json.dumps(entries))
+                table_entries.append({"rule": {"chain": chain, "expr": [{"match": rule}]}})
+        expected = json.loads(json.dumps(entries + dns_entries))
         with (
-            patch.object(main_guard, "_table", return_value=entries),
+            patch.object(main_guard, "_table", side_effect={
+                main_guard.TABLE: entries, main_guard.DNS_TABLE: dns_entries,
+            }.get),
             patch.object(main_guard, "_reference", return_value=expected),
         ):
             self.assertTrue(main_guard.protected(guard, token, 7))

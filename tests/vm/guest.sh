@@ -131,6 +131,7 @@ lan_dns() {
     if [[ $1 == blocked ]]; then
         test ! -e /sys/class/net/vpmmain0
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
+        nft list table inet vpn_manager_dns >/dev/null
     fi
     python3 - "$device" "$1" <<'PY'
 import errno
@@ -145,8 +146,8 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
     try:
         client.sendto(query, ("10.0.2.2", 53))
     except OSError as error:
-        assert expected == "blocked" and error.errno == errno.ENETUNREACH, error
-        print("Bound LAN DNS send reached the unreachable routing rule")
+        assert expected == "blocked" and error.errno == errno.EPERM, error
+        print("Output firewall rejected the bound LAN DNS send")
     else:
         assert expected == "open", "Bound LAN DNS query was sent"
         reply, peer = client.recvfrom(512)
@@ -173,7 +174,7 @@ case "$1" in
         systemctl is-active --quiet nftables.service
         nft list table inet vpn_lab_external >/dev/null
         test ! -e "$state"
-        nft list tables | if grep -F 'table inet vpn_manager_main'; then exit 1; fi
+        nft list tables | if grep -E 'table inet vpn_manager_(main|dns)$'; then exit 1; fi
         # Changes here are only for the disposable guest.
         systemctl disable --now nftables.service
         ufw allow from 10.0.2.0/24 to any port 22 proto tcp
@@ -191,6 +192,7 @@ case "$1" in
         ufw reload
         ufw_ready
         nft list table inet vpn_manager_main >/dev/null
+        nft list table inet vpn_manager_dns >/dev/null
         ;;
     public-gateway-add)
         device=$(uplink)
@@ -237,7 +239,7 @@ case "$1" in
     firewall-failed)
         systemctl is-active --quiet nftables.service
         nft list table inet vpn_lab_external >/dev/null
-        nft list tables | if grep -F 'table inet vpn_manager_main'; then exit 1; fi
+        nft list tables | if grep -E 'table inet vpn_manager_(main|dns)$'; then exit 1; fi
         systemctl is-failed --quiet "$guard"
         systemctl is-active --quiet serial-getty@ttyS0
         ! systemctl is-active --quiet systemd-networkd || exit 1
@@ -408,6 +410,7 @@ UNIT
         test ! -e "$state"
         test ! -e /var/lib/vpn-manager/recovery.json
         if nft list table inet vpn_manager_main >/dev/null 2>&1; then exit 1; fi
+        if nft list table inet vpn_manager_dns >/dev/null 2>&1; then exit 1; fi
         for family in -4 -6; do
             if ip "$family" rule show | grep -E '^(5100|511[1-9]|512[0-4]|32756|32757|32758|32760|32761|32762):'; then exit 1; fi
         done

@@ -43,19 +43,26 @@ class GuardTests(unittest.TestCase):
     def setUp(self):
         self.guard = main_guard.Guard(("eth0", "eth1"), (), True, False)
         self.token = "a" * 32
-        table = {"family": "inet", "name": main_guard.TABLE}
-        base = {"family": "inet", "table": main_guard.TABLE}
-        self.entries = [{"table": table}, {"chain": {**base, "name": "owner_" + self.token}}]
+        self.tables = {
+            name: [
+                {"table": {"family": "inet", "name": name}},
+                {"chain": {"family": "inet", "table": name, "name": "owner_" + self.token}},
+            ]
+            for name in (main_guard.TABLE, main_guard.DNS_TABLE)
+        }
         self.rules = {}
         for name, lines in main_guard._rules(self.guard, 7).items():
+            table = main_guard.DNS_TABLE if name == "dns_output" else main_guard.TABLE
+            base = {"family": "inet", "table": table}
             kind, hook, priority, policy = main_guard.HOOKS[name]
-            self.entries.append({"chain": {
+            self.tables[table].append({"chain": {
                 **base, "name": name, "type": kind, "hook": hook,
                 "prio": priority, "policy": policy,
             }})
             rules = [{**base, "chain": name, "expr": [{"accept": None}]} for _ in lines]
             self.rules[name] = rules
-            self.entries.extend({"rule": rule} for rule in rules)
+            self.tables[table].extend({"rule": rule} for rule in rules)
+        self.entries = [entry for table in self.tables.values() for entry in table]
         self.output = self.rules["host_output"]
         self.output[3]["expr"] = [
             {"match": {"op": "==", "left": {"payload": {"protocol": "udp", "field": "dport"}},
@@ -67,19 +74,19 @@ class GuardTests(unittest.TestCase):
         self.run = self.enterContext(patch.object(
             main_guard, "run", return_value=CompletedProcess([], 0, data, b""),
         ))
-        self.enterContext(patch.object(main_guard, "_table", return_value=self.entries))
+        self.enterContext(patch.object(main_guard, "_table", side_effect=self.tables.get))
 
     def protected(self):
         return main_guard.protected(self.guard, self.token, 7)
 
     @patch.object(main_guard, "_delete_devices")
-    @patch.object(main_guard, "_present", return_value=False)
+    @patch.object(main_guard, "_owned_tables", return_value=[])
     @patch.object(main_guard, "_policy")
     @patch.object(main_guard, "_local_policy")
     @patch.object(main_guard, "_discard_device")
     @patch.object(main_guard, "_boot_gateways")
     def test_release_removes_owned_policy_when_firewall_is_absent(
-        self, gateways, discard, local, policy, _present, delete,
+        self, gateways, discard, local, policy, _owned_tables, delete,
     ):
         self.run.reset_mock()
         main_guard.release(self.guard, self.token)
@@ -199,7 +206,7 @@ class GuardTests(unittest.TestCase):
 
     def test_equal_count_does_not_hide_rule_changes(self):
         for chain, pos in (("host_output", 3), ("host_input", 1),
-                           ("bridge_forward", 0), ("bridge_post", 0)):
+                           ("bridge_forward", 0), ("bridge_post", 0), ("dns_output", 3)):
             with self.subTest(chain=chain):
                 rule = self.rules[chain][pos]
                 original = rule["expr"]
@@ -239,6 +246,11 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(self.protected())
         self.run.side_effect = VpnError("No namespace")
         self.assertFalse(self.protected())
+
+    def test_missing_either_table_is_not_protection(self):
+        for name in (main_guard.TABLE, main_guard.DNS_TABLE):
+            with self.subTest(name=name), patch.dict(self.tables, {name: None}):
+                self.assertFalse(self.protected())
 
     def test_changed_guard_prevents_verified_connection(self):
         self.output[3]["expr"] = [{"accept": None}]

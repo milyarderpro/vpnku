@@ -14,7 +14,7 @@ from vpn_manager.linux.commands import run
 from vpn_manager.wg_config import WireGuardConfig
 
 DEVICE = "vpmmain0"
-TABLE = "vpn_manager_main"
+TABLE, DNS_TABLE = main_network.MAIN_FIREWALL_TABLES
 ROUTE_TABLE = "51842"
 LAN_TABLE = "51843"
 BRIDGE_TABLE = "51844"
@@ -33,6 +33,7 @@ DNS_ROUTE_RULES = {
     for priority, (number, port) in enumerate(DNS_PORTS, start)
 }
 IP_PROTOCOL_NAMES = {6: "tcp", 17: "udp"}
+DNS_DROPS = ('udp dport { 53, 853, 5353, 5355 } drop', 'tcp dport { 53, 853, 5355 } drop')
 ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
     ("pref", "32756", "iif", "lo", "lookup", LAN_TABLE),
@@ -51,6 +52,7 @@ HOOKS = {
     "host_input": ("filter", "input", 100, "accept"),
     "bridge_forward": ("filter", "forward", 100, "drop"),
     "bridge_post": ("nat", "postrouting", 95, "accept"),
+    "dns_output": ("filter", "output", 99, "accept"),
 }
 
 
@@ -106,11 +108,15 @@ def prepare(uplinks: tuple[str, ...], *, tailscale: bool, ipv6: bool) -> Guard:
 
 def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     devices = "{ " + ", ".join(f'"{name}"' for name in guard.uplinks) + " }"
+    transport = f"oifname {devices} meta mark {wireguard.TRANSPORT_MARK} meta l4proto udp"
     output = [
         'oifname "lo" accept',
-        (f'oifname {devices} meta mark {wireguard.TRANSPORT_MARK} meta l4proto udp '
-         'ct mark set ct mark | 0x40000000 accept'),
+        f"{transport} ct mark set ct mark | 0x40000000 accept",
     ]
+    # IPv4 can synthesize a link route when a device-bound socket gets a FIB
+    # error. Check the actual output device in an independent table so losing
+    # the main table still cannot send system DNS over the underlay.
+    dns_output = ['oifname "lo" accept', f"{transport} accept"]
     inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
     forward = []
     nat = []
@@ -158,6 +164,7 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     if index is not None:
         family = "" if guard.ipv6 else "meta nfproto ipv4 "
         output.append(f"{family}oif {index} accept")
+        dns_output.append(f"{family}oif {index} accept")
         inbound.append(f"{family}iif {index} accept")
         forward.extend((
             f'{family}meta iifkind "bridge" oif {index} accept',
@@ -165,7 +172,8 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         ))
         nat.append(f'{family}meta iifkind "bridge" oif {index} masquerade')
     # Physical and mesh exceptions must never carry generic DNS queries.
-    output.extend(('udp dport { 53, 853, 5353, 5355 } drop', 'tcp dport { 53, 853, 5355 } drop'))
+    output.extend(DNS_DROPS)
+    dns_output.extend(DNS_DROPS)
     if guard.tailscale:
         for proto, net in zip(("ip", "ip6"), TAIL_NETWORKS, strict=True):
             output.append(f'oifname "tailscale0" {proto} daddr {net} accept')
@@ -192,7 +200,7 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         f"iifname {devices} ct direction reply drop",
     ))
     return {"host_output": output, "host_input": inbound,
-            "bridge_forward": forward, "bridge_post": nat}
+            "bridge_forward": forward, "bridge_post": nat, "dns_output": dns_output}
 
 
 def _ownership(token: str) -> str:
@@ -201,41 +209,47 @@ def _ownership(token: str) -> str:
     return "owner_" + token
 
 
-def _table() -> list[dict[str, Any]] | None:
-    return main_network.nft_objects(["-n", "list", "table", "inet", TABLE])
+def _table(name: str) -> list[dict[str, Any]] | None:
+    return main_network.nft_objects(["-n", "list", "table", "inet", name])
 
 
-def _owned(objects: list[dict[str, Any]], token: str) -> bool:
-    return any(item.get("chain", {}).get("name") == _ownership(token) for item in objects)
+def _owned(objects: list[dict[str, Any]] | None, token: str) -> bool:
+    return any(item.get("chain", {}).get("name") == _ownership(token) for item in objects or ())
 
 
-def _present() -> bool:
+def _owned_tables(token: str) -> list[str]:
     objects = main_network.nft_objects(["list", "tables"])
     if objects is None:
         raise VpnError("Main VPN firewall ownership could not be checked.")
-    return any(item.get("table", {}).get("family") == "inet"
-               and item["table"].get("name") == TABLE for item in objects)
+    present = {item["table"].get("name") for item in objects
+               if item.get("table", {}).get("family") == "inet"}
+    owned = []
+    for name in (TABLE, DNS_TABLE):
+        if name not in present:
+            continue
+        if not _owned(_table(name), token):
+            raise VpnError("A main VPN firewall table is owned by another configuration.")
+        owned.append(name)
+    return owned
 
 
-def _create_table(guard: Guard, token: str, index: int | None) -> list[str]:
-    commands = [f"create table inet {TABLE}", f"add chain inet {TABLE} {_ownership(token)}"]
+def _create_tables(guard: Guard, token: str, index: int | None) -> list[str]:
+    commands = []
+    for name in (TABLE, DNS_TABLE):
+        commands.extend((f"create table inet {name}", f"add chain inet {name} {_ownership(token)}"))
     for chain, rules in _rules(guard, index).items():
+        name = DNS_TABLE if chain == "dns_output" else TABLE
         kind, hook, priority, policy = HOOKS[chain]
-        commands.append(f"add chain inet {TABLE} {chain} "
+        commands.append(f"add chain inet {name} {chain} "
                         f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}")
-        commands.extend(f"add rule inet {TABLE} {chain} {rule}" for rule in rules)
+        commands.extend(f"add rule inet {name} {chain} {rule}" for rule in rules)
     return commands
 
 
 def firewall(guard: Guard, token: str, index: int | None = None) -> None:
-    """Replace the app table in a single nft transaction."""
-    commands = []
-    if _present():
-        current = _table()
-        if current is None or not _owned(current, token):
-            raise VpnError("The main VPN firewall table is owned by another configuration.")
-        commands.append(f"delete table inet {TABLE}")
-    commands.extend(_create_table(guard, token, index))
+    """Replace the app tables in a single nft transaction."""
+    commands = [f"delete table inet {name}" for name in _owned_tables(token)]
+    commands.extend(_create_tables(guard, token, index))
     run(["nft", "-f", "-"], data=("\n".join(commands) + "\n").encode("ascii"))
     if not protected(guard, token, index):
         raise VpnError("Main VPN firewall could not be verified.")
@@ -244,8 +258,8 @@ def firewall(guard: Guard, token: str, index: int | None = None) -> None:
 def _reference(guard: Guard, token: str, index: int | None) -> list[dict[str, Any]]:
     # Let the same nft/kernel pair compile and list the intended rules. Never
     # install a second policy in the host namespace or trust a live snapshot.
-    script = f"nft -f - && exec nft -jn list table inet {TABLE}"
-    batch = "\n".join(_create_table(guard, token, index)) + "\n"
+    script = "nft -f - && exec nft -jn list ruleset"
+    batch = "\n".join(_create_tables(guard, token, index)) + "\n"
     result = run(["unshare", "--net", "sh", "-c", script], data=batch.encode("ascii"))
     if result.stderr:
         raise ValueError("Unexpected nft diagnostic")
@@ -312,9 +326,12 @@ def _live_policy(objects: list[dict[str, Any]], index: int | None) -> list[dict[
 
 def protected(guard: Guard, token: str, index: int | None) -> bool:
     try:
-        objects = _table()
-        if not objects or not _owned(objects, token):
-            return False
+        objects = []
+        for name in (TABLE, DNS_TABLE):
+            items = _table(name)
+            if not items or not _owned(items, token):
+                return False
+            objects.extend(items)
         chains = {item["chain"]["name"]: item["chain"] for item in objects if "chain" in item}
         for name, rules in _rules(guard, index).items():
             chain = chains[name]
@@ -647,15 +664,12 @@ def disconnect(guard: Guard, token: str) -> None:
 
 
 def release(guard: Guard, token: str) -> None:
-    present = _present()
-    if present:
-        current = _table()
-        if current is None or not _owned(current, token):
-            raise VpnError("The main VPN firewall table is owned by another configuration.")
+    owned = _owned_tables(token)
     _delete_devices(token)
     _policy(remove=True)
     _boot_gateways(guard, remove=True)
     _local_policy(guard, guard, remove=True)
     _discard_device(token, remove=True)
-    if present:
-        run(["nft", "delete", "table", "inet", TABLE])
+    if owned:
+        batch = "\n".join(f"delete table inet {name}" for name in owned) + "\n"
+        run(["nft", "-f", "-"], data=batch.encode("ascii"))

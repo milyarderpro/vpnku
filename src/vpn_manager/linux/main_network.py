@@ -15,6 +15,7 @@ TAIL_RULES = {5210: ("table", "main"), 5230: ("table", "default"),
               5250: ("action", "unreachable"), 5270: ("table", "52")}
 ADMIN_PROCESSES = re.compile(r'"(?:sshd(?:-[a-z]+)?|xrdp(?:-sesman)?)"')
 STANDARD_RULES = {("local", 0), ("main", 32766), ("default", 32767)}
+MAIN_FIREWALL_TABLES = ("vpn_manager_main", "vpn_manager_dns")
 LAN_NETWORKS = tuple(map(ip_network, (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
     "fc00::/7", "fe80::/10",
@@ -271,7 +272,7 @@ def firewall_state() -> str:
     for entry in entries:
         if "flowtable" in entry:
             return "unverified"
-        if entry.get("table", {}).get("name") in {"vpn_manager", "vpn_manager_main"}:
+        if entry.get("table", {}).get("name") in ("vpn_manager", *MAIN_FIREWALL_TABLES):
             return "conflict"
     for path in LEGACY_TABLES:
         try:
