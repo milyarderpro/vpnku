@@ -247,15 +247,18 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         "Exec=/usr/bin/xmessage -name vpn-lab-viewer VPN lab\n",
     )
     chrome = "google-chrome.desktop"
+    policy = Path("/etc/opt/chrome/policies/managed/vpn-lab.json")
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    policy.write_text(json.dumps({
+        "BrowserSignin": 0, "DefaultBrowserSettingEnabled": False,
+        "PromotionalTabsEnabled": False,
+    }))
     ids = {}
     try:
         for app in (toy, chrome):
             rules = lab.vpn("exclude", "add", "app", app)["exclusions"]
             ids[app] = str(rules[-1]["id"])
-            # Launch the ordinary desktop entry and wait for the browser window,
-            # which may follow transient startup windows sharing the same PID.
-            url = ["https://direct.ipify.org/chrome-lab"] if app == chrome else []
-            lab.command("gtk-launch", app.removesuffix(".desktop"), *url)
+            lab.command("gtk-launch", app.removesuffix(".desktop"))
             managed_session(app)
             wait_for(
                 lambda: lab.command("vpn", "exclude", "list", "--json", check=False).returncode == 0,
@@ -269,14 +272,32 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             assert process.stat().st_uid == lab.uid
             assert (process / "ns/net").stat().st_ino == Path("/run/netns", name).stat().st_ino
             assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
-        title = r"VPN lab host 9[.]9[.]9[.]9"
-        window = wait_for(
-            lambda: next(iter(lab.command(
+        def browser_window():
+            matching = lab.command(
                 "xdotool", "search", "--all", "--onlyvisible", "--pid", str(browser_pid),
-                "--name", title, check=False,
-            ).stdout.splitlines()), None),
-            "Chrome from the installed desktop entry did not display the lab underlay IP",
-        )
+                "--class", "google-chrome", check=False,
+            ).stdout.splitlines()
+            for candidate in matching:
+                title = lab.command("xdotool", "getwindowname", candidate, check=False).stdout
+                if "Google Chrome" in title or title.startswith("New Tab"):
+                    return candidate
+            return None
+
+        try:
+            window = wait_for(browser_window, "No Chrome browser window from the XFCE launcher", 30)
+            lab.visit(window, "direct", "VPN lab host 9.9.9.9")
+        except (AssertionError, subprocess.CalledProcessError):
+            for candidate in lab.command(
+                "xdotool", "search", "--onlyvisible", "--pid", str(browser_pid), check=False,
+            ).stdout.splitlines()[:5]:
+                props = lab.command("xprop", "-id", candidate, "WM_CLASS", "WM_NAME", check=False)
+                print(props.stdout.strip(), flush=True)
+            probe = subprocess.run([
+                "nsenter", "-t", str(browser_pid), "-m", "-n", "--",
+                "curl", "-qfsS", "--max-time", "4", "https://direct.ipify.org/",
+            ], check=False, capture_output=True, text=True, timeout=6)
+            print(f"Browser namespace HTTPS probe exit: {probe.returncode}", flush=True)
+            raise
         lab.verify_proxies()
         lab.vpn("exclude", "disable", ids[toy])
         assert not namespace.resources_present(viewer) and not Path("/proc", str(viewer_pid)).exists()
@@ -292,6 +313,7 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         for identifier in ids.values():
             lab.vpn("exclude", "remove", identifier)
         desktop.unlink()
+        policy.unlink()
 
 
 def main() -> None:
