@@ -11,7 +11,7 @@ from unittest.mock import patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
-from vpn_manager.linux import commands, inspection, main_network, namespace
+from vpn_manager.linux import commands, inspection, main_guard, main_network, namespace, systemd
 from vpn_manager.services.profiles import ProfileStore
 
 RULES = [
@@ -30,6 +30,10 @@ TAILSCALE = (
 NFTABLES_SERVICE = (
     "systemctl", "show", "--property=LoadState,ActiveState,UnitFileState", "nftables.service",
 )
+BOOT_REQUIRES = ("systemctl", "show", "--property=Requires", "--value", "network-pre.target")
+BOOT_ENABLED = ("systemctl", "is-enabled", "--quiet", systemd.RECOVERY_BOOT_UNIT)
+RESOLVED = ("systemctl", "show", "--property=ActiveState", "--value", "systemd-resolved.service")
+PROXY_MARK = ("ip", "netns", "exec", "vpm-proxy", "wg", "show", "vpm-proxy", "fwmark")
 ENDPOINT = ("ip", "-j", "-4", "route", "get", "fibmatch", "198.51.100.10")
 DEFAULT_ROUTE = {"dst": "default", "dev": "test-eth", "gateway": "10.0.2.1"}
 LAN_ROUTE = {"dst": "10.0.2.0/24", "dev": "test-eth", "protocol": "kernel", "scope": "link"}
@@ -59,6 +63,21 @@ class MainPreviewTests(unittest.TestCase):
         ))
         self.enterContext(patch.object(inspection, "RESOLVER_FILE", self.resolver))
         self.enterContext(patch.object(main_network, "LEGACY_TABLES", (self.workspace / "legacy",)))
+        units = self.workspace / "units"
+        units.mkdir()
+        guard = units / systemd.RECOVERY_BOOT_UNIT
+        guard.touch()
+        for manager in ("NetworkManager", "systemd-networkd"):
+            directory = units / f"{manager}.service.requires"
+            directory.mkdir()
+            (directory / guard.name).symlink_to(guard)
+        self.enterContext(patch.object(systemd, "UNIT_DIR", units))
+        self.rp_filter = self.workspace / "rp_filter"
+        for name in ("all", "test-eth"):
+            directory = self.rp_filter / name
+            directory.mkdir(parents=True)
+            (directory / "rp_filter").write_text("2\n", encoding="ascii")
+        self.enterContext(patch.object(main_guard, "RP_FILTER_DIR", self.rp_filter))
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(admin.os, "geteuid", return_value=0))
         self.enterContext(patch.dict("os.environ", {"SUDO_UID": "1000"}))
@@ -82,11 +101,14 @@ class MainPreviewTests(unittest.TestCase):
             TAILSCALE: "",
             NFTABLES_SERVICE: "LoadState=not-found\nActiveState=inactive",
             ENDPOINT: [DEFAULT_ROUTE],
+            BOOT_REQUIRES: systemd.RECOVERY_BOOT_UNIT,
+            BOOT_ENABLED: "",
+            RESOLVED: "active",
         }
 
     def run_command(self, arguments, **kwargs):
         self.assertIn(tuple(arguments), self.responses)
-        self.assertLessEqual(kwargs["timeout"], 3)
+        self.assertLessEqual(kwargs["timeout"], 10)
         output = self.responses[tuple(arguments)]
         if output is None:
             return CompletedProcess(arguments, 1, b"", b"private diagnostic")
@@ -299,6 +321,39 @@ class MainPreviewTests(unittest.TestCase):
             "LoadState=masked\nActiveState=inactive\nUnitFileState=masked"
         )
         self.assertEqual(self.run_cli()["checks"]["firewall"], "compatible")
+
+    def test_reports_other_preconditions_while_nftables_is_still_disabled(self):
+        self.responses[NFTABLES_SERVICE] = (
+            "LoadState=loaded\nActiveState=inactive\nUnitFileState=disabled"
+        )
+        self.responses[FIREWALL] = {"nftables": [{"flowtable": {"name": "fast"}}]}
+        self.responses[BOOT_REQUIRES] = ""
+        self.resolver.write_text("nameserver 127.0.0.54\n", encoding="ascii")
+        (self.rp_filter / "all" / "rp_filter").write_text("1\n", encoding="ascii")
+        (self.rp_filter / "test-eth" / "rp_filter").write_text("1\n", encoding="ascii")
+        namespace.NETNS_DIR.mkdir()
+        proxy = namespace.NETNS_DIR / "vpm-proxy"
+        proxy.touch()
+        config.write_json(self.runtime / "vpm-proxy.json", {"namespace": proxy.stat().st_ino})
+        self.responses[PROXY_MARK] = "off"
+        report = self.run_cli(code=1)
+        self.assertEqual(report["checks"]["firewall"], "service_unsupported")
+        self.assertEqual(report["checks"]["firewall_rules"], "unverified")
+        self.assertEqual(
+            {reason["check"] for reason in report["reasons"]},
+            {"firewall", "firewall_rules", "recovery_boot", "dns_stub", "proxy_transport",
+             "guard"},
+        )
+
+    def test_disabled_boot_guard_refuses_preview_and_apply(self):
+        self.responses[BOOT_ENABLED] = None
+        preview = self.run_cli(code=1)
+        self.assertEqual(preview["checks"]["recovery_boot"], "blocked")
+        self.assertEqual(len(preview["reasons"]), 1)
+        applied, code = self.call_admin(["main", "primary", "--apply", "--json"], None)
+        self.assertEqual(code, 1)
+        self.assertEqual(applied["message"], preview["reasons"][0]["message"])
+        self.assertFalse((self.state / "recovery.json").exists())
 
     def test_missing_and_malformed_observations_are_blockers(self):
         self.resolver.unlink()

@@ -3,8 +3,8 @@ from typing import Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import main_guard, main_network, namespace
-from vpn_manager.linux.inspection import dns_state
+from vpn_manager.linux import inspection, main_guard, main_network, namespace, systemd, wireguard
+from vpn_manager.linux.commands import run
 from vpn_manager.services import connections, exclusions, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
@@ -25,6 +25,11 @@ BLOCKERS = {
     "firewall": {
         "unknown": "Host firewall tables or service could not be checked.",
         "service_unsupported": "A startable or active nftables.service is unsupported.",
+        "conflict": "A VPN Manager table already exists in the host firewall.",
+        "unverified": "Compatibility with existing host firewall tables is unknown.",
+    },
+    "firewall_rules": {
+        "unknown": "Host firewall rules could not be checked.",
         "conflict": "A VPN Manager table already exists in the host firewall.",
         "unverified": "Compatibility with existing host firewall tables is unknown.",
     },
@@ -52,7 +57,7 @@ class Host:
     local: tuple[tuple[str, str], ...] = ()
 
 
-def inspect(profile: Profile) -> Host:
+def inspect(profile: Profile, *, preview: bool = False) -> Host:
     links = main_network.host_links()
     if links is not None and main_guard.DEVICE in links:
         raise VpnError("The main VPN interface name is already in use.")
@@ -80,15 +85,18 @@ def inspect(profile: Profile) -> Host:
         kind in tunnels for name, kind in links.items() if name != "tailscale0" or not tailscale
     ):
         link_state = "conflict"
+    firewall = main_network.nftables_service_state()
     checks = {
         "host_routes": routes,
         "endpoint": main_network.endpoint_state(wireguard.endpoint_host, uplink_v4, uplink_v6),
-        "dns": dns_state(),
-        "firewall": main_network.firewall_state(),
+        "dns": inspection.dns_state(),
+        "firewall": main_network.firewall_rules_state() if firewall == "compatible" else firewall,
         "links": link_state,
         "ssh": main_network.admin_access(trusted, tailscale=tailscale),
         "tailscale": tail_state,
     }
+    if preview and firewall != "compatible":
+        checks["firewall_rules"] = main_network.firewall_rules_state()
     return Host(checks, (uplink_v4, uplink_v6), links, tailscale, local)
 
 
@@ -109,6 +117,36 @@ def candidate(name: str, store: ProfileStore) -> Profile:
     if namespace.resources_present(device) or connections.requested(profile.name):
         raise VpnError("The selected profile already has network resources or a marker.")
     return profile
+
+
+def require_resolved_stub() -> None:
+    try:
+        resolver = inspection.RESOLVER_FILE.read_text(encoding="ascii")
+    except (OSError, UnicodeError):
+        resolver = ""
+    servers = [parts[1:] for line in resolver.splitlines()
+               if (parts := line.split()) and parts[0] == "nameserver"]
+    if servers != [["127.0.0.53"]] or (
+        systemd.service_state("systemd-resolved.service") != "active"
+    ):
+        raise VpnError("Main VPN requires the systemd-resolved local stub.")
+
+
+def verify_proxy_transport(profiles: list[Profile]) -> None:
+    for profile in profiles:
+        name = resource_name(profile.name)
+        if not namespace.namespace_exists(name):
+            continue
+        result = run(["ip", "netns", "exec", name, "wg", "show", name, "fwmark"])
+        if result.stdout.strip() != wireguard.TRANSPORT_MARK.encode("ascii"):
+            raise VpnError(f"{profile.name} uses legacy WireGuard transport. Reconnect it first.")
+
+
+def prepare_guard(profile: Profile, host: Host) -> main_guard.Guard:
+    uplinks = tuple(sorted({device for device in host.uplinks if device}))
+    if not uplinks:
+        raise VpnError("Main VPN requires a verified physical uplink.")
+    return main_guard.prepare(uplinks, tailscale=host.tailscale, ipv6=profile.wireguard.has_ipv6)
 
 
 def _impact(
@@ -147,24 +185,43 @@ def _impact(
 
 def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
     """Build a hypothetical impact report. All observations are local and read-only."""
+    from vpn_manager.services import main_vpn
+
     with config.change_lock(config.LOCK_FILE, shared=True, create=False):
-        profile = candidate(name, store)
-        profiles = store.list()
         with recovery.preview_guard() as recovery_marker:
             if recovery_marker:
                 raise BusyError("A recovery journal or test marker exists. Review local recovery.")
+            main_vpn.require_unconfigured()
+            profile = candidate(name, store)
+            profiles = store.list()
             rules = exclusions.load()
-            host = inspect(profile)
+            host = inspect(profile, preview=True)
             if host.links is not None and resource_name(profile.name) in host.links:
                 raise VpnError("The selected profile interface name is already in use.")
-    reasons = blockers(host.checks)
+            checks = host.checks.copy()
+            reasons = blockers(checks)
+            prerequisites = {
+                "recovery_boot": systemd.require_main_boot_guard,
+                "dns_stub": require_resolved_stub,
+                "proxy_transport": lambda: verify_proxy_transport(profiles),
+            }
+            if checks["host_routes"] == "standard":
+                prerequisites["guard"] = lambda: prepare_guard(profile, host)
+            for check, observe in prerequisites.items():
+                try:
+                    observe()
+                except VpnError as error:
+                    checks[check] = "blocked"
+                    reasons.append({"check": check, "state": "blocked", "message": str(error)})
+                else:
+                    checks[check] = "ready"
     warning = recovery.EMERGENCY_WARNING
+    endpoint = profile.wireguard.endpoint_host
+    if checks["endpoint"] == "hostname":
+        endpoint = None
+        warning += " The hostname will be resolved and its route checked before activation."
     if destinations := rules.destinations():
         warning += f" {len(destinations)} saved Direct destination(s) will use your real IP."
-        endpoint = profile.wireguard.endpoint_host
-        if host.checks["endpoint"] == "hostname":
-            endpoint = None
-            warning += " Endpoint address conflicts will be checked during activation."
         try:
             exclusions.check_profile(rules, profile, endpoint, host.local,
                                      tuple(dev for dev in host.uplinks if dev))
@@ -177,7 +234,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
         "impact": _impact(
             profile, host.checks, host.links, sum(item.port is not None for item in profiles)
         ),
-        "checks": host.checks,
+        "checks": checks,
         "warning": warning,
         "reasons": reasons,
     }, int(bool(reasons))

@@ -39,8 +39,8 @@ class MainVPNTests(unittest.TestCase):
         self.enterContext(patch.object(
             main_vpn.main_network, "nftables_service_state", return_value="compatible",
         ))
-        self.enterContext(patch.object(main_vpn, "_resolved_ready", return_value=True))
-        self.enterContext(patch.object(main_vpn, "_verify_proxy_transport"))
+        self.enterContext(patch.object(main_preview, "require_resolved_stub"))
+        self.enterContext(patch.object(main_preview, "verify_proxy_transport"))
         self.guard = main_guard.Guard(("eth-test",), (), False, False)
         self.enterContext(patch.object(main_guard, "prepare", return_value=self.guard))
         self.resolve = self.enterContext(patch.object(

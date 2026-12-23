@@ -46,6 +46,7 @@ ROUTE_RULES = (
 LEGACY_RULE = ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0")
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 TOKEN = re.compile(r"[0-9a-f]{32}")
+RP_FILTER_DIR = Path("/proc/sys/net/ipv4/conf")
 TAIL_NETWORKS = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
 HOOKS = {
     "host_output": ("filter", "output", 100, "drop"),
@@ -92,12 +93,13 @@ def local_routes() -> tuple[tuple[str, str], ...]:
 
 
 def prepare(uplinks: tuple[str, ...], *, tailscale: bool, ipv6: bool) -> Guard:
-    guard = Guard(uplinks, local_routes(), tailscale, ipv6)
+    try:
+        guard = Guard(uplinks, local_routes(), tailscale, ipv6)
+    except ValueError:
+        raise VpnError("Local routes or uplink names are unsupported.") from None
     for device in uplinks:
         try:
-            if not Path("/proc/sys/net/ipv4/conf", device, "rp_filter").exists():
-                raise OSError
-            reverse_filter = max(int(Path("/proc/sys/net/ipv4/conf", scope, "rp_filter")
+            reverse_filter = max(int((RP_FILTER_DIR / scope / "rp_filter")
                                      .read_text(encoding="ascii")) for scope in ("all", device))
         except (OSError, ValueError):
             raise VpnError("Uplink reverse-path filtering could not be checked.") from None

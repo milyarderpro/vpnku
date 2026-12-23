@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 08, aktivasi diblokir.** [Pratinjau](#08-verifikasi-sebelum-aktivasi-vpn-utama) menolak kondisi layanan firewall. Biarkan `vpnmain` mati. Sesi X11 terkonfirmasi. Berikutnya verifikasi firewall dan akses Tailscale di VPS uji terpisah.
+**Posisi sekarang · Tahap 08.** Unit nftables dan recovery boot di VPS memerlukan persiapan. Lab UFW aktif dan nonaktif sudah lulus. VPN utama tetap menunggu bukti akses Tailscale nyata. [Pratinjau dan batas aktivasi](#08-verifikasi-sebelum-aktivasi-vpn-utama)
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -71,17 +71,18 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 - [x] Pratinjau awal `vpn main vpnmain --dry-run` selesai dengan hasil `Preview blocked`. VPN Manager mendeteksi `nftables.service` aktif atau masih bisa dijalankan. Tidak ada perubahan jaringan.
 - [x] Inventaris awal · `sudo nft list tables` menampilkan `filter`, `nat` dan `mangle` untuk IPv4 dan IPv6. Nama tabel saja belum menunjukkan isi aturan atau konflik iptables lama.
 - [x] `iptables v1.8.10 (nf_tables)` terkonfirmasi. Pemeriksaan tabel lama tidak menampilkan `mangle`. Karena pesan galat disembunyikan, hasil kosong belum memastikan kedua berkas bisa dibaca. Pratinjau berhenti di pemeriksaan layanan sebelum memeriksa aturan.
-- [ ] Verifikasi kompatibilitas firewall di VPS uji mengikuti [panduan firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Di VPS target, UFW inactive dan `nftables.service` loaded, inactive, disabled. Baris 3 `/etc/nftables.conf` berisi `flush ruleset`. Belum ada bukti perintah tersebut dijalankan. Lab sebelumnya memakai UFW aktif. Jangan mengubah UFW atau melakukan mask otomatis. Pastikan pratinjau target lulus sebelum aktivasi.
+- [x] PR #7 membuktikan mask permanen, boot dan pemulihan untuk UFW aktif maupun nonaktif. Di VPS target, UFW inactive, `nftables.service` loaded/inactive/disabled dan `/etc/nftables.conf` memuat `flush ruleset`. [Bukti lab](TESTING.md#firewall-ufw-pr-7)
+- [ ] Cek semua penghalang sebelum mengubah unit. Pastikan VPS tidak bergantung pada `nftables.service`, catat keadaan awal, dan ikuti langkah mask serta enable recovery boot dari konsol setelah syarat aktivasi dipenuhi. [Persiapan dan cara membatalkan](QUICK_START.md#persiapan-vps-dari-konsol)
 - [x] Terminal XFCE melalui Remmina menunjukkan `x11 :10.0`. Format DISPLAY didukung. Peluncuran aplikasi Direct masih perlu diuji.
 - [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
-- [ ] Uji Direct sesuai Tahap 10 di VPS uji sebelum rilis. Pastikan topologi dan pratinjau target sesuai kondisi yang sudah diuji.
+- [ ] Gunakan bukti lab untuk Direct IP dan subnet. Untuk Direct aplikasi, buktikan aplikasi native yang akan dipakai dengan sesi XFCE dan kebijakan forwarding yang mewakili target. [Verifikasi Direct](QUICK_START.md#7-direct-di-vm-uji)
 - [ ] Dapatkan persetujuan khusus pemilik untuk aktivasi produksi sesuai [PRD](PRD.md#keputusan-terpisah).
 
 ## 09. Aktivasi VPN utama
 
 Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi sebagai satu perintah.
 
-- [ ] Pertahankan SSH dan XRDP awal. Siapkan konsol provider dan panduan pemulihan. Ulangi pratinjau dan pastikan perlindungan boot serta timer siap.
+- [ ] Pertahankan SSH dan XRDP awal. Siapkan konsol provider. Ulangi pratinjau dan pastikan recovery boot `ready`. Timer baru dipasang oleh `--apply` sebelum jaringan berubah.
 - [ ] Pemilik menjalankan `vpn main vpnmain --apply` dan mencatat ID transaksi.
 - [ ] Periksa `vpn status --host-ip`. Pastikan perlindungan aktif, DNS lulus, IP host terverifikasi cocok dengan VPN utama dan dua SOCKS5 tetap independen.
 - [ ] Pastikan sesi lama responsif. Buka SSH baru dan login XRDP baru melalui IP Tailscale.

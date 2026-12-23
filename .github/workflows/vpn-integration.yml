@@ -37,6 +37,11 @@ jobs:
           git archive HEAD | sudo tar -x -C "$lab"
           echo "lab=$lab" >> "$GITHUB_OUTPUT"
 
+      - name: Main VPN preview and recovery unit tests
+        env:
+          PYTHONPATH: src:tests/unit
+        run: /usr/bin/python3 -B -m unittest test_main_preview test_main_guard test_main_vpn
+
       # Both scripts require private mount and network namespaces before making changes.
       - name: Installer and recovery units
         run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/check-installer.sh

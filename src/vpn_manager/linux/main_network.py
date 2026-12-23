@@ -262,10 +262,7 @@ def nftables_service_state() -> str:
     return "service_unsupported"
 
 
-def firewall_state() -> str:
-    service = nftables_service_state()
-    if service != "compatible":
-        return service
+def firewall_rules_state() -> str:
     entries = nft_objects(["list", "ruleset"])
     if entries is None:
         return "unknown"

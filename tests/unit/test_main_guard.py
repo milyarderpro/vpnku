@@ -26,6 +26,7 @@ class BootTests(unittest.TestCase):
     @patch.object(systemd, "run")
     def test_old_boot_dependencies_refuse_activation(self, run):
         run.return_value.stdout = systemd.RECOVERY_BOOT_UNIT.encode()
+        run.return_value.returncode = 0
         units = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(systemd, "UNIT_DIR", units))
         service = units / systemd.RECOVERY_BOOT_UNIT
@@ -37,6 +38,9 @@ class BootTests(unittest.TestCase):
             directory.mkdir()
             (directory / service.name).symlink_to(service)
         systemd.require_main_boot_guard()
+        run.return_value.returncode = 1
+        with self.assertRaisesRegex(VpnError, "boot guard must be enabled"):
+            systemd.require_main_boot_guard()
 
 
 class GuardTests(unittest.TestCase):

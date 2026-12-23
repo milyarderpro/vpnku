@@ -230,13 +230,17 @@ Hasil akhir [PR #6](https://github.com/milyarderpro/vpnku/pull/6) pada `8ec7b21`
 - [Ubuntu boot and recovery](https://github.com/milyarderpro/vpnku/actions/runs/51247785314) lulus di VM Ubuntu 24.04. Cakupan meliputi autostart, sambung ulang, boot tanpa endpoint, rollback 180 detik, reboot saat transaksi tertunda dan pelepasan lewat konsol.
 - Lab memakai TUN untuk meniru rute dan penanda Tailscale. Beberapa pemeriksaan XRDP hanya membuka koneksi TCP ke port 3389. Peluncur Direct diuji memakai `xmessage` dalam sesi XFCE/X11 melalui XRDP. Bukti tersebut belum mencakup login penuh pada setiap kondisi atau aplikasi target pengguna.
 
+### Firewall UFW PR #7
+
+Pada `8f2bfd4`, integrasi kernel dan kedua skenario VM Ubuntu 24.04 lulus. Keduanya menguji penolakan unit nftables yang masih bisa dijalankan, mask permanen manual, boot, rollback dan pemulihan kondisi firewall awal. [Integrasi kernel](https://github.com/milyarderpro/vpnku/actions/runs/51275100749) · [UFW aktif dan nonaktif](https://github.com/milyarderpro/vpnku/actions/runs/51275100884)
+
 ## Verifikasi VPS uji
 
 Gunakan hanya VPS uji terpisah yang disetujui. Gunakan akun dan profil uji. Jangan menyimpan kredensial, alamat publik atau kunci dalam laporan. Jangan membuka port admin publik.
 
 1. **Pastikan akses cadangan.** Dari konsol provider yang tidak bergantung pada Tailscale, buktikan login dan akses admin. Jika tidak tersedia, berhenti sebelum mengubah jaringan.
-2. **Catat kondisi awal.** Gunakan gateway privat statis, networkd dan resolved seperti target. Cocokkan status UFW dengan hasil `sudo ufw status verbose` (inactive pada target). Catat tabel aktif dengan `sudo nft list tables`. Lab dengan UFW aktif memakai konfigurasi berbeda. Buka SSH dan desktop Remmina melalui IP Tailscale. Di terminal dalam XFCE jalankan `echo "$XDG_SESSION_TYPE $DISPLAY"`. Catat jenis sesi saja. Pertahankan kedua sesi selama uji.
-3. **Periksa kesiapan.** Ikuti [pratinjau dan syarat firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Kondisi awal target `nftables.service` disabled/inactive ditolak. Jangan mengubah firewall VPS aktif. Jika pratinjau masih menolak atau jalur pemulihan belum terbukti, berhenti.
+2. **Cocokkan kondisi awal.** Gunakan gateway privat statis, networkd, resolved, UFW inactive dan backend iptables-nft seperti target. Buka SSH dan desktop Remmina melalui IP Tailscale. Di terminal XFCE jalankan `echo "$XDG_SESSION_TYPE $DISPLAY"`. Catat jenis sesi. Untuk uji tambahan mesh tanpa akun pribadi, gunakan dua node dengan `tailscaled` nyata dan Headscale di lab terisolasi. Cocokkan versi Tailscale, rute dan mode firewall dengan target. Catat apakah jalurnya langsung atau relay. Bukti Headscale berlaku untuk jalur yang diuji.
+3. **Periksa kesiapan.** Jika pratinjau masih menolak atau jalur pemulihan belum terbukti, berhenti. [Persiapan dan pemeriksaan baca-saja](QUICK_START.md#persiapan-vps-dari-konsol)
 4. **Uji pemulihan dahulu.** Ikuti [aktivasi di lab](QUICK_START.md#aktivasi-dan-pemulihan-di-vm-uji) dengan profil uji. Pada percobaan pertama, biarkan timer 180 detik memulihkan kondisi awal tanpa konfirmasi. Pastikan SSH dan XRDP bisa login lagi. Pemulihan dapat mengembalikan IP asli.
 5. **Uji akses dengan Tailscale nyata.** Ulangi aktivasi. Pastikan sesi lama tetap responsif, buka koneksi SSH baru tanpa memakai ulang koneksi lama dan lakukan autentikasi XRDP baru sebelum konfirmasi. Jika satu gagal atau waktu tidak cukup, jangan konfirmasi. Gunakan [pemulihan lewat konsol](QUICK_START.md#9-pencopotan-dan-pemulihan-tanpa-internet).
 6. **Sesudah konfirmasi**, ulangi pemeriksaan sesi lama dan login baru saat tunnel diputus dan disambungkan kembali di lingkungan uji. Pastikan akses umum tetap terblokir selama putus, kedua proxy terisolasi dan Direct bekerja untuk aplikasi yang didukung. Setelah boot uji yang disetujui, periksa login baru untuk kedua jalur. Pengujian 1Browser hanya oleh pengguna.

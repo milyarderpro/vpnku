@@ -8,14 +8,11 @@ from typing import Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import main_guard, main_network, namespace, probes, systemd, wireguard
-from vpn_manager.linux.commands import run
-from vpn_manager.linux.inspection import RESOLVER_FILE
+from vpn_manager.linux import main_guard, main_network, probes, systemd, wireguard
 from vpn_manager.services import automatic, exclusions, main_preview, recovery
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,
-    resource_name,
     validate_profile_name,
 )
 
@@ -60,6 +57,11 @@ def require(token: str | None = None) -> MainVPN:
     return state
 
 
+def require_unconfigured() -> None:
+    if current() is not None:
+        raise BusyError("Main VPN protection is already configured.")
+
+
 def _use_profile(state: MainVPN, profile: Profile) -> None:
     if profile.port is not None or profile.replacement_pending or (
         state.guard.ipv6 != profile.wireguard.has_ipv6
@@ -102,43 +104,18 @@ def verify(token: str) -> None:
         raise VpnError("Main VPN DNS or public IP is unverified. Check the tunnel or roll back.")
 
 
-def _verify_proxy_transport(profiles: list[Profile]) -> None:
-    for profile in profiles:
-        name = resource_name(profile.name)
-        if not namespace.namespace_exists(name):
-            continue
-        result = run(["ip", "netns", "exec", name, "wg", "show", name, "fwmark"])
-        if result.stdout.strip() != wireguard.TRANSPORT_MARK.encode("ascii"):
-            raise VpnError(f"{profile.name} uses legacy WireGuard transport. Reconnect it first.")
-
-
-def _resolved_ready() -> bool:
-    try:
-        resolver = RESOLVER_FILE.read_text(encoding="ascii")
-    except (OSError, UnicodeError):
-        return False
-    servers = [parts[1:] for line in resolver.splitlines()
-               if (parts := line.split()) and parts[0] == "nameserver"]
-    return servers == [["127.0.0.53"]] and (
-        systemd.service_state("systemd-resolved.service") == "active"
-    )
-
-
 def apply(name: str, store: ProfileStore) -> dict[str, Any]:
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     with config.change_lock(config.LOCK_FILE):
-        if current() is not None:
-            raise BusyError("Main VPN protection is already configured.")
+        require_unconfigured()
         profile = main_preview.candidate(name, store)
         host = main_preview.inspect(profile)
         if reasons := main_preview.blockers(host.checks):
             raise VpnError(reasons[0]["message"])
         systemd.require_main_boot_guard()
-        if not _resolved_ready():
-            raise VpnError("Main VPN requires the systemd-resolved local stub.")
-        _verify_proxy_transport(store.list())
-        guard = main_guard.prepare(tuple(sorted({dev for dev in host.uplinks if dev})),
-                                   tailscale=host.tailscale, ipv6=profile.wireguard.has_ipv6)
+        main_preview.require_resolved_stub()
+        main_preview.verify_proxy_transport(store.list())
+        guard = main_preview.prepare_guard(profile, host)
         # Host DNS runs before the guard. Only the chosen numeric endpoint is used afterward.
         addresses = wireguard.endpoint_addresses(profile.wireguard.endpoint_host)
         endpoint = next((address for address in addresses
