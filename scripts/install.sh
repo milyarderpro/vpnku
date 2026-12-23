@@ -157,4 +157,9 @@ mv -T -- "$sudoers" /etc/sudoers.d/vpn-manager
 sha256sum "${installed[@]}" > "$manifest"
 mv -T -- "$manifest" /var/lib/vpn-manager/installed.sha256
 
+# Migrate existing menu overrides without touching saved rules or starting Direct.
+if [[ -f /var/lib/vpn-manager/desktop-launchers.json ]]; then
+    timeout 15 runuser -u "$owner_name" -- /usr/local/bin/vpn --refresh-shortcuts 8>&- 9>&-
+fi
+
 echo "VPN Manager terpasang. Jalankan vpn doctor untuk memeriksa dependensi."

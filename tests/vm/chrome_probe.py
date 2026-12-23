@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import pwd
+import shlex
 import signal
 import subprocess
 import sys
@@ -12,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from vpn_manager import config
-from vpn_manager.linux import direct, namespace
+from vpn_manager.linux import desktop_apps, direct, namespace
 
 FORWARD_JOURNAL = config.STATE_DIR / "direct-forward.json"
 ADMIN_READY = Path("/run/vpn-lab-chrome-ready")
@@ -250,6 +251,15 @@ def verify_installed_apps(lab: ChromeLab) -> None:
     # The legacy probe initialized the disposable profile with --no-first-run.
     # Mark that fixture initialized so the unmodified desktop launcher opens a tab.
     lab.command("touch", str(lab.profile / "First Run"))
+    shortcut = lab.home / "Desktop/google-chrome.desktop"
+    lab.command("mkdir", "-p", str(shortcut.parent))
+    lab.command("cp", "/usr/share/applications/google-chrome.desktop", str(shortcut))
+    lab.command("chmod", "+x", str(shortcut))
+    panel = lab.home / ".config/xfce4/panel/launcher-1/123.desktop"
+    original = shortcut.read_bytes()
+    panel_original = panel.read_bytes()
+    late = shortcut.with_name("New shortcut.desktop")
+    route = "menu"
     ids = {}
     try:
         for app in (toy, chrome):
@@ -304,8 +314,54 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         wait_for(lambda: not direct.installed_apps(), "Installed-app cleanup did not finish", 45)
         assert not namespace.resources_present(browser)
         assert not (config.RUNTIME_DIR / (browser + ".launch")).exists()
+        route = "monitor"
+        lab.command("cp", "/usr/share/applications/google-chrome.desktop", str(late))
+        wait_for(lambda: b"exclude open" in late.read_bytes(), "New desktop shortcut not managed")
+        assert b"exclude open" in panel.read_bytes()
+        for route in ("desktop", "panel", "new"):
+            if route == "panel":
+                lab.command("xdotool", "mousemove", "18", "18", "click", "1")
+            else:
+                lab.command("gio", "launch", str(shortcut if route == "desktop" else late))
+            browser, browser_pid = managed_session(chrome)
+            window = wait_for(browser_window, f"No Chrome window via {route}", 30)
+            lab.visit(window, "direct", "VPN lab host 9.9.9.9")
+            process = Path("/proc") / str(browser_pid)
+            assert (process / "ns/net").stat().st_ino == Path("/run/netns", browser).stat().st_ino
+            assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
+            group = (process / "cgroup").read_text().strip().split("::")[-1]
+            tasks = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.procs"
+            wait_for(lambda: sandboxed(browser_pid, tasks), f"Missing sandbox via {route}")
+            lab.verify_proxies()
+            assert lab.command("curl", "-fsS", "https://api.ipify.org/").stdout.strip() == "8.8.4.4"
+            lab.close(window)
+            wait_for(lambda: not direct.installed_apps(), "Shortcut cleanup failed", 45)
+            print(f"PASS Chrome {route} Direct, DNS, sandbox and primary isolation", flush=True)
+        route = "restore"
+        lab.vpn("exclude", "disable", ids[chrome])
+        assert shortcut.read_bytes() == late.read_bytes() == original
+        assert panel.read_bytes() == panel_original
+        subprocess.run([*lab.owner, "gio", "launch", str(shortcut)], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        pid = wait_for(lab.ordinary_pid, "Restored shortcut did not launch")
+        ordinary = lab.window(pid)
+        lab.visit(ordinary, "normal", "VPN lab primary 8.8.4.4")
+        lab.vpn("exclude", "enable", ids[chrome])
+        template = shlex.split(desktop_apps.system_entry(chrome).fields["Exec"])
+        refused = lab.command("vpn", "exclude", "open", chrome, "--json", "--",
+                              *(arg for arg in template if arg != "%U"), check=False)
+        assert refused.returncode == 4 and "Close the running application" in refused.stdout
+        lab.close(ordinary)
+        wait_for(lambda: not lab.ordinary_pid(), "Old Chrome process remains")
+        lab.vpn("exclude", "remove", ids.pop(chrome))
+        assert shortcut.read_bytes() == late.read_bytes() == original
+        assert panel.read_bytes() == panel_original
         print("PASS XFCE desktop entries, Chrome public IP, selective revocation and cleanup",
               flush=True)
+    except Exception as exc:
+        print(f"::error file=tests/vm/chrome_probe.py,line={exc.__traceback__.tb_lineno}::"
+              f"XFCE {route} failed ({type(exc).__name__})", file=sys.stderr)
+        raise
     finally:
         for identifier in ids.values():
             lab.vpn("exclude", "remove", identifier)
