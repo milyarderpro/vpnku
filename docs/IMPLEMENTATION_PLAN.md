@@ -1,13 +1,17 @@
 # VPN Manager · Rencana implementasi
 
-**Installer dan lab kernel 2B.2–2C lulus di GitHub Actions setelah perbaikan verifikasi antarmuka nftables.** Boot, pemulihan, SSH dan Docker lulus di VM Ubuntu Server. Desktop dan Tailscale nyata masih tertunda. [PRD](PRD.md) memuat syarat produk.
+**Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
-## Aktif · Syarat merge Tahap 2B.2 dan 2C
+## Aktif · Cocokkan dengan VPS sebelum mengubah routing
+
+- [ ] Catat dari informasi yang tersedia atau pemeriksaan baca-saja yang diizinkan jenis gateway dan rute, pengelola jaringan, jalur SSH dan desktop, serta jenis sesi XFCE (X11 atau Wayland). Catat penggunaan Docker dan Tailscale jika relevan. Jangan menyalin rahasia. Bila data belum ada, tandai belum diketahui dan lanjutkan pekerjaan independen.
+
+## Syarat merge Tahap 2B.2 dan 2C
 
 Lanjutkan di PR #5. Review atas `0cea092` menerima R1 dan R3. R2 lulus untuk rute publik tambahan yang diuji. Selesaikan hanya poin berikut dan regresi terkait.
 
 - [ ] DNS · Jika pencarian DNS sistem melalui VPN gagal, hentikan sebelum aturan LAN dan Direct. Di VM, uji resolver LAN yang terikat ke antarmuka fisik saat tunnel turun dan tabel guard hilang. Pastikan probe berjalan dan tidak ada paket DNS keluar lewat jalur fisik.
-- [ ] Gateway · Tolak gateway publik atau jalur yang tidak bisa dijamin saat pratinjau, aktivasi dan upgrade VPN utama yang terdampak. Buktikan penolakan sebelum perubahan, instalasi lama tetap utuh, dan gateway privat yang didukung tetap berfungsi.
+- [ ] Gateway · Cocokkan pratinjau, aktivasi, upgrade dan boot dengan gateway VPS target. Jika gateway publik diperlukan, dukung dan uji jalur tersebut dalam MVP. Tolak jalur yang belum aman sebelum perubahan. Buktikan instalasi lama tetap utuh jika ditolak. Penolakan gateway target belum memenuhi syarat rilis VPS.
 - [ ] Docker · Uji bridge yang muncul setelah aktivasi. Buktikan trafik umum tidak bocor saat tunnel turun. Jika hanya konektivitas yang gagal, dokumentasikan batasnya dan tunda dukungan dinamis. Pertahankan konektivitas bridge standar yang sudah ada saat aktivasi dan uji restart.
 - [ ] Cocokkan tes unit, integrasi dan VM GitHub Actions dengan kandidat kode gabungan. Tinjau perubahan dan regresi terkait saja. Jika syarat merge di [PRD](PRD.md#keputusan-terpisah) terpenuhi, tutup review teknis. Merge tetap menunggu instruksi pengguna.
 
@@ -18,9 +22,9 @@ Lanjutkan di PR #5. Review atas `0cea092` menerima R1 dan R3. R2 lulus untuk rut
 - [x] 1E · CLI ringkas, log, JSON dan verifikasi tampilan PC.
 - [x] Pengguna mencocokkan dua IP browser dan menguji putus-sambung vpn01. Kedua proxy sudah memakai versi relay yang diperbarui.
 
-Bukti ada di [pengujian](TESTING.md) dan [audit](AUDIT_TAHAP_1.md). Jangan mengulang audit atau seluruh Tahap 1 tanpa perubahan yang terkait. Uji PC yang belum selesai digabung ke verifikasi rilis di bawah.
+Bukti ada di [pengujian](TESTING.md) dan [audit](AUDIT_TAHAP_1.md). Jangan mengulang audit atau seluruh Tahap 1 tanpa perubahan yang terkait. Pertahankan hasil PC sebagai bukti pengembangan saja.
 
-## Tahap 2 · Fitur inti PC
+## Tahap 2 · Fitur inti VPN
 
 ### 2A · Pemulihan sebelum mengubah rute · F09–F10
 
@@ -56,23 +60,18 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
 - [x] VM Ubuntu Server menguji SSH saat subnet Direct mencakup LAN dan pemeriksaan DNS serta HTTPS aplikasi saat Docker memblokir atau mengizinkan jalur. Proses grafis diganti dengan `sleep`.
 
-## Tahap 3 · Rilis PC
+## Tahap 3 · Rilis MVP VPS Ubuntu XFCE
 
-- [ ] Di VM Ubuntu Desktop 24.04, uji boot dengan NetworkManager, sesi grafis dan pemulihan lewat konsol saat guard gagal. Uji Direct dengan aplikasi native di Wayland. Verifikasi Tailscale nyata jika dipakai untuk akses admin.
+Gunakan lab GitHub Actions dan VPS uji terpisah yang disetujui untuk hal yang belum terbukti. Jangan menguji di PC kerja atau VPS aktif.
 
-- [ ] F12 · Gunakan systemd untuk autostart pilihan dan pemulihan setelah gangguan. Uji putus manual, pergantian gateway dan pemulihan tanpa akses langsung yang tidak diizinkan.
-- [ ] F13–F14 · Pertahankan CLI ringkas dan JSON versi 1 untuk status, sambung, putus dan pengecualian. Uji izin agen terbatas, penolakan operasi pemilik dan transaksi bersamaan. Jangan membuat sistem akun baru.
-- [ ] F01, F15 · Pastikan pemasangan ulang dan pencopotan aman. Perbarui panduan pakai dan pemulihan hanya untuk perubahan yang terlihat pengguna.
-- [ ] Sebelum aktivasi nyata, verifikasi di VM Ubuntu terpisah yang disetujui. Buktikan timer systemd memulihkan jaringan saat CLI mati, konfirmasi sah bertahan dan pelepasan perlindungan bisa dilakukan tanpa internet. Gabungkan pengujian boot tanpa endpoint dan pemulihan transaksi terputus dalam satu skenario. Bandingkan IP host sebelum dan sesudah dua proxy aktif dengan VPN utama belum diaktifkan. Cek terminal ditutup, penggantian gagal pada profil uji dan port setelah reboot. Gabungkan uji utama, Docker, Direct, akses admin dan rollback. Gunakan kembali bukti 2A–2C yang masih berlaku.
+- [ ] F09–F10 · Pastikan konsol pemulihan independen bekerja. Uji rollback otomatis setelah CLI ditutup dan saat reboot di tengah transaksi. Pastikan konfirmasi bertahan dan perlindungan bisa dilepas tanpa internet.
+- [ ] F06–F10 · Pertahankan sesi SSH awal. Uji login SSH baru melalui jalur asal, termasuk NAT bila digunakan, dan login desktop baru saat aktivasi, tunnel putus, sambung ulang dan setelah boot. Uji XRDP, Tailscale, SFTP atau noVNC sesuai layanan yang dipakai. Jangan membuka akses publik baru.
+- [ ] F03–F08 · Buktikan dua SOCKS5 tetap terisolasi, sistem dan DNS mengikuti VPN, serta Direct aplikasi, IP dan subnet bekerja. Peluncur saat ini memerlukan `wayland-0`. Sesuaikan bila diperlukan dan uji aplikasi native dalam sesi XFCE target tanpa melibatkan 1Browser.
+- [ ] F12 · Uji autostart pilihan dan pemulihan setelah gangguan. Putus manual tidak memicu sambung ulang. Pastikan perlindungan tetap berlaku saat boot tanpa endpoint.
+- [ ] F01, F13–F15 · Pertahankan CLI ringkas dan JSON versi 1. Uji izin agen terbatas, transaksi bersamaan, pemasangan ulang dan pencopotan aman. Perbarui panduan pemulihan sesuai hasil uji.
+- [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan jadikan VPS produksi tempat mencoba perubahan.
 
-**Backlog setelah MVP PC** · Menu Gum, gateway publik, konektivitas bridge baru dan Tailscale lanjutan. Pertahankan perlindungan trafik meski fitur ditunda.
-
-## Tahap 4 · VPS setelah PC stabil
-
-Semua uji dilakukan pada VPS uji terpisah yang disetujui. Jangan gunakan VPS aktif.
-
-- [ ] Pastikan console provider atau jalur pemulihan independen bekerja. Audit SSH NAT, rute balasan, Tailscale dan layanan yang digunakan. Uji rollback kecil tanpa konfirmasi sebelum aktivasi utama.
-- [ ] Pertahankan sesi awal. Sebelum konfirmasi, uji login baru melalui jalur yang dipakai seperti SSH dan XRDP privat. Uji kondisi putus dan boot pada VPS uji terpisah, bukan VPS aktif. Periksa Docker serta proxy melalui CLI. Tunda aktivasi VPS bila akses cadangan gagal.
+**Backlog setelah MVP VPS** · Menu Gum, topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
 
 ## Pengujian manual 1Browser oleh pengguna
 
