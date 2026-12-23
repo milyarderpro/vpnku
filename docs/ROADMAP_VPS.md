@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 08, aktivasi diblokir.** [Pratinjau](#08-verifikasi-sebelum-aktivasi-vpn-utama) menolak kondisi layanan firewall. Biarkan `vpnmain` mati. Pemeriksaan sesi XFCE bisa dilanjutkan.
+**Posisi sekarang · Tahap 08, aktivasi diblokir.** [Pratinjau](#08-verifikasi-sebelum-aktivasi-vpn-utama) menolak kondisi layanan firewall. Biarkan `vpnmain` mati. Sesi X11 terkonfirmasi. Berikutnya verifikasi firewall dan akses Tailscale di VPS uji terpisah.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -72,7 +72,7 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 - [x] Inventaris awal · `sudo nft list tables` menampilkan `filter`, `nat` dan `mangle` untuk IPv4 dan IPv6. Nama tabel saja belum menunjukkan isi aturan atau konflik iptables lama.
 - [x] `iptables v1.8.10 (nf_tables)` terkonfirmasi. Pemeriksaan tabel lama tidak menampilkan `mangle`. Karena pesan galat disembunyikan, hasil kosong belum memastikan kedua berkas bisa dibaca. Pratinjau berhenti di pemeriksaan layanan sebelum memeriksa aturan.
 - [ ] Verifikasi kompatibilitas firewall di VPS uji mengikuti [panduan firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Di VPS target, UFW inactive dan `nftables.service` loaded, inactive, disabled. Baris 3 `/etc/nftables.conf` berisi `flush ruleset`. Belum ada bukti perintah tersebut dijalankan. Lab sebelumnya memakai UFW aktif. Jangan mengubah UFW atau melakukan mask otomatis. Pastikan pratinjau target lulus sebelum aktivasi.
-- [ ] Dari terminal XFCE melalui Remmina, cek `echo "$XDG_SESSION_TYPE $DISPLAY"`. Catat jenis sesi untuk Direct.
+- [x] Terminal XFCE melalui Remmina menunjukkan `x11 :10.0`. Format DISPLAY didukung. Peluncuran aplikasi Direct masih perlu diuji.
 - [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
 - [ ] Uji Direct sesuai Tahap 10 di VPS uji sebelum rilis. Pastikan topologi dan pratinjau target sesuai kondisi yang sudah diuji.
 - [ ] Dapatkan persetujuan khusus pemilik untuk aktivasi produksi sesuai [PRD](PRD.md#keputusan-terpisah).

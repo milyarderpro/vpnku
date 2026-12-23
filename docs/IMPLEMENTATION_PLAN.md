@@ -75,7 +75,8 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] F12 · Lab menguji autostart pilihan, sambung ulang dan perlindungan saat boot tanpa endpoint. Tes unit memeriksa putus manual.
 - [ ] Buktikan konsol provider independen, kompatibilitas firewall dan pemulihan di VPS uji.
 - [ ] Buktikan sesi dan login baru SSH serta XRDP melalui Tailscale nyata saat aktivasi, putus, sambung ulang dan login baru setelah boot.
-- [ ] Pastikan jenis sesi XFCE di desktop dan uji Direct dengan aplikasi target yang didukung.
+- [x] Jenis sesi XFCE melalui XRDP terkonfirmasi X11 dengan DISPLAY `:10.0`.
+- [ ] Uji Direct dengan aplikasi target yang didukung di VPS uji.
 - [ ] Sebelum aktivasi produksi, penuhi [syarat aktivasi VPS](PRD.md#keputusan-terpisah). Jangan menguji di PC kerja atau VPS aktif.
 
 **Backlog setelah MVP VPS** · Menu Gum, topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
