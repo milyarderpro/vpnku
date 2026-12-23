@@ -12,6 +12,7 @@
 - [x] Deteksi ID desktop, penggantian dan pemulihan entri menu, serta rollback tanpa mengganggu sesi lain lulus tes unit terkait. Konfigurasi dan mode lama tetap tercakup tes.
 - [x] Lab jaringan membuktikan dua sesi aktif saat tunnel utama tersambung dan putus, isolasi DNS dan IPv6, pencabutan satu sesi, dan pemulihan. [Bukti CI](https://github.com/milyarderpro/vpnku/actions/runs/51342270744)
 - [x] VM XFCE membuka Chrome dari entri desktop biasa dan menampilkan IP asli lab saat aplikasi Direct lain aktif. Pencabutan dan pembersihan sesi juga berhasil. [Bukti VM](https://github.com/milyarderpro/vpnku/actions/runs/51347062848/job/158632742439)
+- [x] Regresi review PR #9 memeriksa penolakan executable dan argumen yang tidak cocok sebelum perubahan jaringan, serta deteksi launcher tertinggal di lokasi default dan XDG yang tercatat.
 - [ ] Cocokkan seluruh hasil CI dengan kandidat terakhir sebelum merge. Jalur di luar entri menu yang dikelola masih terbuka dalam F08.
 
 **Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.

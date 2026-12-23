@@ -21,6 +21,7 @@ from vpn_manager.arguments import parse_arguments
 from vpn_manager.errors import VpnError
 from vpn_manager.linux import (
     commands,
+    desktop_apps,
     direct,
     main_guard,
     main_network,
@@ -530,8 +531,15 @@ def _assert_app_namespace(store: ProfileStore) -> None:
 
 def _assert_installed_apps(store: ProfileStore) -> None:
     targets = ("lab-notes.desktop", "lab-viewer.desktop")
+    applications = config.RUNTIME_DIR / "test-applications"
+    applications.mkdir(exist_ok=True)
+    for target in targets:
+        (applications / target).write_text(
+            "[Desktop Entry]\nType=Application\nName=VPN Lab\nExec=/usr/bin/true\n",
+        )
     request = {"command": ["/usr/bin/true"], "session": {}, "environment": {}}
     with (
+        patch.object(desktop_apps, "SYSTEM_APP_DIRS", (applications,)),
         patch.object(config, "owner_uid", return_value=1000),
         patch.object(direct, "desktop", return_value=direct.Desktop(())),
         patch.object(direct, "launch"),

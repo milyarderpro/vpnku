@@ -5,7 +5,7 @@ import sys
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import SESSION_KEYS, SESSION_LIMIT, parse_arguments
+from vpn_manager.arguments import APP_REQUEST_LIMIT, SESSION_KEYS, SESSION_LIMIT, parse_arguments
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
@@ -213,7 +213,6 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
 
 
 def _app_request() -> dict[str, Any]:
-    from vpn_manager.arguments import APP_REQUEST_LIMIT
     from vpn_manager.linux import desktop_apps
 
     data = sys.stdin.buffer.read(APP_REQUEST_LIMIT + 1)
@@ -234,7 +233,6 @@ def _app_request() -> dict[str, Any]:
                 for key, value in values.items()
             ):
                 raise ValueError
-        argv[0] = desktop_apps.executable(argv[0])
     except (ValueError, OSError):
         raise InputError("Invalid desktop launch request.") from None
     return request
@@ -243,6 +241,17 @@ def _app_request() -> dict[str, Any]:
 def _session(options: argparse.Namespace) -> dict[str, Any]:
     if options.command == "exclude" and options.exclude_action == "open":
         return _app_request()
+    if options.command == "exclude" and options.exclude_action in {"add", "enable"}:
+        data = sys.stdin.buffer.read(SESSION_LIMIT + 1)
+        if not data:
+            return {}
+        try:
+            launcher_dir = json.loads(data)
+            if len(data) > SESSION_LIMIT or not isinstance(launcher_dir, str):
+                raise ValueError
+        except (UnicodeError, ValueError):
+            raise InputError("Invalid desktop applications directory.") from None
+        return {"launcher_dir": launcher_dir}
     if options.command != "run" and options.exclude_action != "launch":
         return {}
     data = sys.stdin.buffer.read(SESSION_LIMIT + 1)

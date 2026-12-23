@@ -1,8 +1,10 @@
 """Owner-managed Direct permissions. Only the host has destination exceptions."""
 
+import pwd
 from argparse import Namespace
 from dataclasses import asdict, dataclass, replace
 from ipaddress import IPv4Network, ip_interface
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vpn_manager import config
@@ -165,6 +167,19 @@ def policy(guard: main_guard.Guard, rules: Rules) -> main_guard.Guard:
     )
 
 
+def require_no_desktop_launchers(xdg_data_home: str) -> None:
+    rules = load()
+    if any(rule.enabled and rule.type == "app" and desktop_apps.DESKTOP_ID.fullmatch(rule.target)
+           for rule in rules.rules):
+        raise VpnError("Disable desktop rules with vpn exclude disable ID. See vpn exclude list.")
+    home = Path(pwd.getpwuid(config.owner_uid()).pw_dir)
+    if launcher := desktop_apps.remaining_launcher(home, xdg_data_home):
+        raise VpnError(
+            f"Desktop launcher remains: {launcher}. Run vpn exclude disable ID from its "
+            "desktop session. If the rule is gone, review the remaining launcher before retrying."
+        )
+
+
 def validate_snapshot(snapshot: dict[str, Any]) -> None:
     if not main_guard.TOKEN.fullmatch(snapshot["token"]):
         raise ValueError
@@ -310,9 +325,10 @@ def _launch_installed(
         raise VpnError("A Direct destination conflicts with installed-app links.")
     if not any(rule.type == "app" and rule.target == target and rule.enabled for rule in rules.rules):
         raise InputError("An enabled desktop app rule is required.")
-    command = request.get("command")
-    if not command:
+    if not request.get("command"):
         raise InputError("Open this app from its XFCE menu entry.")
+    command = desktop_apps.system_entry(target).validate_command(request["command"])
+    command[0] = str(desktop_apps.trusted_path(Path(command[0])))
     existing = next((name for name, app in direct.installed_apps().items() if app == target), None)
     if existing:
         if direct.running(existing):
@@ -346,7 +362,7 @@ def _launch_installed(
 
 
 def execute(
-    options: Namespace, store: ProfileStore, environment: dict[str, str] | None = None,
+    options: Namespace, store: ProfileStore, environment: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
 
@@ -377,11 +393,12 @@ def execute(
                 if not state:
                     raise InputError("Configure main protection before launching Direct.")
                 return _launch(state, current, target, environment or {})
-            return _change(options, store, current, state)
+            return _change(options, store, current, state, (environment or {}).get("launcher_dir"))
 
 
 def _change(
-    options: Namespace, store: ProfileStore, current: Rules, state: "MainVPN | None"
+    options: Namespace, store: ProfileStore, current: Rules, state: "MainVPN | None",
+    launcher_dir: str | None,
 ) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
 
@@ -398,6 +415,8 @@ def _change(
     if installed:
         report["desktop_app"] = changed.target
         report["desktop_enabled"] = action in {"add", "enable"}
+        if report["desktop_enabled"] and launcher_dir is not None:
+            desktop_apps.remember_launcher(launcher_dir, changed.target)
     if current == updated:
         return report
     if not state:

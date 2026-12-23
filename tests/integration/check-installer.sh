@@ -134,6 +134,42 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         test "$rc" -eq 1
         grep -q "Release main protection" "$2/uninstall-refusal"
         rm /var/lib/vpn-manager/main.json
+        mkdir -p /run/desktop-fixture/applications
+        launchers=/run/desktop-fixture/applications
+        printf "\"%s\"" "$launchers" | SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin \
+            exclude add app viewer.desktop > "$2/desktop-rule.json"
+        cp /run/systemctl.log "$2/before-desktop-uninstall"
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh" > "$2/uninstall-refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "vpn exclude disable ID" "$2/uninstall-refusal"
+        cmp "$2/before-desktop-uninstall" /run/systemctl.log
+        sha256sum --check --status /var/lib/vpn-manager/installed.sha256
+        SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin exclude disable 1 > "$2/desktop-rule.json"
+
+        printf "%s\n" "# VPN Manager Exclude App fixture" > "$launchers/viewer.desktop"
+        printf "%s\n" "[Desktop Entry]" "Exec=/usr/bin/true" > "$launchers/personal.desktop"
+        cp "$launchers/viewer.desktop" "$2/managed-launcher"
+        cp "$launchers/personal.desktop" "$2/personal-launcher"
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh" > "$2/uninstall-refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "Desktop launcher remains: viewer.desktop" "$2/uninstall-refusal"
+        cmp "$2/before-desktop-uninstall" /run/systemctl.log
+        cmp "$2/managed-launcher" "$launchers/viewer.desktop"
+        sha256sum --check --status /var/lib/vpn-manager/installed.sha256
+        rm "$launchers/viewer.desktop"
+        legacy_launchers=/run/legacy-xdg/applications
+        mkdir -p "$legacy_launchers"
+        printf "%s\n" "Exec=/usr/local/bin/vpn exclude open legacy.desktop -- /usr/bin/true" \
+            > "$legacy_launchers/legacy.desktop"
+        rc=0
+        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh" --desktop-data-home /run/legacy-xdg \
+            > "$2/uninstall-refusal" 2>&1 || rc=$?
+        test "$rc" -eq 1
+        grep -q "Desktop launcher remains: legacy.desktop" "$2/uninstall-refusal"
+        cmp "$2/before-desktop-uninstall" /run/systemctl.log
+        rm "$legacy_launchers/legacy.desktop"
         touch /etc/systemd/system/foreign.service
         rc=0
         VPN_TEST_GUARD_DEPENDENTS=systemd-networkd.service SUDO_UID=1000 \
@@ -143,6 +179,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         ! grep -qx "stop $guard" /run/systemctl.log
         SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh"
         test ! -e /usr/local/bin/vpn
+        cmp "$2/personal-launcher" "$launchers/personal.desktop"
         test ! -e /etc/sudoers.d/vpn-manager
         test -e /etc/systemd/system/foreign.service
         test ! -e /etc/systemd/system/vpn-manager-auto@.timer

@@ -13,7 +13,7 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.errors import InputError, VpnError
-from vpn_manager.linux import direct, main_guard, main_network, namespace, systemd
+from vpn_manager.linux import desktop_apps, direct, main_guard, main_network, namespace, systemd
 from vpn_manager.services import exclusions, main_vpn, recovery
 from vpn_manager.services.profiles import ProfileStore
 
@@ -207,6 +207,31 @@ class DirectTests(unittest.TestCase):
             direct.stop(name, installed=True)
         self.assertFalse(launch_file.exists())
 
+    def test_admin_rejects_desktop_command_before_network_changes(self):
+        self.configure()
+        target = "lab-example.desktop"
+        exclusions._save(exclusions.Rules().change("add", kind="app", target=target))
+        entry = desktop_apps.Entry(target, Path("/usr/share/applications") / target, "", {
+            "Exec": "/usr/bin/true --fixed %U",
+        })
+        with (
+            patch.object(desktop_apps, "system_entry", return_value=entry),
+            patch.object(direct, "prepare_app", side_effect=VpnError("network reached")) as prepare,
+            patch.object(direct, "clear_stale_forwarding") as forwarding,
+        ):
+            for command in (
+                ["/usr/bin/false", "--fixed", "https://example.test/"],
+                ["/usr/bin/true", "--changed", "https://example.test/"],
+                ["/usr/bin/true", "--fixed", "--extra"],
+            ):
+                with self.subTest(command=command):
+                    data = json.dumps({"command": command, "session": {}, "environment": {}})
+                    report, code = self.admin(["exclude", "open", target], data.encode())
+                    self.assertEqual(code, 2, report)
+            prepare.assert_not_called()
+            forwarding.assert_not_called()
+        self.firewall.assert_not_called()
+
     def test_installed_app_rollback_preserves_neighbor(self):
         self.configure()
         configured = exclusions.Rules().change("add", kind="app", target="lab-first.desktop")
@@ -214,7 +239,10 @@ class DirectTests(unittest.TestCase):
         exclusions._save(configured)
         first, second = "vpd000" + "a" * 9, "vpd001" + "b" * 9
         config.write_json(self.root / (first + ".app.json"), {"target": "lab-first.desktop"})
+        entry = desktop_apps.Entry("lab-second.desktop", Path("/usr/share") / "lab.desktop",
+                                   "", {"Exec": "/usr/bin/true"})
         with (
+            patch.object(desktop_apps, "system_entry", return_value=entry),
             patch.object(direct, "prepare_app", return_value=(
                 second, 1000, "192.168.1.1", "eth0", direct.Desktop(()),
             )),

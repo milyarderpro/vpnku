@@ -90,7 +90,8 @@ def _desktop_change(options: Any, arguments: list[str]) -> tuple[dict[str, Any],
         raise VpnError("Cannot create the user applications directory.") from None
     with config.change_lock(directory / ".vpn-manager.lock"):
         app = desktop_apps.select(target) if action in {"add", "enable"} else None
-        report, code = _call_admin(arguments, None)
+        data = json.dumps(str(directory.resolve())).encode() if app else None
+        report, code = _call_admin(arguments, data)
         if code:
             return report, code
         try:
@@ -121,13 +122,11 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
             if not command:
                 raise InputError("Open this app from its XFCE menu entry.")
             app = desktop_apps.select(options.target)
-            expected = desktop_apps.executable(app.command_program())
-            if desktop_apps.executable(command[0]) != expected:
-                raise InputError("Desktop launcher changed. Disable and re-enable its Direct rule.")
-            if existing_process(expected):
+            command = app.validate_command(command)
+            if existing_process(command[0]):
                 raise BusyError("Close the running application before opening it via Direct.")
             data = json.dumps({
-                "command": [expected, *command[1:]],
+                "command": command,
                 "session": {key: os.environ[key] for key in SESSION_KEYS if key in os.environ},
                 "environment": {
                     key: os.environ[key] for key in desktop_apps.APP_ENV if key in os.environ

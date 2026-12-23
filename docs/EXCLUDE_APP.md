@@ -28,9 +28,9 @@ Gunakan nomor dari `vpn exclude list`. Menonaktifkan atau menghapus aturan memut
 
 ## Jalur peluncuran yang tersedia
 
-- Aturan mengelola entri menu XFCE yang meluncurkan executable secara langsung. Salinan ikon lama di panel atau desktop, perintah terminal, autostart aplikasi dan proses yang sudah terbuka dapat melewati entri menu yang dikelola.
+- Aturan mengelola entri sistem di `/usr/share/applications` atau `/usr/local/share/applications` yang meluncurkan executable secara langsung. Admin memeriksa perintah dan argumen dari entri itu sebelum membuka Direct. Salinan ikon lama di panel atau desktop, perintah terminal, autostart aplikasi dan proses yang sudah terbuka dapat melewati entri menu yang dikelola.
 - Daftar menandai entri yang bergantung pada D-Bus, terminal, peluncur perantara seperti Snap atau Flatpak, dan entri yang sudah ditimpa pengguna. Entri asli milik pengguna dipertahankan. Aplikasi yang memerlukan layanan D-Bus sesi seperti keyring dapat kehilangan fungsi tersebut saat dibuka lewat Direct. Dukungan aplikasi di luar jalur ini masih terbuka pada F08.
 - Direct memerlukan IPv4 forwarding yang sudah tersedia serta DNS fisik IPv4 yang bisa diperiksa. Firewall lain tetap dapat memblokir. Jika pemeriksaan atau pembukaan proses gagal, Direct gagal tanpa membuka aplikasi lewat jalur cadangan. Jika aplikasi sudah berjalan di luar Direct, tutup aplikasinya dulu sebelum membuka kembali lewat menu.
-- Setelah paket aplikasi mengubah perintah pada entri menunya, jalankan `vpn exclude enable ID_ATURAN` untuk memperbarui entri kelolaan. Nonaktifkan aturan dari akun pemilik sebelum mencopot VPN Manager.
+- Setelah paket aplikasi mengubah perintah pada entri menunya, jalankan `vpn exclude enable ID_ATURAN` untuk memperbarui entri kelolaan. Pencopotan ditolak jika aturan desktop masih aktif atau masih ada launcher VPN Manager. Jalankan `vpn exclude disable ID_ATURAN` dari sesi desktop yang membuat launcher itu.
 
 [Prosedur pengujian](TESTING.md) · [Checklist Tahap 4](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app)
