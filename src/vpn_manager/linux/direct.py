@@ -76,8 +76,8 @@ def desktop(uid: int, environment: dict[str, str]) -> Desktop:
 
 
 def application(target: str) -> None:
-    if target not in ("firefox", "firefox-esr", "thunderbird"):
-        raise InputError("Cannot isolate this app. Use native Firefox, Firefox ESR or Thunderbird.")
+    if target not in ("firefox", "firefox-esr", "thunderbird", "chrome"):
+        raise InputError("Use native Chrome, Firefox, Firefox ESR or Thunderbird for Direct.")
 
 
 def interface() -> str | None:
@@ -127,10 +127,17 @@ def _resolver(uplinks: tuple[str, ...]) -> str:
 
 
 def _binary(target: str) -> Path:
+    if target == "chrome":
+        return Path("/opt/google/chrome/chrome")
     return Path("/usr/bin", target)
 
 
 def _app_command(target: str, name: str) -> list[str]:
+    if target == "chrome":
+        return [
+            str(_binary(target)), f"--user-data-dir=/run/{name}",
+            "--no-first-run", "--no-default-browser-check",
+        ]
     return [str(_binary(target)), "--no-remote", "--profile", f"/run/{name}"]
 
 
@@ -150,9 +157,8 @@ def prepare(
         raise VpnError(
             "Direct requires a native binary. Snap and wrappers are unsupported."
         ) from None
-    old = run(
-        ["pgrep", "-u", str(uid), "-x", "firefox|firefox-bin|firefox-esr|thunderbird"], check=False
-    )
+    processes = "chrome" if target == "chrome" else "firefox|firefox-bin|firefox-esr|thunderbird"
+    old = run(["pgrep", "-u", str(uid), "-x", processes], check=False)
     if old.returncode != 1:
         raise BusyError("Close existing browser or mail processes before starting Direct.")
     return "vpd" + uuid.uuid4().hex[:12], uid, _resolver(uplinks), session

@@ -67,6 +67,8 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Lab kernel menguji namespace aplikasi, IP dan subnet, DNS, pencabutan sesi dan dua SOCKS5. Peluncuran aplikasi desktop disimulasikan.
 - [x] VM Ubuntu Server menguji SSH saat subnet Direct mencakup LAN dan pemeriksaan DNS serta HTTPS aplikasi saat Docker memblokir atau mengizinkan jalur. Proses grafis diganti dengan `sleep`.
 
+- [ ] F08 · Verifikasi Chrome native dengan profil sementara di VM XFCE/XRDP. Pastikan sandbox aktif, DNS dan IP Direct benar, kedua SOCKS5 serta VPN utama tetap terisolasi, forwarding ditolak dengan aman jika diblokir dan sesi dibersihkan setelah keluar.
+
 ## Tahap 3 · Rilis MVP VPS Ubuntu XFCE
 
 [PR #6](https://github.com/milyarderpro/vpnku/pull/6) sudah digabung lewat `a0670ff`. Isi kode identik dengan `8ec7b21`. Lihat [bukti lab](TESTING.md#tahap-3).

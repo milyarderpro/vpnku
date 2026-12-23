@@ -260,6 +260,28 @@ class NetworkTests(unittest.TestCase):
     @patch.object(config, "owner_uid", return_value=1000)
     @patch.object(namespace, "namespace_exists", return_value=True)
     @patch.object(systemd, "service_state", return_value="active")
+    @patch.object(direct.probes, "verify_direct")
+    @patch.object(direct, "run")
+    def test_chrome_isolated_profile(self, run, verify, service, exists, owner):
+        direct.application("chrome")
+        direct.launch(NAME, 1000, "chrome", direct.Desktop(()))
+        verify.assert_called_once()
+        args = run.call_args.args[0]
+        self.assertIn("--uid=1000", args)
+        self.assertIn("--property=NoNewPrivileges=yes", args)
+        self.assertIn("--property=RestrictNamespaces=~net", args)
+        self.assertIn("--property=NetworkNamespacePath=/run/netns/" + NAME, args)
+        self.assertIn("--property=RuntimeDirectory=" + NAME, args)
+        self.assertEqual(args[args.index("--") + 1:], [
+            "/opt/google/chrome/chrome", "--user-data-dir=/run/" + NAME,
+            "--no-first-run", "--no-default-browser-check",
+        ])
+        with self.assertRaises(InputError):
+            direct.application("chrome --no-sandbox")
+
+    @patch.object(config, "owner_uid", return_value=1000)
+    @patch.object(namespace, "namespace_exists", return_value=True)
+    @patch.object(systemd, "service_state", return_value="active")
     @patch.object(direct, "run")
     def test_no_launch_without_dns_and_https(self, run, service, exists, owner):
         with patch("vpn_manager.linux.probes._read") as read:
