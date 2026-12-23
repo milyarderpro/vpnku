@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 04, 1 dari 5 langkah selesai.** Lanjutkan dengan mengambil repositori dari GitHub di [langkah instalasi](#04-instalasi-vpn-manager).
+**Posisi sekarang · Tahap 04, 2 dari 5 langkah selesai.** Lanjutkan dengan menjalankan [installer](#04-instalasi-vpn-manager) dari folder proyek.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -23,11 +23,11 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
   wg --version && command -v microsocks
   ```
 
-- [ ] Ambil repositori dari GitHub. Jika folder proyek sudah ada, periksa versi dan perubahan lokal sebelum memperbarui.
+- [x] Repositori berhasil diambil di VPS. `main` dan `origin/main` menunjuk ke `a0670ff`. Jika folder proyek sudah ada, periksa versi dan perubahan lokal sebelum memperbarui.
 
   ```bash
   git clone --branch main https://github.com/milyarderpro/vpnku.git
-  cd vpnku && git log -1 --oneline
+  cd vpnku && git --no-pager log -1 --oneline
   ```
 
 - [ ] Dari folder proyek, jalankan `bash scripts/install.sh` sebagai pemilik.
