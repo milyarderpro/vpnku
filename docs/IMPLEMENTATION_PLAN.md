@@ -72,7 +72,7 @@ Implementasi Tahap 3 memakai timer per profil, dukungan sesi X11 XRDP, pemulihan
 Gunakan lab GitHub Actions dan VPS uji terpisah yang disetujui untuk hal yang belum terbukti. Jangan menguji di PC kerja atau VPS aktif.
 
 - [x] Unit Tahap 3 · 141 tes lulus, termasuk pilihan boot, batas percobaan, putus manual, sesi X11 dan Wayland, serta validasi rute balik mesh.
-- [x] Lab kernel dan installer · Lulus pada `5227a59`. [Bukti](TESTING.md#tahap-3).
+- [x] Lab kernel dan installer · Lulus pada `737f7ad`. [Bukti](TESTING.md#tahap-3).
 - [ ] F09–F10 · Pastikan konsol pemulihan independen bekerja. Uji rollback otomatis setelah CLI ditutup dan saat reboot di tengah transaksi. Pastikan konfirmasi bertahan dan perlindungan bisa dilepas tanpa internet.
 - [ ] F06–F10 · Di VPS uji dengan Tailscale nyata, pertahankan sesi SSH dan XRDP saat aktivasi, tunnel putus dan sambung ulang. Uji login SSH baru serta login XRDP baru lewat IP Tailscale pada tiap kondisi dan setelah boot. Simulasi mesh dan SSH LAN belum membuktikan akses ini. Pastikan konsol pemulihan tidak bergantung pada Tailscale. Jangan membuka port publik.
 - [ ] F03–F08 · Buktikan dua SOCKS5 tetap terisolasi, sistem dan DNS mengikuti VPN, serta Direct aplikasi, IP dan subnet bekerja. Uji peluncur native dalam XFCE/X11 XRDP di VM. Pertahankan dukungan Wayland.

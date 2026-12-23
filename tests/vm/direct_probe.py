@@ -27,23 +27,21 @@ def main() -> None:
     store = ProfileStore()
     rules = exclusions.execute(parse_arguments(["exclude", "add", "app", "firefox"]), store)
     identifier = str(rules["exclusions"][-1]["id"])
-    start = direct.run
     with (
         patch.object(direct, "_binary", return_value=Path("/usr/bin/xmessage")),
         patch.object(direct, "_app_command", return_value=[
             "/usr/bin/xmessage", "-name", "vpn-lab-direct", "-timeout", "15", "VPN lab",
-        ]),
-        patch.object(direct, "run", wraps=start) as launched,
+        ]) as application,
     ):
         try:
             exclusions.execute(parse_arguments(["exclude", "launch", identifier]), store, environment)
         except VpnError as error:
             if sys.argv[1] != "blocked" or "Direct DNS unavailable" not in str(error):
                 raise
-            launched.assert_not_called()
+            application.assert_not_called()
         else:
             assert sys.argv[1] == "allowed"
-            launched.assert_called_once()
+            application.assert_called_once()
             verify_window(uid, owner.pw_name, environment)
     exclusions.execute(parse_arguments(["exclude", "remove", identifier]), store)
     assert direct.interface() is None
