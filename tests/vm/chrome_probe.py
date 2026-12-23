@@ -250,6 +250,10 @@ def verify_installed_apps(lab: ChromeLab) -> None:
     # The legacy probe initialized the disposable profile with --no-first-run.
     # Mark that fixture initialized so the unmodified desktop launcher opens a tab.
     lab.command("touch", str(lab.profile / "First Run"))
+    shortcut = lab.home / "Desktop/google-chrome.desktop"
+    lab.command("mkdir", "-p", str(shortcut.parent))
+    lab.command("cp", "/usr/share/applications/google-chrome.desktop", str(shortcut))
+    lab.command("chmod", "+x", str(shortcut))
     ids = {}
     try:
         for app in (toy, chrome):
@@ -304,6 +308,13 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         wait_for(lambda: not direct.installed_apps(), "Installed-app cleanup did not finish", 45)
         assert not namespace.resources_present(browser)
         assert not (config.RUNTIME_DIR / (browser + ".launch")).exists()
+        subprocess.run([*lab.owner, "gio", "launch", str(shortcut)], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        pid = wait_for(lab.ordinary_pid, "Expected unmanaged shortcut")
+        ordinary = lab.window(pid)
+        lab.visit(ordinary, "normal", "VPN lab primary 8.8.4.4")
+        lab.close(ordinary)
+        print("REPRO enabled desktop copy uses primary VPN", flush=True)
         print("PASS XFCE desktop entries, Chrome public IP, selective revocation and cleanup",
               flush=True)
     finally:
