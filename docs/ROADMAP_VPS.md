@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 08.** Unit nftables dan recovery boot di VPS memerlukan persiapan. Lab UFW aktif dan nonaktif sudah lulus. VPN utama tetap menunggu bukti akses Tailscale nyata. [Pratinjau dan batas aktivasi](#08-verifikasi-sebelum-aktivasi-vpn-utama)
+**Posisi sekarang · Tahap 10.** VPS memakai `ad1c784`. VPN utama aktif. Jangan mengulang aktivasi. IP Chrome sementara sudah teruji. [Exclude App dengan profil asli](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) masih direncanakan. Kotak lama yang kosong menandai bukti yang belum dicatat lengkap.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -66,7 +66,7 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 
 ## 08. Verifikasi sebelum aktivasi VPN utama
 
-**Berhenti sebelum Tahap 09 jika ada syarat yang belum terpenuhi.** Profil SOCKS5 tetap bisa dipakai sendiri.
+Untuk instalasi baru, berhenti sebelum Tahap 09 jika ada syarat yang belum terpenuhi. Profil SOCKS5 tetap bisa dipakai sendiri.
 
 - [x] Pratinjau awal `vpn main vpnmain --dry-run` selesai dengan hasil `Preview blocked`. VPN Manager mendeteksi `nftables.service` aktif atau masih bisa dijalankan. Tidak ada perubahan jaringan.
 - [x] Inventaris awal · `sudo nft list tables` menampilkan `filter`, `nat` dan `mangle` untuk IPv4 dan IPv6. Nama tabel saja belum menunjukkan isi aturan atau konflik iptables lama.
@@ -97,6 +97,7 @@ Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi 
 Uji di VPS uji pada Tahap 08. Setelah aktivasi, terapkan hanya pengecualian yang dibutuhkan pemilik. **Direct memakai IP asli.**
 
 - [x] Pemilik memeriksa IPv4 publik di XFCE pada `ad1c784`. Chrome Direct sekali jalan memakai IP asli VPS dan Chrome biasa memakai IP VPN utama saat keduanya terbuka. Pemeriksaan ini hanya mencakup IPv4 publik.
+- [ ] Setelah [Tahap 4](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) lulus lab dan pembaruan disetujui, verifikasi pembukaan normal dengan profil asli dan pencabutan tanpa kehilangan data.
 - [ ] Gunakan [panduan Direct](QUICK_START.md#7-direct-di-vm-uji) untuk aplikasi native yang didukung, satu IP dan satu subnet yang diizinkan.
 - [ ] Periksa `vpn exclude list`. Uji nonaktifkan, aktifkan dan hapus aturan memakai ID yang benar. Periksa pula sesi lama setelah pencabutan.
 - [ ] Pastikan hanya tujuan yang diizinkan memakai jalur asli. Trafik lain tetap melalui VPN utama, DNS terlindungi dan kedua proxy tetap terisolasi.

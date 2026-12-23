@@ -38,19 +38,25 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | F03–F04 | Dua profil dan satu utama bisa aktif bersamaan. Port tersimpan tetap di 127.0.0.1. Profil yang dipilih lewat autostart kembali aktif setelah reboot. Tidak terbuka ke jaringan luar. |
 | F05 | AI menyerahkan alamat SOCKS5 dan hasil cek teknis. Hanya pengguna menguji 1Browser. Proxy sehat tidak membuktikan semua trafik browser terisolasi. |
 | F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Setelah perlindungan aktif, cegah akses langsung untuk koneksi lama dan baru saat putus, restart dan boot, termasuk Docker bridge. Tolak aktivasi jika perlindungan tidak bisa dipastikan. Untuk MVP, unit `nftables.service` harus absen atau dalam kondisi mask permanen dan tidak berjalan. Laporkan status perlindungan terpisah dari koneksi dan IP. |
-| F08 | Izinkan IP atau subnet tertentu dan aplikasi yang dibuka lewat peluncur terkelola atau sekali jalan. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
+| F08 | Izinkan IP atau subnet tertentu. [Exclude App](EXCLUDE_APP.md) menargetkan semua aplikasi terinstal tanpa daftar nama dalam kode. Pilihan bertahan setelah restart. Buka aplikasi seperti biasa di XFCE dengan profil, data dan sesi login asli. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Pertahankan mode sekali jalan terpisah. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
 | F09–F10 | SSH dan Remmina ke XRDP sama-sama memakai IP Tailscale. Pertahankan kedua jalur saat VPN aktif, terputus dan tersambung ulang. Verifikasi login baru lewat Tailscale pada setiap kondisi dan setelah boot. Jangan membuka port admin baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
 | F11 | Periksa DNS dan IP saat tersambung, tersambung ulang atau diminta. IP boleh berubah. Cocokkan IP tunnel dan proxy. Jika IP aktif belum diketahui atau sama, syarat IP unik gagal. |
 | F12 | Autostart hanya untuk profil pilihan. Coba sambung ulang setelah gangguan dengan jeda terbatas. Putus manual tidak memicu sambung ulang. Perlindungan utama tetap aktif terlepas dari autostart. |
 | F13–F14 | CLI ringkas berbahasa Inggris, detail opsional, log tersaring. Pertahankan JSON versi 1, satu objek tanpa dialog, kode keluar 0–4. Agen hanya boleh memakai hak yang diberikan. |
 | F15 | Instalasi dan pencopotan hanya menyentuh komponen milik proyek. Pertahankan data pengguna secara bawaan. Jelaskan dampak pencopotan terhadap perlindungan. |
 
+### Penerimaan Exclude App
+
+- Tampilkan aplikasi secara dinamis dan jelaskan cakupan sebelum menyimpan. Mengingat aturan belum membuktikan jalur aktif. Jangan tampilkan sukses bila perintah dialihkan ke proses lama atau ada jalur yang belum dapat dijamin.
+- Uji profil asli dari penggunaan biasa ke Direct, buka kembali lalu cabut dan kembali ke VPN. Data, preferensi dan sesi uji yang masih berlaku tetap tersedia. Aplikasi lain tidak ikut dikecualikan. Pencabutan memutus jalur Direct lama tanpa menghapus profil.
+- Bukti IP Chrome dengan profil sementara tetap sah untuk mode lama. F08 umum masih terbuka. Pengujian memakai contoh lintas jenis peluncuran, tanpa daftar aplikasi wajib dari pemilik. Setiap pengurangan cakupan perlu keputusan pemilik.
+
 ## Keputusan terpisah
 
 | Keputusan | Syarat |
 |---|---|
 | Merge tahap | Checklist teknis tahap lulus pada kandidat terkait. Tidak ada risiko keamanan, kehilangan akses atau data, maupun kegagalan fungsi inti yang belum ditangani dalam cakupan dukungan. |
-| Rilis MVP VPS | Di lingkungan uji terpisah yang mewakili VPS Ubuntu XFCE, buktikan gateway, DNS, isolasi, Direct native, boot, akses admin dan pemulihan. |
+| Rilis MVP VPS | Di lingkungan uji terpisah yang mewakili VPS Ubuntu XFCE, buktikan gateway, DNS, isolasi, Direct sesuai F08, boot, akses admin dan pemulihan. |
 | Aktivasi VPS produksi | Wajib ada persetujuan khusus, pratinjau yang cocok dengan konfigurasi teruji, konsol independen dari Tailscale dan rollback yang sudah terbukti. Pertahankan sesi awal dan konfirmasi hanya setelah login SSH serta akses desktop baru berhasil. |
 
 ## Batas keamanan dan rilis
