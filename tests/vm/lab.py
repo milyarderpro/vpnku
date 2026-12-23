@@ -64,7 +64,11 @@ def start_desktop(stack: ExitStack, password: str) -> None:
     assert rdp.stdin is not None
     rdp.stdin.write((password + "\n").encode())
     rdp.stdin.close()
-    wait_for("test -s /home/ubuntu/lab-desktop && pgrep -u ubuntu -x xfce4-session >/dev/null")
+    try:
+        wait_for("test -s /home/ubuntu/lab-desktop && pgrep -u ubuntu -x xfce4-session >/dev/null")
+    except RuntimeError:
+        print(ssh("sudo journalctl -b -u xrdp -u xrdp-sesman --no-pager -n 80"), flush=True)
+        raise
     ssh("ss -Htn state established sport = :3389 | awk 'NR==1 {print $NF}' "
         "> /home/ubuntu/lab-rdp-peer; test -s /home/ubuntu/lab-rdp-peer")
     assert rdp.poll() is None
@@ -218,14 +222,22 @@ def scenarios(
     ssh("! ip link show vpmmain0")
     no_leak(tap, "disconnected host and Docker, including the late bridge, before and after restart")
     ssh(f"{SCRIPT} arm-boot")
-    reboot(vm)
-    wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
-    mesh_check()
-    start_desktop(stack, password)
-    wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
-    ssh("! systemctl is-active --quiet vpn-manager@lab-b.service")
+    endpoint = fixtures.TRANSPORT_IPS[2] + "/32"
+    fixtures.ip("addr", "del", endpoint, "dev", "tap0")
+    try:
+        reboot(vm)
+        wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
+        mesh_check()
+        start_desktop(stack, password)
+        wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null")
+        ssh("! systemctl is-active --quiet vpn-manager@lab-b.service")
+        ssh(f"{SCRIPT} protected")
+        no_leak(tap, "confirmed guard during boot with the endpoint unavailable")
+    finally:
+        fixtures.ip("addr", "add", endpoint, "dev", "tap0")
     wait_for("vpn ready primary >/dev/null")
-    no_leak(tap, "confirmed guard and selected profiles after reboot")
+    mesh_check()
+    no_leak(tap, "primary recovered after the endpoint returned")
     print("PASS opted-in boot profiles and new SSH/XRDP login through simulated mesh", flush=True)
     ssh("vpn autostart primary off && vpn down primary")
     ssh(f"{SCRIPT} protected")
@@ -289,6 +301,9 @@ def scenarios(
     ssh(f"{SCRIPT} firewall-restore-disabled")
     ssh("true")
     print("PASS manual unmask restores disabled/inactive nftables with UFW and fresh SSH", flush=True)
+    ssh(f"{SCRIPT} uninstall")
+    mesh_check()
+    print("PASS uninstall and reinstall preserve profiles, UFW and unrelated lab services", flush=True)
 
 
 def main() -> None:

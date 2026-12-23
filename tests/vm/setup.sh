@@ -6,7 +6,7 @@ test -f /opt/vpn-lab/tests/vm/setup.sh
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
-    nftables wireguard-tools openssh-server curl ufw \
+    nftables wireguard-tools openssh-server curl ufw microsocks \
     xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils
 adduser xrdp ssl-cert
 systemctl disable --now xrdp.service xrdp-sesman.service

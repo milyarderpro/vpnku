@@ -237,7 +237,9 @@ def cleanup(name: str) -> None:
 
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
         state = main_vpn.current()
-        if state and state.guard.app == name and not direct.running(name):
+        if state and state.guard.app == name:
+            if direct.running(name):
+                raise BusyError("Direct application is still stopping.")
             stop_app(state)
 
 

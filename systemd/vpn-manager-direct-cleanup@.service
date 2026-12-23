@@ -8,5 +8,5 @@ Type=oneshot
 ExecStart=/usr/local/libexec/vpn-manager-worker direct-cleanup %i
 TimeoutStartSec=30s
 Restart=on-failure
-RestartSec=5s
+RestartSec=20s
 UMask=0077

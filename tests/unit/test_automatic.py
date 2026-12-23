@@ -60,6 +60,17 @@ class AutomaticTests(unittest.TestCase):
         automatic.tick("office")
         self.assertEqual(automatic.configure(self.profile, "status", "")["reconnect"], "monitoring")
 
+    def test_proxy_request_survives_failed_explicit_connect(self):
+        from vpn_manager.services import connections
+
+        self.units.side_effect = VpnError("start failed")
+        with (
+            patch.object(automatic.systemd, "service_state", return_value="inactive"),
+            self.assertRaisesRegex(VpnError, "start failed"),
+        ):
+            connections.start(self.profile, retain_proxy_request=True)
+        self.assertTrue(automatic.proxy.requested("office"))
+
     def test_main_boot_intent_never_starts_the_isolated_profile(self):
         automatic.configure(self.profile, "on", "main")
         automatic.tick("office")

@@ -172,12 +172,12 @@ def _change(
     if action in {"up", "restart"}:
         automatic.begin(profile, "profile")
     if action == "up":
-        connections.start(profile)
+        connections.start(profile, retain_proxy_request=True)
     elif action == "down":
         automatic.pause(profile.name)
         connections.stop(profile.name)
     elif action == "restart":
-        connections.restart(profile)
+        connections.restart(profile, retain_proxy_request=True)
     elif action == "proxy-start":
         proxy.start(profile)
     elif action == "proxy-stop":

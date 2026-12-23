@@ -72,9 +72,17 @@ if not upgrade_gateways_supported(guard.uplinks, guard.local):
     fi
 fi
 
+owned_cli() {
+    local installed_manifest=/var/lib/vpn-manager/installed.sha256
+    if [[ -f "$installed_manifest" ]]; then
+        awk '$2 == "/usr/local/bin/vpn"' "$installed_manifest" | sha256sum --check --status
+    else
+        cmp -s "$source_dir/scripts/vpn" /usr/local/bin/vpn
+    fi
+}
+
 # The public CLI name can belong to another application.
-if [[ -L /usr/local/bin/vpn ]] ||
-   { [[ -e /usr/local/bin/vpn ]] && ! cmp -s "$source_dir/scripts/vpn" /usr/local/bin/vpn; }; then
+if [[ -L /usr/local/bin/vpn ]] || { [[ -e /usr/local/bin/vpn ]] && ! owned_cli; }; then
     echo "Install blocked. /usr/local/bin/vpn is already in use." >&2
     exit 3
 fi

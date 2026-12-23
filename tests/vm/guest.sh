@@ -432,5 +432,22 @@ UNIT
         test "$(systemctl is-active nftables.service)" = inactive
         ufw_ready
         ;;
+    uninstall)
+        repo=/opt/vpn-lab
+        owner=$(id -u ubuntu)
+        SUDO_UID=$owner /bin/bash "$repo/scripts/uninstall.sh"
+        test ! -e /usr/local/bin/vpn
+        test -s /etc/vpn-manager/profiles/lab-a.json
+        test -s /var/lib/vpn-manager/vpm-lab-a.autostart
+        test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
+        test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
+        for service in ufw lab-mesh xrdp; do
+            systemctl is-active --quiet "$service"
+        done
+        SUDO_UID=$owner /bin/bash "$repo/scripts/install.sh"
+        test -x /usr/local/bin/vpn
+        test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
+        test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
+        ;;
     *) exit 2 ;;
 esac

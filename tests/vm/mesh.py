@@ -15,7 +15,7 @@ def main():
     if guest:
         assert Path("/var/lib/cloud/data/instance-id").read_text().strip() == "vpn-lab"
     else:
-        assert Path("/sys/class/net/tap0").exists()
+        assert {name for _, name in socket.if_nameindex()} == {"lo", "tap0"}
         assert not subprocess.check_output(["ip", "-4", "route", "show", "default"])
     ours, theirs = ("10.0.2.15", "10.0.2.2") if guest else ("10.0.2.2", "10.0.2.15")
     local, peer = ("100.64.10.1", "100.64.10.2") if guest else ("100.64.10.2", "100.64.10.1")
