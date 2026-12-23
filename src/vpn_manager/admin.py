@@ -9,6 +9,7 @@ from vpn_manager.arguments import parse_arguments
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
+    automatic,
     connections,
     exclusions,
     health,
@@ -23,7 +24,7 @@ from vpn_manager.wg_config import MAX_CONFIG_BYTES
 READ_ACTIONS = {"list", "info", "status", "logs", "ip", "check", "ready", "proxy-list"}
 CHANGE_ACTIONS = {
     "import", "label", "replace", "delete", "up", "down", "restart",
-    "proxy-add", "proxy-start", "proxy-stop",
+    "proxy-add", "proxy-start", "proxy-stop", "autostart",
 }
 
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
@@ -135,13 +136,22 @@ def _change(
         return store.add(options.profile, data, options.label, options.port).public()
     profile = store.get(options.profile)
     main = main_vpn.current()
-    if main and profile.name == main.profile:
+    is_main = bool(main and profile.name == main.profile)
+    if action == "autostart":
+        if options.setting == "status":
+            return automatic.configure(profile, "status", "")
+        with recovery.main_operation():
+            if options.setting == "on" and profile.replacement_pending:
+                raise BusyError("Finish profile recovery before enabling autostart.")
+            return automatic.configure(profile, options.setting, "main" if is_main else "profile")
+    if is_main:
         if action in {"up", "down", "restart"}:
             return main_vpn.profile_action(action, profile)
         if action != "label":
             raise InputError("Release main VPN protection before changing this profile.")
     if profile.replacement_pending:
         if action == "down":
+            automatic.pause(profile.name)
             connections.recover_replacement(store, profile.name)
             return health.measure(store.get(profile.name))
         raise VpnError("Ada pemulihan profil tertunda. Jalankan vpn down untuk profil ini.")
@@ -150,15 +160,20 @@ def _change(
     if action == "replace":
         return connections.replace_config(store, profile, data, _verify_replacement).public()
     if action == "delete":
+        automatic.pause(profile.name)
         connections.stop(profile.name)
+        automatic.configure(profile, "off", "")
         store.delete(profile)
         return {"profile": profile.name, "message": "Profil dihapus."}
     if action == "proxy-add":
         updated = proxy.set_port(store, profile, options.port)
         return {**updated.public(), "proxy": proxy.url(updated)}
+    if action in {"up", "restart"}:
+        automatic.begin(profile, "profile")
     if action == "up":
         connections.start(profile)
     elif action == "down":
+        automatic.pause(profile.name)
         connections.stop(profile.name)
     elif action == "restart":
         connections.restart(profile)

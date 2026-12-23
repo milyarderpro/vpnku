@@ -4,9 +4,9 @@ import pwd
 import sys
 
 from vpn_manager import config
-from vpn_manager.errors import VpnError
+from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.linux import namespace, socks
-from vpn_manager.services import main_vpn, recovery
+from vpn_manager.services import automatic, main_vpn, recovery
 from vpn_manager.services.connections import setup_network
 from vpn_manager.services.profiles import ProfileStore, resource_name, validate_profile_name
 from vpn_manager.wg_config import validate_proxy_port
@@ -62,7 +62,12 @@ def main() -> int:
     action, profile, *arguments = sys.argv[1:]
     try:
         validate_profile_name(profile)
-        if action in {"network-up", "network-down"} and not arguments:
+        if action == "automatic" and not arguments and os.geteuid() == 0:
+            try:
+                automatic.tick(profile)
+            except BusyError:
+                pass  # Retry at the next tick without consuming a reconnect attempt.
+        elif action in {"network-up", "network-down"} and not arguments:
             _network(action, profile)
         elif action in {"socks-host", "socks-namespace"}:
             _proxy(action, profile, arguments)
@@ -70,6 +75,7 @@ def main() -> int:
             return 2
     except (VpnError, OSError, KeyError) as error:
         messages = {
+            "automatic": "VPN Manager: automatic connection check failed.",
             "network-up": "VPN Manager: pengaturan jaringan gagal.",
             "network-down": "VPN Manager: pembersihan gagal.",
         }

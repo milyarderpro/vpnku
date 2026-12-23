@@ -56,6 +56,12 @@ def change_services(action: str, *units: str) -> None:
         raise VpnError("Unit VPN belum berhenti normal. Periksa vpn logs untuk profil terkait.")
 
 
+def configure_timer(action: str, unit: str) -> None:
+    if action not in {"enable", "disable"}:
+        raise ValueError("Unexpected timer action")
+    run(["systemctl", action, unit], timeout_seconds=SYSTEMD_TIMEOUT_SECONDS)
+
+
 def require_main_boot_guard() -> None:
     result = run(["systemctl", "show", "--property=Requires", "--value", "network-pre.target"])
     # Ordering after network-pre alone does not propagate a failed guard.

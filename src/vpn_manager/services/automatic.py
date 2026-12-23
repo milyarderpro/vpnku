@@ -1,0 +1,148 @@
+"""Per-profile boot intent and bounded recovery, serialized with manual changes."""
+
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from vpn_manager import config
+from vpn_manager.errors import VpnError
+from vpn_manager.linux import namespace, probes, socks, systemd
+from vpn_manager.services import connections, proxy, recovery
+from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
+
+DELAYS = (20, 40, 80, 120)
+
+
+@dataclass(frozen=True)
+class Retry:
+    mode: str
+    attempts: int = 0
+    due: int = 0
+
+
+def _timer(name: str) -> str:
+    resource_name(name)
+    return f"vpn-manager-auto@{name}.timer"
+
+
+def _state(name: str) -> Retry | None:
+    path = config.RUNTIME_DIR / (resource_name(name) + ".retry.json")
+    return Retry(**config.read_json(path)) if path.exists() else None
+
+
+def _save(name: str, state: Retry) -> None:
+    config.write_json(config.RUNTIME_DIR / (resource_name(name) + ".retry.json"), asdict(state))
+
+
+def _setting(name: str) -> str | None:
+    path = config.STATE_DIR / (resource_name(name) + ".autostart")
+    if not path.exists():
+        return None
+    mode = config.read_json(path)
+    if mode not in ("profile", "main"):
+        raise VpnError("Invalid autostart setting.")
+    return mode
+
+
+def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
+    name = profile.name
+    path = config.STATE_DIR / (resource_name(name) + ".autostart")
+    if action == "off":
+        path.unlink(missing_ok=True)
+        config.sync_directory(path.parent)
+        systemd.configure_timer("disable", _timer(name))
+    elif action == "on":
+        systemd.configure_timer("enable", _timer(name))
+        config.write_json(path, mode)
+    state = _state(name)
+    return {
+        "profile": name, "autostart": _setting(name),
+        "reconnect": (
+            "idle" if state is None or state.mode == "down"
+            else "exhausted" if state.attempts >= len(DELAYS)
+            else "waiting" if state.due
+            else "monitoring"
+        ),
+        "reconnect_attempts": state.attempts if state else 0,
+    }
+
+
+def begin(profile: Profile, mode: str) -> None:
+    systemd.change_services("start", _timer(profile.name))
+    _save(profile.name, Retry(mode))
+
+
+def pause(name: str) -> None:
+    _save(name, Retry("down"))
+
+
+def _healthy(profile: Profile) -> bool:
+    name = resource_name(profile.name)
+    if not (
+        systemd.service_state(connections.network_unit(profile.name)) == "active"
+        and namespace.link_is_up(name) and probes.route_guard_present(name)
+    ):
+        return False
+    if proxy.requested(profile.name):
+        port = profile.port
+        if port is None or not socks.socks_responds(port):
+            return False
+    return probes.lookup_probe_host(name) is not None
+
+
+def _reconnect(profile: Profile) -> None:
+    name = profile.name
+    # Stop both service layers while keeping the proxy request, including if startup fails.
+    systemd.change_services("stop", *proxy.proxy_units(name), connections.network_unit(name))
+    connections.start(profile, start_proxy=proxy.requested(name))
+
+
+def _check(
+    name: str, state: Retry, healthy: bool, reconnect: Callable[[], None], *, immediate: bool = False,
+) -> None:
+    if healthy:
+        if state.attempts or state.due:
+            _save(name, Retry(state.mode))
+        return
+    if state.attempts >= len(DELAYS):
+        return
+    now = int(time.monotonic())
+    if not state.due and not immediate:
+        _save(name, Retry(state.mode, due=now + DELAYS[0]))
+    elif state.due <= now:
+        attempts = state.attempts + 1
+        delay = DELAYS[min(attempts, len(DELAYS) - 1)]
+        _save(name, Retry(state.mode, attempts, now + delay))
+        reconnect()
+
+
+def tick(name: str) -> None:
+    from vpn_manager.services import main_vpn
+
+    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    with config.change_lock(config.LOCK_FILE):
+        state = _state(name)
+        boot = state is None
+        mode = _setting(name) if boot else state.mode
+        if mode not in ("main", "profile"):
+            return
+        main = main_vpn.current()
+        if (mode == "main") != bool(main and main.profile == name):
+            return
+        profile = ProfileStore().get(name)
+        if profile.replacement_pending:
+            return
+        state = state or Retry(mode)
+        if mode == "main":
+            with recovery.main_operation():
+                main = main_vpn.require()
+                if main.profile != name:
+                    return
+                _check(name, state, main_vpn.automatic_healthy(main),
+                       lambda: main_vpn.reconnect(main, profile), immediate=boot)
+        else:
+            if boot and profile.port is not None:
+                proxy.record_request(profile)
+            _check(name, state, not boot and _healthy(profile),
+                   lambda: _reconnect(profile), immediate=boot)

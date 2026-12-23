@@ -11,7 +11,7 @@ from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import main_guard, main_network, namespace, probes, systemd, wireguard
 from vpn_manager.linux.commands import run
 from vpn_manager.linux.inspection import RESOLVER_FILE
-from vpn_manager.services import exclusions, main_preview, recovery
+from vpn_manager.services import automatic, exclusions, main_preview, recovery
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,
@@ -151,6 +151,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         guard = exclusions.policy(guard, rules)
 
         def activate(token: str) -> dict[str, Any]:
+            automatic.begin(profile, "main")
             state = MainVPN(profile.name, token, endpoint, guard)
             config.write_json(_path(), asdict(state))
             main_guard.arm(guard, token)
@@ -168,6 +169,10 @@ def profile_action(action: str, profile: Profile) -> dict[str, Any]:
         state = require()
         if profile.name != state.profile:
             raise InputError("This profile is not the main VPN.")
+        if action == "down":
+            automatic.pause(profile.name)
+        else:
+            automatic.begin(profile, "main")
         if action in {"down", "restart"}:
             main_guard.disconnect(state.guard, state.token)
         if action in {"up", "restart"} and main_guard.index(state.token) is None:
@@ -177,6 +182,28 @@ def profile_action(action: str, profile: Profile) -> dict[str, Any]:
                 main_guard.disconnect(state.guard, state.token)
                 raise
         return {"main_vpn": _health(state, check_ip=action != "down")}
+
+
+def automatic_healthy(state: MainVPN) -> bool:
+    status = _health(state, check_ip=False)
+    return (
+        status["link_up"] and status["protection"] == "active"
+        and probes.lookup_main_probe(main_guard.DEVICE) is not None
+    )
+
+
+def reconnect(state: MainVPN, profile: Profile) -> None:
+    # Honor the saved policy and numeric endpoint. Never start a new activation
+    # transaction or release the guard on a reconnect failure.
+    systemd.require_main_boot_guard()
+    if main_network.nftables_service_state() != "compatible":
+        raise VpnError("The main VPN firewall service is incompatible.")
+    main_guard.disconnect(state.guard, state.token)
+    try:
+        _use_profile(state, profile)
+    except (VpnError, OSError):
+        main_guard.disconnect(state.guard, state.token)
+        raise
 
 
 def restore(token: str) -> None:

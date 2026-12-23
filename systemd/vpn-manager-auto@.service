@@ -1,0 +1,10 @@
+[Unit]
+Description=VPN Manager connection monitor for %i
+Wants=network-online.target
+After=network-online.target vpn-manager-recovery-boot.service vpn-manager-recovery-lan.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/vpn-manager-worker automatic %i
+TimeoutStartSec=150
+UMask=0077
