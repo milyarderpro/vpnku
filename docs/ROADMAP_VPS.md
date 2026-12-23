@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 04, 2 dari 5 langkah selesai.** Lanjutkan dengan menjalankan [installer](#04-instalasi-vpn-manager) dari folder proyek.
+**Posisi sekarang · Tahap 04, 3 dari 5 langkah selesai.** Lanjutkan dengan [pemeriksaan dependensi dan CLI](#04-instalasi-vpn-manager).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -30,7 +30,7 @@ Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01
   cd vpnku && git --no-pager log -1 --oneline
   ```
 
-- [ ] Dari folder proyek, jalankan `bash scripts/install.sh` sebagai pemilik.
+- [x] Pemilik menjalankan `bash scripts/install.sh` di VPS. Validasi sudoers lulus dan installer melaporkan VPN Manager terpasang.
 - [ ] Jalankan `vpn doctor`. Pastikan dependensi profil SOCKS5 tersedia.
 - [ ] Jalankan `vpn list` dan `vpn status`. Pastikan CLI merespons dan VPN utama belum aktif.
 
