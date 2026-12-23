@@ -55,10 +55,10 @@ c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7  ts.tgz
 b40becb5d94675a05fa7ec11a5ccd0c5c92ecaf03aee80afd3b0c05ef1cfe746  headscale
 SUMS
     chmod 700 headscale
-    tar xzf ts.tgz --strip-components=1 --wildcards '*/tailscale' '*/tailscaled'
+    tar xzf ts.tgz --strip-components=1 --wildcards '*/tailscale' '*/tailscaled' '*/systemd/tailscaled.service'
     cp "$repo/tests/vm/headscale.yaml" config.yaml
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=lab \
         -addext subjectAltName=IP:10.0.2.2 -keyout control.key -out control.crt 2>control.log
     chmod 755 tailscale tailscaled
-    tar cf mesh.tar tailscale tailscaled control.crt
+    tar cf mesh.tar tailscale tailscaled control.crt systemd/tailscaled.service
 fi

@@ -202,13 +202,27 @@ case "$1" in
         test "$(systemctl is-enabled nftables.service)" = masked
         systemctl enable --now docker.service
         ;;
+    install-mesh)
+        cd /opt/vpn-lab
+        install -m 755 tailscaled /usr/sbin/
+        install -m 755 tailscale /usr/bin/
+        install -m 644 systemd/tailscaled.service /etc/systemd/system/
+        printf '%s\n' PORT=41641 FLAGS=--no-logs-no-support SSL_CERT_FILE=/opt/vpn-lab/control.crt \
+            >/etc/default/tailscaled
+        systemctl daemon-reload
+        systemctl enable --now tailscaled.service
+        ;;
     mesh-start)
         chpasswd
         if [[ $(cat "$ufw_mode") == active ]]; then
             ufw allow from 10.0.2.2 to 10.0.2.15 port 41641 proto udp
             ufw allow in on tailscale0 from 100.64.10.2 to 100.64.10.1 port 22,3389 proto tcp
         fi
-        systemctl enable --now lab-mesh.service
+        if [[ $(cat "$ufw_mode") == active ]]; then
+            systemctl enable --now lab-mesh.service
+        else
+            systemctl is-active --quiet tailscaled.service
+        fi
         systemctl enable --now xrdp-sesman.service xrdp.service
         ;;
     firewall-check)
@@ -466,7 +480,9 @@ UNIT
         test -s /var/lib/vpn-manager/vpm-lab-a.autostart
         test ! -L /etc/systemd/system/timers.target.wants/vpn-manager-auto@lab-a.timer
         test ! -L /etc/systemd/system/systemd-networkd.service.requires/"$guard"
-        for service in systemd-networkd ufw lab-mesh xrdp; do
+        mesh=lab-mesh
+        if [[ $(cat "$ufw_mode") == inactive ]]; then mesh=tailscaled; fi
+        for service in systemd-networkd ufw "$mesh" xrdp; do
             systemctl is-active --quiet "$service"
         done
         ufw_ready

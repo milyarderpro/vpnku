@@ -51,11 +51,8 @@ def start(stack: ExitStack, ssh: Callable[..., str]) -> None:
         )
         return json.loads(result)["key"].encode()
 
-    ssh("sudo tar --no-same-owner -xf - -C /usr/local/bin && "
-        "sudo sed -i 's|^ExecStart=.*|Environment=SSL_CERT_FILE=/usr/local/bin/control.crt\\n"
-        "ExecStart=/usr/local/bin/tailscaled --port=41641 --no-logs-no-support|' "
-        "/etc/systemd/system/lab-mesh.service && sudo systemctl daemon-reload && "
-        "sudo systemctl enable --now lab-mesh", Path("mesh.tar").read_bytes())
+    ssh("sudo tar --no-same-owner -xf - -C /opt/vpn-lab && "
+        "sudo bash /opt/vpn-lab/tests/vm/guest.sh install-mesh", Path("mesh.tar").read_bytes())
     ssh("sudo tailscale " + " ".join(OPTIONS) +
         " --hostname=guest --auth-key=file:/dev/stdin", key())
     assert ssh("sudo tailscale ip -4") == "100.64.10.1"

@@ -419,7 +419,7 @@ def main() -> None:
         try:
             scenarios(vm, tap, configs, stack)
         except (pexpect.TIMEOUT, pexpect.EOF):
-            print(vm.before[-1200:])
+            print(vm.before[-10000:])
             raise RuntimeError("Guest serial console did not respond") from None
 
 
