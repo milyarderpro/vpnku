@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 08.** Lanjutkan dengan [pratinjau VPN utama](#08-verifikasi-sebelum-aktivasi-vpn-utama). Biarkan `vpnmain` mati.
+**Posisi sekarang · Tahap 08, aktivasi diblokir.** [Pratinjau](#08-verifikasi-sebelum-aktivasi-vpn-utama) menolak kondisi layanan firewall. Biarkan `vpnmain` mati. Pemeriksaan sesi XFCE bisa dilanjutkan.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -68,7 +68,8 @@ Tidak perlu sengaja mengganggu jaringan produksi. [Panduan autostart](QUICK_STAR
 
 **Berhenti sebelum Tahap 09 jika ada syarat yang belum terpenuhi.** Profil SOCKS5 tetap bisa dipakai sendiri.
 
-- [ ] Jalankan `vpn main vpnmain --dry-run`. Kondisi VPS terakhir, `nftables.service` disabled/inactive, masih ditolak. Jangan mengubah UFW atau melakukan mask otomatis. Ikuti [panduan firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama) di lingkungan uji.
+- [x] Pratinjau awal `vpn main vpnmain --dry-run` selesai dengan hasil `Preview blocked`. VPN Manager mendeteksi `nftables.service` aktif atau masih bisa dijalankan. Tidak ada perubahan jaringan.
+- [ ] Verifikasi kompatibilitas firewall di VPS uji mengikuti [panduan firewall](QUICK_START.md#6-lihat-pratinjau-vpn-utama). Pemeriksaan sebelumnya menunjukkan disabled/inactive. Jangan mengubah UFW atau melakukan mask otomatis. Pastikan pratinjau target lulus sebelum aktivasi.
 - [ ] Dari terminal XFCE melalui Remmina, cek `echo "$XDG_SESSION_TYPE $DISPLAY"`. Catat jenis sesi untuk Direct.
 - [ ] Ikuti [prosedur VPS uji terpisah](TESTING.md#verifikasi-vps-uji). Buktikan pemulihan melalui konsol independen, firewall, rollback, Tailscale nyata, sesi lama dan login baru SSH serta XRDP saat aktivasi, putus, sambung ulang dan login baru setelah boot.
 - [ ] Uji Direct sesuai Tahap 10 di VPS uji sebelum rilis. Pastikan topologi dan pratinjau target sesuai kondisi yang sudah diuji.
