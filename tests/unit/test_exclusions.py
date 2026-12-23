@@ -189,6 +189,24 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(launch.call_args_list[0], launch.call_args_list[1])
         launch.assert_called_with(NAME, 1000, "firefox", direct.Desktop(()))
 
+    def test_installed_launch_scrubs_arguments_but_leaves_stdin_for_cleanup(self):
+        name = "vpd000" + "a" * 9
+        launch_file = self.root / (name + ".launch")
+        config.write_json(self.root / (name + ".app.json"), {"target": "lab.desktop"})
+        with (
+            patch.object(config, "owner_uid", return_value=1000),
+            patch.object(namespace, "namespace_exists", return_value=True),
+            patch.object(direct.probes, "verify_direct"),
+            patch.object(direct, "run", side_effect=VpnError("launch stopped")),
+        ):
+            with self.assertRaisesRegex(VpnError, "launch stopped"):
+                direct.launch(name, 1000, "lab.desktop", direct.Desktop(()),
+                              command=["/usr/bin/true", "private argument"])
+        self.assertEqual(launch_file.read_bytes(), b"")
+        with patch.object(systemd, "service_state", return_value="inactive"):
+            direct.stop(name, installed=True)
+        self.assertFalse(launch_file.exists())
+
     def test_installed_app_rollback_preserves_neighbor(self):
         self.configure()
         configured = exclusions.Rules().change("add", kind="app", target="lab-first.desktop")

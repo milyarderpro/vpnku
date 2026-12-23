@@ -252,7 +252,10 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         for app in (toy, chrome):
             rules = lab.vpn("exclude", "add", "app", app)["exclusions"]
             ids[app] = str(rules[-1]["id"])
-            lab.command("gtk-launch", app.removesuffix(".desktop"))
+            # Launch the ordinary desktop entry and wait for the browser window,
+            # which may follow transient startup windows sharing the same PID.
+            url = ["https://direct.ipify.org/chrome-lab"] if app == chrome else []
+            lab.command("gtk-launch", app.removesuffix(".desktop"), *url)
             managed_session(app)
             wait_for(
                 lambda: lab.command("vpn", "exclude", "list", "--json", check=False).returncode == 0,
@@ -266,16 +269,23 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             assert process.stat().st_uid == lab.uid
             assert (process / "ns/net").stat().st_ino == Path("/run/netns", name).stat().st_ino
             assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
-        window = lab.window(browser_pid)
-        lab.visit(window, "direct", "VPN lab host 9.9.9.9")
+        title = r"VPN lab host 9[.]9[.]9[.]9"
+        window = wait_for(
+            lambda: next(iter(lab.command(
+                "xdotool", "search", "--all", "--onlyvisible", "--pid", str(browser_pid),
+                "--name", title, check=False,
+            ).stdout.splitlines()), None),
+            "Chrome from the installed desktop entry did not display the lab underlay IP",
+        )
         lab.verify_proxies()
         lab.vpn("exclude", "disable", ids[toy])
         assert not namespace.resources_present(viewer) and not Path("/proc", str(viewer_pid)).exists()
         assert direct.running(browser)
-        lab.visit(window, "direct", "VPN lab host 9.9.9.9")
+        assert lab.command("xdotool", "getwindowname", window).stdout.startswith("VPN lab host")
         lab.close(window)
         wait_for(lambda: not direct.installed_apps(), "Installed-app cleanup did not finish", 45)
         assert not namespace.resources_present(browser)
+        assert not (config.RUNTIME_DIR / (browser + ".launch")).exists()
         print("PASS XFCE desktop entries, Chrome public IP, selective revocation and cleanup",
               flush=True)
     finally:

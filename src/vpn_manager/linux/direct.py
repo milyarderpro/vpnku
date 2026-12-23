@@ -370,7 +370,6 @@ def launch(
         application(target)
     if not NAME.fullmatch(name) or uid <= 0 or uid != config.owner_uid() or not namespace.namespace_exists(name):
         raise VpnError("Direct user or namespace could not be verified.")
-    # A separate profile and no remote hand-off prevent reuse of a host process.
     # systemd applies the namespace, mounts and UID before exec.
     resolver = config.RUNTIME_DIR / (name + ".dns") / "resolv.conf"
     binds = f"{resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf"
@@ -430,7 +429,8 @@ def launch(
         ])
     finally:
         if installed:
-            launch_file.unlink(missing_ok=True)
+            # ExecStopPost also opens StandardInput. Keep an empty file until cleanup.
+            config.write_file(launch_file, "")
     if installed:
         # Wait for the bootstrap to exec and allow immediate hand-offs to exit.
         time.sleep(0.5)

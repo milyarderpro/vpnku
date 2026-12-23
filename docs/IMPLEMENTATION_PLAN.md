@@ -10,7 +10,8 @@
 - [ ] **4B · Verifikasi.** Uji perubahan secara lokal dan di lab yang ada. Buktikan isolasi dua sesi, DNS, kill switch, pencabutan dan pemulihan dengan proses uji. Gunakan satu kandidat akhir untuk CI dan review. Ulangi hanya bila hasil gagal, ada perubahan terkait atau bukti penting belum tersedia.
 
 - [x] Deteksi ID desktop, penggantian dan pemulihan entri menu, serta rollback tanpa mengganggu sesi lain lulus tes unit terkait. Konfigurasi dan mode lama tetap tercakup tes.
-- [ ] Cocokkan bukti jaringan lab dan pembukaan Chrome lewat entri XFCE dengan kandidat CI. Jalur di luar entri menu yang dikelola masih terbuka dalam F08.
+- [x] Lab jaringan membuktikan dua sesi aktif saat tunnel utama tersambung dan putus, isolasi DNS dan IPv6, pencabutan satu sesi, dan pemulihan. [Bukti CI](https://github.com/milyarderpro/vpnku/actions/runs/51342270744)
+- [ ] Cocokkan bukti kandidat terbaru dan hasil pembukaan Chrome lewat entri XFCE. Jalur di luar entri menu yang dikelola masih terbuka dalam F08.
 
 **Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.
 
