@@ -234,6 +234,8 @@ Hasil akhir [PR #6](https://github.com/milyarderpro/vpnku/pull/6) pada `8ec7b21`
 
 Pada `8f2bfd4`, integrasi kernel dan kedua skenario VM Ubuntu 24.04 lulus. Keduanya menguji penolakan unit nftables yang masih bisa dijalankan, mask permanen manual, boot, rollback dan pemulihan kondisi firewall awal. [Integrasi kernel](https://github.com/milyarderpro/vpnku/actions/runs/51275100749) · [UFW aktif dan nonaktif](https://github.com/milyarderpro/vpnku/actions/runs/51275100884)
 
+Pada matriks UFW nonaktif, lab sekarang memakai dua proses `tailscaled` 1.106.6 dengan Headscale 0.29.9 dan DERP lokal di jaringan terisolasi. Periksa jalur pada keluaran `tailscale ping`. Login XRDP tambahan memakai akun XFCE sementara agar sesi pemilik tetap terbuka. Matriks UFW aktif tetap memakai simulasi. Hasil lab tidak membuktikan akses melalui akun dan jaringan Tailscale pengguna.
+
 ## Verifikasi VPS uji
 
 Gunakan hanya VPS uji terpisah yang disetujui. Gunakan akun dan profil uji. Jangan menyimpan kredensial, alamat publik atau kunci dalam laporan. Jangan membuka port admin publik.

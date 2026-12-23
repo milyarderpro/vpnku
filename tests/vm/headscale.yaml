@@ -1,0 +1,31 @@
+server_url: https://10.0.2.2:443
+listen_addr: 10.0.2.2:443
+unix_socket: ./hs.sock
+disable_check_updates: true
+noise:
+  private_key_path: ./noise.key
+prefixes:
+  v4: 100.64.10.0/24
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+derp:
+  urls: []
+  auto_update_enabled: false
+  server:
+    enabled: true
+    region_id: 999
+    region_code: lab
+    region_name: Lab
+    stun_listen_addr: 10.0.2.2:3478
+    private_key_path: ./derp.key
+    automatically_add_embedded_derp_region: true
+    ipv4: 10.0.2.2
+database:
+  type: sqlite
+  sqlite:
+    path: ./hs.sqlite
+dns:
+  magic_dns: false
+  override_local_dns: false
+tls_cert_path: ./control.crt
+tls_key_path: ./control.key

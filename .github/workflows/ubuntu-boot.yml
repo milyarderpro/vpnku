@@ -38,6 +38,8 @@ jobs:
           sudo modprobe wireguard
           if test -e /dev/kvm; then sudo setfacl -m u:"$USER":rw /dev/kvm; fi
       - name: Provision disposable Ubuntu 24.04 guest
+        env:
+          LAB_UFW: ${{ matrix.ufw }}
         run: bash tests/vm/provision.sh
       - name: Verify boot, recovery, DNS, SSH and Docker
         run: |

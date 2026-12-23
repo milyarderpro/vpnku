@@ -14,10 +14,12 @@ from pathlib import Path
 
 import kernel_isolation as fixtures
 import pexpect
+import real_mesh
 
 GUEST = "ubuntu@10.0.2.15"
 SCRIPT = "sudo /bin/bash /opt/vpn-lab/tests/vm/guest.sh"
 LAB = Path.cwd()
+REAL = os.environ.get("LAB_UFW") == "inactive"
 
 
 def ssh(
@@ -42,6 +44,9 @@ def wait_for(command: str, *, seconds: int = 65) -> None:
 
 
 def mesh_check(existing: bool = False) -> None:
+    if REAL:
+        wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
+        real_mesh.path_check()
     ssh("true", mesh=True)
     try:
         with socket.create_connection(("100.64.10.1", 3389), timeout=5):
@@ -67,12 +72,12 @@ def wait_for_xrdp() -> None:
         raise
 
 
-def start_desktop(stack: ExitStack, password: str) -> None:
+def start_desktop(stack: ExitStack, password: str, user: str = "ubuntu") -> None:
     certificate = ssh("sudo openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256")
     fingerprint = certificate.split("=", 1)[1]
     assert len(bytes.fromhex(fingerprint.replace(":", ""))) == 32
     rdp = subprocess.Popen(
-        ["xvfb-run", "-a", "xfreerdp", "/v:100.64.10.1", "/u:ubuntu", "/from-stdin:force",
+        ["xvfb-run", "-a", "xfreerdp", "/v:100.64.10.1", f"/u:{user}", "/from-stdin:force",
          "/sec:tls", f"/cert:fingerprint:sha256:{fingerprint}", "+disp",
          "/size:900x700", "/log-level:ERROR"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
@@ -83,19 +88,37 @@ def start_desktop(stack: ExitStack, password: str) -> None:
     rdp.stdin.close()
     deadline = time.monotonic() + 50
     while rdp.poll() is None and time.monotonic() < deadline:
-        if ssh("test -s /home/ubuntu/lab-desktop && "
-               "pgrep -u ubuntu -x xfce4-session >/dev/null && echo ready || true") == "ready":
+        if ssh(f"sudo test -s /home/{user}/lab-desktop && "
+               f"pgrep -u {user} -x xfce4-session >/dev/null && echo ready || true") == "ready":
             break
         time.sleep(1)
     else:
         print(ssh("sudo journalctl -b -u xrdp -u xrdp-sesman --no-pager -n 80"), flush=True)
         raise RuntimeError("XRDP did not start the owner's XFCE session.")
+    if user != "ubuntu":
+        return
     ssh("ss -Htn state established sport = :3389 | awk 'NR==1 {print $NF}' "
         "> /home/ubuntu/lab-rdp-peer; test -s /home/ubuntu/lab-rdp-peer")
     assert rdp.poll() is None
 
 
+def fresh_login(stage: str) -> None:
+    if not REAL:
+        return
+    user = "test" + stage
+    password = secrets.token_hex(16)
+    ssh(f"sudo useradd -m -s /bin/bash {user} && "
+        f"sudo install -m 700 -o {user} /home/ubuntu/.xsession /home/{user}/.xsession && "
+        "sudo chpasswd", f"{user}:{password}\n".encode())
+    with ExitStack() as session:
+        start_desktop(session, password, user)
+        print(f"PASS fresh XRDP XFCE login: {stage}", flush=True)
+    ssh(f"sudo loginctl terminate-user {user}")
+
+
 def start_mesh_session(stack: ExitStack, password: str) -> None:
+    if REAL:
+        real_mesh.start(stack, ssh)
     ssh(f"{SCRIPT} mesh-start", f"ubuntu:{password}\n".encode())
     wait_for("ip -4 route get 100.64.10.2 2>/dev/null | grep -q tailscale0")
     wait_for_xrdp()
@@ -204,8 +227,9 @@ def scenarios(
     print("PASS preflight refuses a public non-default route via the uplink", flush=True)
     print(ssh("vpn main primary --dry-run --verbose"))
     applied = json.loads(ssh("vpn main primary --apply --json"))
-    ssh("vpn confirm " + applied["transaction_id"])
     mesh_check(existing=True)
+    fresh_login("activation")
+    ssh("vpn confirm " + applied["transaction_id"])
     packets(tap)
     ssh(f"{SCRIPT} firewall-check")
     ssh(f"{SCRIPT} tunnel")
@@ -224,6 +248,7 @@ def scenarios(
     try:
         ssh("sudo ip link delete vpmmain0")
         mesh_check(existing=True)
+        fresh_login("loss")
         ssh(f"{SCRIPT} link-loss")
         no_leak(tap, "admin survives link loss while host and Docker remain blocked")
     finally:
@@ -236,7 +261,8 @@ def scenarios(
         print(ssh(f"{SCRIPT} reconnect-diagnostics"), flush=True)
         raise
     mesh_check(existing=True)
-    print("PASS bounded reconnect with separate SOCKS5 paths and simulated mesh admin", flush=True)
+    fresh_login("reconnect")
+    print("PASS bounded reconnect with separate SOCKS5 paths and mesh admin", flush=True)
     # The command must survive on the existing session, and a fresh login must work.
     added = json.loads(ssh("vpn exclude add subnet 10.0.2.0/24 --json"))
     ssh("vpn confirm " + added["transaction_id"])
@@ -275,7 +301,7 @@ def scenarios(
     wait_for("vpn ready primary >/dev/null")
     mesh_check()
     no_leak(tap, "primary recovered after the endpoint returned")
-    print("PASS opted-in boot profiles and new SSH/XRDP login through simulated mesh", flush=True)
+    print("PASS opted-in boot profiles and new SSH/XRDP login through mesh", flush=True)
     ssh("vpn autostart primary off && vpn down primary")
     ssh(f"{SCRIPT} protected")
     ssh(f"{SCRIPT} firewall-fail-next")
@@ -327,6 +353,8 @@ def scenarios(
     ssh(f"{SCRIPT} recovered")
     assert 180 <= time.monotonic() - start < 240
     assert {68, 92} <= packets(tap)
+    mesh_check()
+    fresh_login("rollback")
     print("PASS automatic systemd rollback after CLI exit", flush=True)
     interrupted = json.loads(ssh("vpn main primary --apply --json"))["transaction_id"]
     ssh("sudo test -s /var/lib/vpn-manager/recovery.json")
@@ -364,8 +392,9 @@ def main() -> None:
         for index, name in enumerate((*fixtures.PROFILES, "primary")):
             peer = fixtures.start_child("peer", name, str(LAB), device=f"test-peer-{index}")
             stack.callback(fixtures.cleanup_child, peer)
-        mesh = subprocess.Popen(["/usr/bin/python3", str(Path(__file__).with_name("mesh.py")), "host"])
-        stack.callback(fixtures.cleanup_child, mesh)
+        if not REAL:
+            mesh = subprocess.Popen(["/usr/bin/python3", str(Path(__file__).with_name("mesh.py")), "host"])
+            stack.callback(fixtures.cleanup_child, mesh)
         tap = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)))
         # SO_RCVBUFFORCE is per socket and does not change the runner sysctls.
         tap.setsockopt(socket.SOL_SOCKET, 33, 8 * 1024 * 1024)

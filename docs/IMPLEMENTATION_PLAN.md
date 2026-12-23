@@ -10,7 +10,7 @@ Kode Tahap 3 sudah masuk ke `main`. Berikutnya gunakan [prosedur VPS uji](TESTIN
 - [x] Layanan · SSH, XRDP, Tailscale dan Docker aktif. Bridge docker0 sudah ada dengan status linkdown. Unit systemd UFW sebelumnya dilaporkan aktif, tetapi `sudo ufw status verbose` menunjukkan UFW inactive. Unit `nftables.service` loaded, inactive dan disabled. Berkas konfigurasinya memuat `flush ruleset`.
 - [x] Firewall lab · Preview dan aktivasi menolak nftables.service yang disabled/inactive. UFW aktif lulus reload, boot, SSH lab dan pemulihan kondisi awal dengan mask permanen manual. [Prosedur](QUICK_START.md#6-lihat-pratinjau-vpn-utama) · [Bukti](TESTING.md#regresi-dns-gateway-docker-dan-ufw)
 - [x] Firewall lab PR #7 · Matriks UFW aktif dan nonaktif lulus pada `8f2bfd4`. [Bukti](TESTING.md#firewall-ufw-pr-7)
-- [ ] Pratinjau · Tampilkan penghalang firewall yang bersamaan, recovery boot, stub resolver, transport profil dan `rp_filter` tanpa perubahan sistem. Kandidat harus lulus pengujian otomatis sebelum dipasang.
+- [x] Pratinjau · Tampilkan penghalang firewall yang bersamaan, recovery boot, stub resolver, transport profil dan `rp_filter` tanpa perubahan sistem. Pada `9583ff9`, [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51282007454) dan [kedua skenario boot](https://github.com/milyarderpro/vpnku/actions/runs/51282007311) lulus. Belum terpasang di VPS.
 - [x] Konfirmasi pengguna · SSH dan Remmina ke XRDP memakai IP Tailscale. Docker hanya terpasang, belum digunakan dan tidak ada kontainer berjalan. Ini mencatat kondisi awal, pengujian akses saat VPN aktif masih terbuka.
 
 ## Syarat merge Tahap 2B.2 dan 2C

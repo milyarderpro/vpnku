@@ -45,3 +45,20 @@ if ! timeout 900 qemu-system-x86_64 -accel "$accel" -m 3072 -smp 2 -display none
     grep -Ei 'fail|error|unable|denied|not found|^E:|^W:|LAB_' setup.log | tail -35
     exit 1
 fi
+
+# Fetch pinned lab binaries before the runner loses external connectivity.
+if [[ ${LAB_UFW:-active} == inactive ]]; then
+    curl -fsSL --retry 3 https://pkgs.tailscale.com/stable/tailscale_1.106.6_amd64.tgz -o ts.tgz
+    curl -fsSL --retry 3 https://github.com/juanfont/headscale/releases/download/v0.29.9/headscale_0.29.9_linux_amd64 -o headscale
+    sha256sum -c <<'SUMS'
+c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7  ts.tgz
+b40becb5d94675a05fa7ec11a5ccd0c5c92ecaf03aee80afd3b0c05ef1cfe746  headscale
+SUMS
+    chmod 700 headscale
+    tar xzf ts.tgz --strip-components=1 --wildcards '*/tailscale' '*/tailscaled'
+    cp "$repo/tests/vm/headscale.yaml" config.yaml
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=lab \
+        -addext subjectAltName=IP:10.0.2.2 -keyout control.key -out control.crt 2>control.log
+    chmod 755 tailscale tailscaled
+    tar cf mesh.tar tailscale tailscaled control.crt
+fi
