@@ -2,7 +2,13 @@
 
 ## 1. Pasang di Ubuntu 24.04
 
-Gunakan akun pemilik yang punya akses sudo. Jalankan dari folder proyek.
+Gunakan akun pemilik yang punya akses sudo. Untuk [instalasi satu perintah](../README.md#instalasi), gunakan rilis stabil dengan paket ZIP. Untuk memasang dari source sebelum rilis, unduh repo dahulu jika belum punya salinan.
+
+```bash
+sudo apt update && sudo apt install git && git clone https://github.com/milyarderpro/vpnku.git "$HOME/vpnku"
+```
+
+Jalankan dari folder proyek (`cd ~/vpnku` untuk contoh di atas).
 
 ```bash
 sudo apt update
@@ -11,7 +17,7 @@ bash scripts/install.sh
 vpn doctor
 ```
 
-Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
+Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gunakan `vpn update` untuk mengambil rilis stabil. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
 
 ### Membaca tampilan terminal
 
@@ -221,6 +227,6 @@ VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, 
 
 Jika akses SSH dan XRDP sama-sama hilang, masuk lewat konsol provider yang sudah diuji. Untuk perubahan yang belum dikonfirmasi, jalankan `vpn rollback ID` atau `vpn recovery emergency`. Timer 180 detik dan pemulihan saat boot tetap bekerja walau terminal ditutup. Untuk melepas guard yang telah dikonfirmasi, jalankan `vpn recovery release --allow-direct` dari konsol. IP publik asli bisa terlihat kembali.
 
-Pencopotan menolak aturan desktop aktif dan launcher VPN Manager yang masih tersisa. Jalankan `vpn exclude list`, lalu `vpn exclude disable ID_ATURAN` dari sesi desktop pemilik yang membuat launcher agar menu XFCE kembali memakai peluncur aslinya. Setelah jurnal selesai dan guard dilepas, jalankan `bash scripts/uninstall.sh` dari folder proyek sebagai pemilik dengan akses sudo. Pencopotan menghentikan profil dan unit VPN Manager. Berkas pemilik, profil, aturan Direct dan pilihan boot tersimpan. Setelah pemasangan ulang, aktifkan lagi pilihan boot dengan `vpn autostart PROFIL on` jika diperlukan. `autostart_armed` di JSON menunjukkan apakah timer boot sudah diaktifkan. Jalankan lagi installer jika pencopotan sebelumnya terhenti setelah berkas program mulai dihapus.
+Pencopotan menolak aturan desktop aktif dan launcher VPN Manager yang masih tersisa. Jalankan `vpn exclude list`, lalu `vpn exclude disable ID_ATURAN` dari sesi desktop pemilik yang membuat launcher agar menu XFCE kembali memakai peluncur aslinya. Setelah jurnal selesai dan guard dilepas, jalankan `vpn uninstall` sebagai pemilik dan ketik `YES` untuk menyetujui. Versi lama menggunakan `bash scripts/uninstall.sh` dari folder proyek. Pencopotan menghentikan profil dan unit VPN Manager. Berkas pemilik, profil, aturan Direct dan pilihan boot tersimpan. Setelah pemasangan ulang, aktifkan lagi pilihan boot dengan `vpn autostart PROFIL on` jika diperlukan. `autostart_armed` di JSON menunjukkan apakah timer boot sudah diaktifkan. Jalankan lagi installer jika pencopotan sebelumnya terhenti setelah berkas program mulai dihapus.
 
 Untuk target VPS, gunakan jalur administrasi Tailscale yang sudah ada dan UFW. Verifikasi [syarat aktivasi](PRD.md#keputusan-terpisah) sebelum perubahan pertama.

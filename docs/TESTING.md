@@ -273,3 +273,15 @@ Catat commit, kondisi, hasil SSH, XRDP, perlindungan dan pemulihan. Centang hany
 Pada basis 8c38108, uji lokal dengan HOME sementara dan aplikasi uji membuktikan bahwa `gio launch` tetap menjalankan perintah asli salinan Desktop setelah menu dialihkan. Setelah perubahan, 160 tes unit lulus dengan Python 3.12, termasuk tiga tes salinan. Tes ini memerlukan metadata kepemilikan sistem yang benar untuk `/usr/bin/true`.
 
 Di VM Ubuntu 24.04 dengan UFW nonaktif, `tests/vm/chrome_probe.py` memeriksa entri menu melalui `gtk-launch`, dua salinan Desktop melalui `gio launch` dan klik panel XFCE melalui X11. Bandingkan IP fisik simulasi 9.9.9.9 dengan VPN utama 8.8.4.4 serta SOCKS5 8.8.8.8 dan 1.1.1.1. Periksa DNS, namespace, sandbox renderer, pemulihan berkas, penolakan proses lama dan cleanup. Tes installer membandingkan isi aturan aktif dan nonaktif sebelum dan setelah upgrade. Hasil CI harus cocok dengan commit PR.
+
+## Paket rilis stabil
+
+Siapkan ZIP dari commit rilis yang sudah lulus CI. Dari checkout bersih commit tersebut, jalankan perintah berikut.
+
+```bash
+git archive --format=zip -o vpn-manager.zip HEAD docs/install.sh scripts src systemd
+```
+
+Unggah sebagai aset `vpn-manager.zip` ke draf GitHub Release bertag `vX.Y.Z`. Cocokkan digest SHA-256 GitHub dengan `sha256sum vpn-manager.zip` sebelum publikasi. Jangan mengganti aset rilis yang sudah tayang. Gunakan versi baru. SHA-256 memeriksa kesesuaian unduhan dengan metadata GitHub. Kepercayaan terhadap penerbit dan skrip awal tetap diperlukan.
+
+Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat dan mengganti curl hanya di namespace pengujian selama instalasi dan update. Sesudah rilis pertama, verifikasi URL Pages dan unduhan aset sebenarnya di Ubuntu terisolasi.

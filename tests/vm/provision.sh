@@ -14,12 +14,16 @@ qemu-img resize guest.img 10G
 ssh-keygen -q -t ed25519 -N '' -f owner
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=api.ipify.org \
     -addext subjectAltName=DNS:api.ipify.org,DNS:*.ipify.org -keyout key.pem -out certificate.pem 2>openssl.log
-git -C "$repo" archive HEAD scripts src systemd tests/vm > vpn.tar
+git -C "$repo" archive HEAD docs/install.sh scripts src systemd tests/vm > vpn.tar
+git -C "$repo" archive --format=zip HEAD docs/install.sh scripts src systemd > vpn-manager.zip
 cat > user-data <<EOF2
 #cloud-config
 ssh_authorized_keys:
   - $(cat owner.pub)
 write_files:
+  - path: /root/vpn-manager.zip
+    encoding: b64
+    content: $(base64 -w0 vpn-manager.zip)
   - path: /root/vpn.tar
     encoding: b64
     content: $(base64 -w0 vpn.tar)
@@ -27,7 +31,8 @@ write_files:
     encoding: b64
     content: $(base64 -w0 certificate.pem)
 runcmd:
-  - mkdir /opt/vpn-lab
+  - mkdir -m 755 /opt/vpn-lab
+  - mv /root/vpn-manager.zip /opt/vpn-lab/
   - tar xf /root/vpn.tar -C /opt/vpn-lab
   - bash /opt/vpn-lab/tests/vm/setup.sh ${LAB_UFW:-active} && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
   - poweroff

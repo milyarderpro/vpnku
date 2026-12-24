@@ -53,7 +53,7 @@ adduser xrdp ssl-cert
 sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
-SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
+unshare --mount --propagation private bash /opt/vpn-lab/tests/vm/release.sh
 # Exercise the service on boot, reload and stop using only fixture tables.
 cat >/etc/nftables.conf <<'NFT'
 destroy table inet vpn_lab_external

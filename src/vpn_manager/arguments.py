@@ -26,7 +26,8 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def parser() -> ArgumentParser:
-    main = ArgumentParser(prog="vpn", description="VPN Manager · WireGuard and SOCKS5")
+    main = ArgumentParser(prog="vpn", description="VPN Manager · WireGuard and SOCKS5",
+                          epilog="Installed CLI: vpn update | vpn uninstall (keeps profiles)")
     main.add_argument("--json", action="store_true", help="Print JSON")
     main.add_argument("--verbose", action="store_true", help="Show details")
     main.add_argument("--no-color", action="store_true", help="Disable colors")
