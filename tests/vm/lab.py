@@ -21,6 +21,7 @@ GUEST = "ubuntu@10.0.2.15"
 SCRIPT = "sudo /bin/bash /opt/vpn-lab/tests/vm/guest.sh"
 LAB = Path.cwd()
 REAL = os.environ.get("LAB_UFW") == "inactive"
+PUBLIC = os.environ.get("LAB_SCENARIO") == "public-admin"
 
 
 def ssh(
@@ -221,6 +222,11 @@ def scenarios(
     baseline_at = time.monotonic() + 65
     password = secrets.token_hex(16)
     start_mesh_session(stack, password)
+    if PUBLIC:
+        from public_admin import scenarios as public_scenarios
+
+        public_scenarios(stack, tap)
+        return
     time.sleep(max(0, baseline_at - time.monotonic()))
     ssh(f"{SCRIPT} baseline")
     assert {0, 68, 92} <= packets(tap), "Missing physical DNS, host or Docker positive control"

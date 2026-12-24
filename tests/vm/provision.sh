@@ -34,7 +34,7 @@ runcmd:
   - mkdir -m 755 /opt/vpn-lab
   - mv /root/vpn-manager.zip /opt/vpn-lab/
   - tar xf /root/vpn.tar -C /opt/vpn-lab
-  - bash /opt/vpn-lab/tests/vm/setup.sh ${LAB_UFW:-active} && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
+  - bash /opt/vpn-lab/tests/vm/setup.sh ${LAB_UFW:-active} ${LAB_SCENARIO:-boot} && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
   - poweroff
 EOF2
 echo 'instance-id: vpn-lab' > meta-data
