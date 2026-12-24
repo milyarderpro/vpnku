@@ -331,6 +331,12 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 - Regresi Public Access membuktikan pratinjau kedaluwarsa ditolak, menu memperoleh tenggat dari jurnal, Save setelah tenggat ditolak, dan worker pemulihan bisa mengembalikan mode sendiri. Tes menu mencakup Save, Restore dan keluar tanpa keputusan.
 - Gum v0.17.0 dijalankan di pseudo-terminal Cloud 80 dan 42 kolom dengan data simulasi. Navigasi, Enter, Esc, pemulihan posisi pilihan, konfirmasi Public Access, hitung mundur berjalan dan Restore diuji. [Rekaman teks beranda dan profil](GUM.md#beranda)
 
+## Pemantauan dan log Tahap 8A
+
+Pada 10 dan 50 profil tiruan, satu pemeriksaan sengaja ditahan. Sebelum perubahan, 100 dari 100 percobaan mengambil kunci baca gagal di tiap skenario. Setelah perubahan, semuanya berhasil dan pemeriksaan profil lain selesai dengan delapan pekerja simulasi. Regresi ada di `test_automatic.py`. Operasi tulis tetap bisa sibuk. Jika monitor mendeteksi gangguan, pemeriksaan kedua di bawah kunci eksklusif dapat menambah waktu tunggu.
+
+Empat bacaan jurnal tiruan masing-masing 50 ms memerlukan sekitar 203 ms berurutan dan 58 ms paralel di Cloud. `test_output.py` menguji tumpang tindih tanpa mengandalkan perbandingan waktu. Hasil ini tidak mengukur kecepatan disk VPS, menu lengkap atau kapasitas tunnel nyata.
+
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 
 - Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.

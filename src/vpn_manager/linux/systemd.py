@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from vpn_manager.errors import VpnError
@@ -157,7 +158,8 @@ def timeline(
 ) -> list[tuple[int, str, str]]:
     """Merge only approved journal messages, preserving the original event time."""
     entries = []
-    for unit, source in zip(units, sources):
-        for stamp, message in _events(unit):
-            entries.append((stamp, source, message.removeprefix(f"{unit} — ")))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for unit, source, events in zip(units, sources, pool.map(_events, units)):
+            for stamp, message in events:
+                entries.append((stamp, source, message.removeprefix(f"{unit} — ")))
     return sorted(entries, key=lambda entry: entry[0])
