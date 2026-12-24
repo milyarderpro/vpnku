@@ -12,6 +12,12 @@ on:
       - 'docs/install.sh'
       - 'scripts/**'
   workflow_dispatch:
+    inputs:
+      scenario:
+        description: Guest scenario
+        type: choice
+        options: [boot, public-admin]
+        default: boot
 
 permissions:
   contents: read
@@ -28,9 +34,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ufw: ${{ fromJSON((github.head_ref || github.ref_name) == 'codex/public-admin-access' && '["inactive"]' || '["active", "inactive"]') }}
+        ufw: ${{ fromJSON((inputs.scenario == 'public-admin' || (github.head_ref || github.ref_name) == 'codex/public-admin-access') && '["inactive"]' || '["active", "inactive"]') }}
     env:
-      LAB_SCENARIO: ${{ (github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin' || 'boot' }}
+      LAB_SCENARIO: ${{ (inputs.scenario == 'public-admin' || (github.head_ref || github.ref_name) == 'codex/public-admin-access') && 'public-admin' || 'boot' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -46,7 +52,9 @@ jobs:
       - name: Provision disposable Ubuntu 24.04 guest
         env:
           LAB_UFW: ${{ matrix.ufw }}
-        run: bash tests/vm/provision.sh
+        run: |
+          if [[ $LAB_SCENARIO == public-admin ]]; then git fetch --depth=1 origin tag v1.0.0; fi
+          bash tests/vm/provision.sh
       - name: Verify the selected guest scenario
         run: |
           cd "$LAB"

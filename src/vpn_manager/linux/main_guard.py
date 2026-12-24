@@ -4,7 +4,7 @@ import json
 import re
 import socket
 from dataclasses import dataclass
-from ipaddress import ip_network
+from ipaddress import IPv4Address, IPv4Network, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -48,13 +48,54 @@ IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 TOKEN = re.compile(r"[0-9a-f]{32}")
 RP_FILTER_DIR = Path("/proc/sys/net/ipv4/conf")
 TAIL_NETWORKS = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
+PUBLIC_ADMIN_MARK = "0x8000000"
+PUBLIC_ADMIN_PREF = 5101
+PUBLIC_ADMIN_RULE = ("pref", str(PUBLIC_ADMIN_PREF), "iif", "lo", "fwmark",
+                     f"{PUBLIC_ADMIN_MARK}/{PUBLIC_ADMIN_MARK}", "lookup", "main")
+PUBLIC_ADMIN_SERVICES = {"ssh": r"sshd(?:-[a-z]+)?", "xrdp": "xrdp"}
+NON_PUBLIC_V4 = (*(network for network in main_network.LAN_NETWORKS if network.version == 4), *map(IPv4Network, (
+    "0.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "224.0.0.0/3",
+)))
 HOOKS = {
     "host_output": ("filter", "output", 100, "drop"),
     "host_input": ("filter", "input", 100, "accept"),
     "bridge_forward": ("filter", "forward", 100, "drop"),
     "bridge_post": ("nat", "postrouting", 95, "accept"),
     "dns_output": ("filter", "output", 99, "accept"),
+    "public_admin_output": ("route", "output", -140, "accept"),
 }
+
+
+@dataclass(frozen=True)
+class PublicAdmin:
+    service: str
+    uplink: str
+    address: str
+    port: int
+    sources: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if (self.service not in PUBLIC_ADMIN_SERVICES or not IFNAME.fullmatch(self.uplink)
+                or str(IPv4Address(self.address)) != self.address
+                or not 1 <= len(self.sources) <= 16 or len(set(self.sources)) != len(self.sources)
+                or type(self.port) is not int or not 1 <= self.port <= 65535):
+            raise ValueError("Invalid public admin grant")
+        for source in self.sources:
+            network = IPv4Network(source)
+            if (str(network) != source or network.prefixlen < 8
+                    or any(network.overlaps(reserved) for reserved in NON_PUBLIC_V4)):
+                raise ValueError("Invalid public admin source")
+
+
+def decode_public_admin(items: list[dict[str, Any]]) -> tuple[PublicAdmin, ...]:
+    if not isinstance(items, list):
+        raise TypeError("Invalid public admin grants")
+    grants = []
+    for item in items:
+        if not isinstance(item["sources"], (tuple, list)):
+            raise TypeError("Invalid public admin sources")
+        grants.append(PublicAdmin(**{**item, "sources": tuple(item["sources"])}))
+    return tuple(grants)
 
 
 @dataclass(frozen=True)
@@ -67,6 +108,8 @@ class Guard:
     app: str | None = None
     track_direct: bool = False
     apps: tuple[str, ...] = ()
+    public_admin: tuple[PublicAdmin, ...] = ()
+    track_public_admin: bool = False
 
     def app_links(self) -> tuple[tuple[str, str], ...]:
         legacy = ((self.app, direct.PEER),) if self.app else ()
@@ -83,6 +126,15 @@ class Guard:
             or type(self.tailscale) is not bool or type(self.ipv6) is not bool
             or not all(IFNAME.fullmatch(device) and main_network.private_lan(network)
                        for device, network in self.local)
+            or type(self.track_public_admin) is not bool
+            or (self.public_admin and not self.track_public_admin)
+            or len({item.service for item in self.public_admin}) != len(self.public_admin)
+            or len({(item.uplink, item.address, item.port) for item in self.public_admin})
+            != len(self.public_admin)
+            or any(item.uplink not in self.uplinks or not any(
+                device == item.uplink and ":" not in net and IPv4Address(item.address) in IPv4Network(net)
+                for device, net in self.local
+            ) for item in self.public_admin)
         ):
             raise ValueError("Invalid main VPN guard")
 
@@ -105,14 +157,40 @@ def prepare(uplinks: tuple[str, ...], *, tailscale: bool, ipv6: bool) -> Guard:
     except ValueError:
         raise VpnError("Local routes or uplink names are unsupported.") from None
     for device in uplinks:
-        try:
-            reverse_filter = max(int((RP_FILTER_DIR / scope / "rp_filter")
-                                     .read_text(encoding="ascii")) for scope in ("all", device))
-        except (OSError, ValueError):
-            raise VpnError("Uplink reverse-path filtering could not be checked.") from None
-        if reverse_filter == 1:
-            raise VpnError("Strict uplink reverse-path filtering is unsupported.")
+        require_uplink_rp_filter(device)
     return guard
+
+
+def require_uplink_rp_filter(device: str) -> None:
+    try:
+        reverse_filter = max(int((RP_FILTER_DIR / scope / "rp_filter")
+                                 .read_text(encoding="ascii")) for scope in ("all", device))
+    except (OSError, ValueError):
+        raise VpnError("Uplink reverse-path filtering could not be checked.") from None
+    if reverse_filter == 1:
+        raise VpnError("Strict uplink reverse-path filtering is unsupported.")
+
+
+def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> list[str]:
+    reroute = []
+    tracked = f"ct mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
+    marked = f"meta mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
+    for item in guard.public_admin:
+        sources = "{ " + ", ".join(item.sources) + " }"
+        inbound.append(
+            f'iifname "{item.uplink}" ip saddr {sources} ip daddr {item.address} '
+            f'tcp dport {item.port} ct direction original ct state {{ new, established }} '
+            f'ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept'
+        )
+        reply = (f"ip saddr {item.address} ip daddr {sources} tcp sport {item.port} "
+                 f"ct direction reply ct state established {tracked}")
+        reroute.append(f"{reply} meta mark set meta mark | {PUBLIC_ADMIN_MARK}")
+        output.append(f'oifname "{item.uplink}" {reply} {marked} accept')
+    if guard.track_public_admin:
+        # A revoked connection must not move to the tunnel or to a Direct rule.
+        inbound.append(f"{tracked} drop")
+        output.append(f"{tracked} drop")
+    return reroute
 
 
 def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
@@ -127,6 +205,7 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     # the main table still cannot send system DNS over the underlay.
     dns_output = ['oifname "lo" accept', f"{transport} accept"]
     inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
+    reroute = _public_admin_rules(guard, output, inbound)
     forward = []
     nat = []
     for name, address in guard.app_links():
@@ -208,8 +287,11 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         f"iifname {devices} udp sport 547 udp dport 546 accept",
         f"iifname {devices} ct direction reply drop",
     ))
-    return {"host_output": output, "host_input": inbound,
-            "bridge_forward": forward, "bridge_post": nat, "dns_output": dns_output}
+    rules = {"host_output": output, "host_input": inbound,
+             "bridge_forward": forward, "bridge_post": nat, "dns_output": dns_output}
+    if reroute:
+        rules["public_admin_output"] = reroute
+    return rules
 
 
 def _ownership(token: str) -> str:
@@ -429,6 +511,24 @@ def _policy(*, remove: bool = False) -> None:
                 run(["ip", family, "rule", "add", *rule, "protocol", ROUTE_PROTOCOL])
 
 
+def public_admin_route_present() -> bool:
+    rows = main_network.rows(["ip", "-j", "-d", "-4", "rule", "show"])
+    if rows is None:
+        raise VpnError("Public admin routing could not be inspected.")
+    candidates = [row for row in rows if row.get("priority") == PUBLIC_ADMIN_PREF]
+    expected = {"priority": PUBLIC_ADMIN_PREF, "src": "all", "iif": "lo", "table": "main",
+                "protocol": ROUTE_PROTOCOL, "fwmark": PUBLIC_ADMIN_MARK, "fwmask": PUBLIC_ADMIN_MARK}
+    if candidates and candidates != [expected]:
+        raise VpnError("Public admin routing priority is occupied.")
+    return bool(candidates)
+
+
+def public_admin_route(enabled: bool) -> None:
+    if public_admin_route_present() != enabled:
+        action = "add" if enabled else "del"
+        run(["ip", "-4", "rule", action, *PUBLIC_ADMIN_RULE, "protocol", ROUTE_PROTOCOL])
+
+
 def _boot_gateways(guard: Guard, *, remove: bool = False) -> None:
     # Before the LAN table exists, the kernel validates a gateway with a
     # lookup bound to the uplink. Permit only that device's saved LAN prefix,
@@ -604,9 +704,11 @@ def direct_routes(before: Guard, after: Guard) -> None:
 
 
 def routes_match(guard: Guard) -> bool:
-    if not _selectors(guard) and not guard.track_direct:
-        return True
     try:
+        if guard.public_admin and not public_admin_route_present():
+            return False
+        if not _selectors(guard) and not guard.track_direct:
+            return True
         return _installed().keys() == _selectors(guard)
     except (VpnError, ValueError):
         return False
@@ -629,6 +731,8 @@ def arm(
         local_policy(guard)
     _discard_device(token)
     _policy()
+    if guard.public_admin:
+        public_admin_route(True)
     direct_routes(guard, guard)
 
 
@@ -672,6 +776,8 @@ def disconnect(guard: Guard, token: str) -> None:
 
 def release(guard: Guard, token: str) -> None:
     owned = _owned_tables(token)
+    if guard.public_admin:
+        public_admin_route(False)
     _delete_devices(token)
     _policy(remove=True)
     _boot_gateways(guard, remove=True)

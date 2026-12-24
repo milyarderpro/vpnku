@@ -243,6 +243,7 @@ class DirectTests(unittest.TestCase):
                                    "", {"Exec": "/usr/bin/true"})
         with (
             patch.object(desktop_apps, "system_entry", return_value=entry),
+            patch.object(desktop_apps, "trusted_path", side_effect=lambda path: path),
             patch.object(direct, "prepare_app", return_value=(
                 second, 1000, "192.168.1.1", "eth0", direct.Desktop(()),
             )),

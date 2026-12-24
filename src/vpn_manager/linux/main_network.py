@@ -317,6 +317,37 @@ def admin_access(trusted: tuple[str, ...] = (), *, tailscale: bool = False) -> s
     return "listening" if listening else "not_detected"
 
 
+def admin_listener(process: str, address: str, port: int) -> bool:
+    names = re.compile(r'"(?:' + process + r')"')
+    for family, hosts in (("-4", {address, "0.0.0.0", "*"}), ("-6", {"[::]", "*"})):
+        lines = read_lines(["ss", "-H", family, "-lntpeO"])
+        if lines is None:
+            return False
+        for line in lines:
+            fields = line.split(maxsplit=5)
+            if len(fields) == 6 and fields[3] in {f"{host}:{port}" for host in hosts} and (
+                names.search(fields[5]) and (family == "-4" or "v6only:0" in fields[5].split())
+            ):
+                return True
+    return False
+
+
+def public_admin_path(device: str, address: str, sources: tuple[str, ...]) -> bool:
+    routes = rows(["ip", "-j", "-4", "route", "show", "table", "main"])
+    links = rows(["ip", "-j", "-4", "address", "show", "dev", device])
+    if routes is None or _default_uplink("-4", routes) != ("standard", device) or not links:
+        return False
+    if not any(item.get("local") == address and item.get("scope") == "global"
+               for item in links[0].get("addr_info", ())):
+        return False
+    allowed = tuple(map(ip_network, sources))
+    # The marked reply uses the main table. Reject any more specific route
+    # that would shadow the verified physical default for any allowed source.
+    return not any(ip_network(route["dst"]).overlaps(source)
+                   for route in routes if route.get("dst") not in (None, "default")
+                   for source in allowed)
+
+
 def tailscale_state(links: dict[str, str] | None) -> str:
     if links is None:
         return "unknown"

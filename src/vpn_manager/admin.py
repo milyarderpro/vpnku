@@ -16,6 +16,7 @@ from vpn_manager.services import (
     main_preview,
     main_vpn,
     proxy,
+    public_admin,
     recovery,
 )
 from vpn_manager.services.profiles import Profile, ProfileStore
@@ -284,6 +285,8 @@ def main() -> int:
                 result, code = main_vpn.apply(options.profile, ProfileStore()), 0
         elif action in {"exclude", "run"}:
             result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
+        elif action == "public-admin":
+            result, code = public_admin.execute(options), 0
         elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0
         elif action in READ_ACTIONS | CHANGE_ACTIONS:

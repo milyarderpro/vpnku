@@ -74,12 +74,15 @@ def wait_for_xrdp() -> None:
         raise
 
 
-def start_desktop(stack: ExitStack, password: str, user: str = "ubuntu") -> None:
+def start_desktop(
+    stack: ExitStack, password: str, user: str = "ubuntu", *, address: str = "100.64.10.1",
+    prefix: tuple[str, ...] = (),
+) -> subprocess.Popen:
     certificate = ssh("sudo openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256")
     fingerprint = certificate.split("=", 1)[1]
     assert len(bytes.fromhex(fingerprint.replace(":", ""))) == 32
     rdp = subprocess.Popen(
-        ["xvfb-run", "-a", "xfreerdp", "/v:100.64.10.1", f"/u:{user}", "/from-stdin:force",
+        [*prefix, "xvfb-run", "-a", "xfreerdp", f"/v:{address}", f"/u:{user}", "/from-stdin:force",
          "/sec:tls", f"/cert:fingerprint:sha256:{fingerprint}", "+disp",
          "/size:900x700", "/log-level:ERROR"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
@@ -97,23 +100,28 @@ def start_desktop(stack: ExitStack, password: str, user: str = "ubuntu") -> None
     else:
         print(ssh("sudo journalctl -b -u xrdp -u xrdp-sesman --no-pager -n 80"), flush=True)
         raise RuntimeError("XRDP did not start the owner's XFCE session.")
-    if user != "ubuntu":
-        return
-    ssh("ss -Htn state established sport = :3389 | awk 'NR==1 {print $NF}' "
-        "> /home/ubuntu/lab-rdp-peer; test -s /home/ubuntu/lab-rdp-peer")
     assert rdp.poll() is None
+    if user == "ubuntu":
+        ssh("ss -Htn state established sport = :3389 | awk 'NR==1 {print $NF}' "
+            "> /home/ubuntu/lab-rdp-peer; test -s /home/ubuntu/lab-rdp-peer")
+    return rdp
 
 
-def fresh_login(stage: str) -> None:
-    if not REAL:
-        return
-    user = "test" + stage
+def desktop_user(user: str) -> str:
     password = secrets.token_hex(16)
     ssh(f"sudo useradd -m -s /bin/bash {user} && "
         f"sudo install -m 700 -o {user} /home/ubuntu/.xsession /home/{user}/.xsession && "
         "sudo chpasswd", f"{user}:{password}\n".encode())
+    return password
+
+
+def fresh_login(stage: str, *, address: str = "100.64.10.1", prefix: tuple[str, ...] = ()) -> None:
+    if not REAL:
+        return
+    user = "test" + stage
+    password = desktop_user(user)
     with ExitStack() as session:
-        start_desktop(session, password, user)
+        start_desktop(session, password, user, address=address, prefix=prefix)
         print(f"PASS fresh XRDP XFCE login: {stage}", flush=True)
     ssh(f"sudo loginctl terminate-user {user}")
 
@@ -225,7 +233,7 @@ def scenarios(
     if PUBLIC:
         from public_admin import scenarios as public_scenarios
 
-        public_scenarios(stack, tap)
+        public_scenarios(vm, stack, tap)
         return
     time.sleep(max(0, baseline_at - time.monotonic()))
     ssh(f"{SCRIPT} baseline")

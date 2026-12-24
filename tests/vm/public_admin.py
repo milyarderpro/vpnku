@@ -1,12 +1,25 @@
 """Exercise provider DNAT from a separate client namespace, without source NAT."""
 
 import json
+import re
 import socket
 import subprocess
+import time
 from contextlib import ExitStack
 
-from kernel_isolation import ip
-from lab import LAB, SCRIPT, mesh_check, ssh
+from kernel_isolation import TRANSPORT_IPS, cleanup_child, ip
+from lab import (
+    LAB,
+    desktop_user,
+    fresh_login,
+    login,
+    mesh_check,
+    no_leak,
+    packets,
+    ssh,
+    start_desktop,
+    wait_for,
+)
 
 CLIENT = "198.51.100.2"
 OTHER_CLIENT = "198.51.100.3"
@@ -61,9 +74,7 @@ except TimeoutError:
     assert result.returncode == (0 if reachable else 2)
 
 
-def scenarios(stack: ExitStack, tap: socket.socket) -> None:
-    from lab import no_leak, packets
-
+def baseline(stack: ExitStack) -> None:
     provider(stack)
     public_ssh()
     public_rdp()
@@ -89,6 +100,136 @@ def scenarios(stack: ExitStack, tap: socket.socket) -> None:
         assert objects[-1]["counter"]["packets"] > 0, objects
     print("PASS default-off regression: DNAT reaches guest and public replies leave via WireGuard",
           flush=True)
+
+
+def activate(command: str) -> str:
+    report = json.loads(ssh(command + " --apply --json"))
+    assert report["timeout_seconds"] == 180
+    return report["transaction_id"]
+
+
+def upgrade() -> None:
+    snapshot = (
+        "sudo nft -s list table inet vpn_manager_main; sudo nft -s list table inet vpn_manager_dns; "
+        "ip -4 rule show; ip -4 route show table all; resolvectl dns; "
+        "sudo sha256sum /var/lib/vpn-manager/main.json"
+    )
+    before = ssh(snapshot)
+    ssh("sudo unshare --mount --propagation private bash /opt/vpn-lab/tests/vm/release.sh upgrade")
+    assert ssh(snapshot) == before, "Upgrade modified the active VPN network or saved state"
+    assert json.loads(ssh("vpn public-admin list --json"))["public_admin"] == []
+    print("PASS v1.0.0 upgrade keeps both services off and the active network unchanged", flush=True)
+
+
+def permitted_logins(stack: ExitStack) -> tuple[list[str], subprocess.Popen]:
+    control = [*PREFIX, *SSH_ARGS, "-S", str(LAB / "public-ssh")]
+    target = f"ubuntu@{PUBLIC_IP}"
+    master = subprocess.Popen([*control, "-M", "-N", "-b", CLIENT, target])
+    stack.callback(cleanup_child, master)
+    deadline = time.monotonic() + 8
+    while not (LAB / "public-ssh").exists():
+        assert master.poll() is None and time.monotonic() < deadline
+        time.sleep(0.1)
+    desktop = start_desktop(stack, desktop_user("rdpold"), "rdpold", address=f"{PUBLIC_IP}:43890",
+                            prefix=tuple(PREFIX))
+    return [*control, target], desktop
+
+
+def old_rdp(desktop: subprocess.Popen, phase: str) -> None:
+    def acked() -> int:
+        output = ssh(f"ss -tin state established '( sport = :3389 and dst {CLIENT} )'")
+        matches = re.findall(r"bytes_acked:(\d+)", output)
+        assert len(matches) == 1, output
+        return int(matches[0])
+
+    before = acked()
+    ssh("sudo -u rdpold bash -c 'mapfile -t display < ~/lab-desktop; "
+        "DISPLAY=${display[0]} XAUTHORITY=${display[1]} xmessage -timeout 2 -center " + phase + "'")
+    assert desktop.poll() is None and acked() > before, "Old public desktop stopped exchanging TCP data"
+
+
+def check_admin(control: list[str], desktop: subprocess.Popen, phase: str) -> None:
+    subprocess.run([*control[:-1], "-O", "check", control[-1]], check=True, timeout=5)
+    subprocess.run([*control, "true"], check=True, timeout=6)
+    public_ssh()
+    old_rdp(desktop, phase)
+    fresh_login(phase, address=f"{PUBLIC_IP}:43890", prefix=tuple(PREFIX))
+    mesh_check(existing=True)
+
+
+def internet(tap: socket.socket, phase: str, *, blocked: bool = False) -> None:
     packets(tap)
-    ssh(f"{SCRIPT} firewall-check")
-    no_leak(tap, "Stage 5 default-off guard keeps host DNS and ordinary traffic off the uplink")
+    ssh("sudo resolvectl flush-caches")
+    probe = "curl -4fsS --max-time 4 https://api.ipify.org/"
+    if blocked:
+        ssh("! " + probe)
+        ssh("! ping -q -c 1 -W 1 93.184.215.14")
+    else:
+        assert ssh(probe) == "8.8.4.4"
+    # The approved admin IP is also an ordinary outbound destination here.
+    ssh(f"! ping -q -c 1 -W 1 {CLIENT}")
+    no_leak(tap, f"DNS and ordinary traffic stay protected ({phase})")
+
+
+def scenarios(vm, stack: ExitStack, tap: socket.socket) -> None:
+    baseline(stack)
+    upgrade()
+    device = ssh("ip -4 -j route show table main default | python3 -c 'import json,sys; "
+                 "print(json.load(sys.stdin)[0][\"dev\"])'")
+    grant = f"--interface {device} --local 10.0.2.15 --source {CLIENT}"
+    allow_ssh = f"vpn public-admin enable ssh --port 22 {grant}"
+    allow_rdp = f"vpn public-admin enable xrdp --port 3389 {grant}"
+    assert json.loads(ssh(allow_ssh + " --dry-run --json"))["dry_run"]
+    assert json.loads(ssh("vpn public-admin list --json"))["public_admin"] == []
+    ssh(allow_ssh.replace("--port 22", "--port 2222") + " --apply --json", code=1)
+    token = activate(allow_ssh)
+    ssh("vpn confirm " + token)
+    public_ssh()
+    public_rdp(reachable=False)
+    token = activate(allow_rdp)
+    public_rdp()
+    ssh("vpn rollback " + token)
+    public_ssh()
+    public_rdp(reachable=False)
+    ssh("vpn confirm " + activate(allow_rdp))
+    public_ssh(source=OTHER_CLIENT, reachable=False)
+    public_rdp(source=OTHER_CLIENT, reachable=False)
+    ssh(f"vpn exclude add ip {CLIENT} --json", code=2)
+    print("PASS per-service grants, rejected source/listener and rollback", flush=True)
+
+    ssh("vpn up lab-a && vpn up lab-b")
+    with ExitStack() as sessions:
+        control, desktop = permitted_logins(sessions)
+        check_admin(control, desktop, "active")
+        internet(tap, "active")
+        endpoint = TRANSPORT_IPS[2] + "/32"
+        ip("addr", "del", endpoint, "dev", "tap0")
+        try:
+            ssh("sudo ip link delete vpmmain0")
+            internet(tap, "link loss", blocked=True)
+            check_admin(control, desktop, "loss")
+            proxy = "curl -fsS --max-time 4 --socks5-hostname 127.0.0.1:{} https://api.ipify.org/"
+            assert ssh(proxy.format(1080)) == "8.8.8.8"
+            assert ssh(proxy.format(1081)) == "1.1.1.1"
+        finally:
+            ip("addr", "add", endpoint, "dev", "tap0")
+        wait_for("vpn ready primary >/dev/null 2>&1")
+        check_admin(control, desktop, "reconnected")
+        internet(tap, "reconnected")
+        token = activate("vpn public-admin disable ssh")
+        public_ssh(reachable=False)
+        old_rdp(desktop, "revokedssh")
+        ssh("vpn confirm " + token)
+        ssh("vpn confirm " + activate(allow_ssh))
+        public_ssh()
+
+    # An opted-in policy changes the boot guard. Reboot only for that delta.
+    ssh("vpn autostart primary off")
+    vm.sendline("sudo systemctl reboot")
+    vm.expect("Ubuntu 24.04", timeout=150)
+    login(vm)
+    wait_for("systemctl is-active --quiet vpn-manager-recovery-boot.service && ! ip link show vpmmain0")
+    public_ssh()
+    fresh_login("boot", address=f"{PUBLIC_IP}:43890", prefix=tuple(PREFIX))
+    internet(tap, "boot with tunnel off", blocked=True)
+    print("PASS persisted public grants after boot with tunnel off", flush=True)
