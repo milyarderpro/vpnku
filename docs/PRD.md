@@ -72,9 +72,10 @@ Kebutuhan berikut adalah target pengembangan. [Plan](IMPLEMENTATION_PLAN.md#taha
 
 ### F16 · Akses admin publik opsional
 
-- Pertahankan akses SSH dan XRDP lewat Tailscale. Pemilik bisa memilih SSH atau XRDP secara terpisah untuk menjaga jalur balasan koneksi publik yang sudah diizinkan. Awalnya keduanya nonaktif.
-- Bedakan alamat publik dan port yang diteruskan provider dari alamat serta port layanan di VPS. Target awal adalah IPv4 melalui NAT pada VPS yang ada. Dukungan gateway publik langsung tetap di luar cakupan.
-- Hanya balasan koneksi masuk yang cocok dengan layanan, antarmuka dan sumber yang disetujui boleh kembali lewat jalur fisik. Jangan membuka port, mengubah NAT provider, mengizinkan seluruh trafik ke IP admin atau melemahkan firewall pengguna. Trafik umum dan DNS tetap terlindungi.
+- **Versi terpasang (5B).** Izin SSH dan XRDP terpisah, awalnya mati. Pemilik menentukan layanan, port lokal dan sumber yang diizinkan.
+- **Target (5C).** Pada instalasi baru, tampilkan Automatic sebagai pilihan bawaan saat pengguna mengaktifkan VPN utama. Jelaskan bahwa layanan yang sudah diizinkan provider dan firewall bisa tetap dijangkau dari internet. Instalasi dan upgrade tidak mengubah jaringan atau memperluas izin lama.
+- **Automatic** mengembalikan balasan koneksi publik yang masuk melalui jalur asal, untuk semua IP sumber dan port layanan tanpa daftar manual. **Restricted** mempertahankan batas layanan dan sumber seperti 5B. **Disabled** meniadakan pengecualian balasan publik. Pertahankan SSH dan XRDP lewat Tailscale pada semua mode.
+- Hanya balasan yang dapat dicocokkan dengan koneksi masuk yang boleh memakai jalur ini. Koneksi baru dari VPS ke klien yang sama tetap mengikuti kebijakan VPN, termasuk saat tunnel putus. Pertahankan DNS, kill switch, Direct dan isolasi SOCKS5. Jangan membuka port, mengubah listener, NAT provider atau firewall pengguna. Target tetap IPv4 melalui NAT dengan gateway privat.
 - Jika pemetaan atau jalur balik tidak pasti, jelaskan penyebabnya sebelum perubahan. Gunakan pratinjau, konfirmasi pemilik dan pemulihan independen F09–F10. Akses publik tidak menggantikan konsol provider.
 
 ### F17 · Kunci dan lokasi WireGuard

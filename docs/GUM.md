@@ -329,7 +329,11 @@ Peringatkan dampak reconnect dan disconnect. Contoh berikut berlaku saat perlind
  › Cancel       Disconnect
 ```
 
-Jika belum ada VPN utama, tawarkan pratinjau `vpn main NAMA --dry-run` untuk profil yang memenuhi syarat. Aktivasi pertama, penggantian profil atau key utama, pelepasan kill switch, pemulihan darurat dan pengaturan akses admin publik tetap di luar Gum awal. Rujuk ke [panduan CLI](QUICK_START.md) untuk operasi yang sudah tersedia.
+Jika belum ada VPN utama, tawarkan pratinjau `vpn main NAMA --dry-run` untuk profil yang memenuhi syarat. Aktivasi pertama, penggantian profil atau key utama, pelepasan kill switch dan pemulihan darurat tetap di luar Gum awal. Rujuk ke [panduan CLI](QUICK_START.md) untuk operasi yang sudah tersedia.
+
+**Setelah 5C tersedia**, tampilkan `Public Access` di menu VPN utama. Tampilkan mode tersimpan. Pada instalasi baru, tawarkan `Automatic` tanpa isian IP atau port. Jelaskan layanan publik yang tetap dapat diakses. Sediakan `Restricted` untuk membatasi SSH dan XRDP serta `Disabled` untuk mematikan pengecualian. Jangan mengubah mode hanya karena menu dibuka.
+
+Untuk perubahan mode, tampilkan dampak, minta persetujuan, lalu tampilkan sisa waktu dari transaksi dan pilihan `Save` atau `Restore`. Minta pengguna menguji akses sebelum menyimpan. Gum mengurus ID transaksi. Timer pemulihan tetap berjalan jika menu tertutup.
 
 ## Diagnostics
 
@@ -445,7 +449,7 @@ Acuan perintah pada [versi dasar 8c38108](https://github.com/milyarderpro/vpnku/
 
 | Tahap usulan | Hasil |
 |---|---|
-| 5 | Akses SSH dan XRDP publik, dikelola terpisah dari menu |
+| 5 | Izin SSH dan XRDP melalui CLI. Pilihan mode di menu setelah 5C tersedia |
 | 6 | Private Key Manager, pemakaian bersama, impor fleksibel dan pergantian lokasi |
 | 7A | Beranda Gum, profil, VPN utama, proxy dan autostart |
 | 7B | Impor, Private keys, Exclude dan Diagnostics |
