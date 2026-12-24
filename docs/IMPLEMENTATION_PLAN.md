@@ -21,7 +21,7 @@
 - [x] **Review dan merge.** [PR #13](https://github.com/milyarderpro/vpnku/pull/13) masuk ke `main` sebagai `f34c9f2`. Perbaikan tampilan Automatic dan kompatibilitas JSON lulus [182 tes unit dan integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51550724844).
 - [x] **Aktivasi di VPS · 24 Desember 2026.** Upgrade mempertahankan Restricted dan izin SSH lama. Pemilik menjalankan pratinjau, mengaktifkan Automatic dan mengonfirmasi transaksi. Status akhir menunjukkan VPN utama terverifikasi, perlindungan aktif, tiga profil online, DNS OK dan IP berbeda.
 
-Login SSH publik di VPS terbukti pada 5B. Hasil login baru setelah beralih ke Automatic belum dilaporkan. XRDP tetap melalui Tailscale.
+- [x] **SSH publik di VPS (5C).** Pemilik berhasil membuka sesi SSH publik baru setelah mengonfirmasi Automatic. XRDP tetap melalui Tailscale.
 
 ## Tahap 6 · Profil dan kunci
 
