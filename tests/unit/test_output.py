@@ -3,6 +3,7 @@ import json
 import os
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from threading import Barrier
 from unittest.mock import patch
 
 from vpn_manager import cli
@@ -121,15 +122,17 @@ class TerminalOutputTests(unittest.TestCase):
         self.assertIn("Unverified", out)
 
     def test_logs_merge_units_by_time_and_keep_json_compatible(self):
-        with patch.object(
-            systemd,
-            "_events",
-            side_effect=[
-                [(2000000, "VPN Manager: jaringan dibersihkan.")],
-                [(1000000, "VPN Manager: proxy siap.")],
-                [],
-            ],
-        ):
+        ready = Barrier(3)
+
+        def read(unit):
+            ready.wait(timeout=2)
+            return {
+                "network": [(2000000, "VPN Manager: jaringan dibersihkan.")],
+                "proxy": [(1000000, "VPN Manager: proxy siap.")],
+                "socks": [],
+            }[unit]
+
+        with patch.object(systemd, "_events", side_effect=read):
             entries = systemd.timeline(("network", "proxy", "socks"))
         out = self.render("logs vpn01", {"profile": "vpn01", "entries": entries})
         self.assertLess(out.index("Listening"), out.index("Disconnected"))

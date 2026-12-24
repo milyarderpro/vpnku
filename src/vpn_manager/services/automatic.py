@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.errors import VpnError
+from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.linux import namespace, probes, socks, systemd
 from vpn_manager.services import connections, proxy, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
@@ -130,10 +130,44 @@ def _check(
         reconnect()
 
 
+def _needs_update(name: str) -> bool:
+    """Check steady-state health without excluding other readers."""
+    from vpn_manager.services import main_vpn
+
+    state = _state(name)
+    if state is None:
+        return _setting(name) is not None
+    if state.mode == "down":
+        return False
+    if state.due or state.attempts:
+        return True
+    main = main_vpn.current()
+    if (state.mode == "main") != bool(main and main.profile == name):
+        return False
+    profile = ProfileStore().get(name)
+    if profile.replacement_pending:
+        return False
+    if state.mode == "profile":
+        return not _healthy(profile)
+    with recovery.preview_guard() as pending:
+        if pending:
+            raise BusyError("Recovery pending. Retry the health check later.")
+        current = main_vpn.current()
+        if current is None or current.profile != name:
+            return False
+        return not main_vpn.automatic_health(current)[1]
+
+
 def tick(name: str) -> None:
     from vpn_manager.services import main_vpn
 
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    with config.change_lock(config.LOCK_FILE, shared=True):
+        if not _needs_update(name):
+            return
+
+    # A manual action may have won the gap. Re-read intent, role, profile and
+    # health under the exclusive lock before writing retry state or reconnecting.
     with config.change_lock(config.LOCK_FILE):
         state = _state(name)
         boot = state is None

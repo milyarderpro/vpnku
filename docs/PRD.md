@@ -70,6 +70,10 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 
 Bagian ini mencakup fitur yang sudah tersedia dan rencana berikutnya. [Plan](IMPLEMENTATION_PLAN.md#tahap-5--akses-admin-publik) mencatat urutan dan bukti. Instalasi atau update tidak mengaktifkan pengecualian baru.
 
+### Performa pemantauan banyak profil
+
+Target awal adalah sekitar 10 VPN tambahan aktif bersamaan dengan satu port SOCKS5 berbeda per profil. Hindari batas jumlah profil buatan. Kapasitas bergantung pada sumber daya VPS, port, kunci dan penyedia. Uji bertahap hingga 50 profil, lalu ukur lagi sesuai kebutuhan. Pemantauan rutin harus bisa berjalan bersama pembacaan menu. Pertahankan satu profil aktif per key, isolasi per proxy dan perlindungan pemulihan VPN utama.
+
 ### F16 · Akses admin publik opsional
 
 - **Izin terbatas (5B).** Izin SSH dan XRDP terpisah, awalnya mati. Pemilik menentukan layanan, port lokal dan sumber yang diizinkan.

@@ -49,7 +49,13 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
 
 ## Tahap 8 · Penyempurnaan opsional
 
-Pilih sesuai kebutuhan nyata. Kandidatnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.
+**8A · Prioritas performa** · [Target](PRD.md#performa-pemantauan-banyak-profil) dan [hasil simulasi](TESTING.md#pemantauan-dan-log-tahap-8a)
+
+- [x] Izinkan pembacaan saat monitor rutin berjalan. Periksa ulang keadaan sebelum perubahan eksklusif. Uji pembaca, penulis, pemulihan tertunda, 10 dan 50 profil simulasi.
+- [x] Baca jurnal layanan secara paralel dengan batas empat pekerja. Pertahankan penyaringan dan urutan waktu.
+- [ ] Verifikasi integrasi kandidat di CI, lalu ukur respons menu, log, busy saat operasi tulis dan isolasi proxy pada beban nyata di lab. Kapasitas VPS belum terukur.
+
+Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.
 
 ## Tahap 4 · Exclude App
 
