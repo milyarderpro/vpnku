@@ -187,11 +187,15 @@ def execute(options: Namespace) -> dict[str, Any]:
                 state = main_vpn.current()
                 if mode_command:
                     return _mode_report(state.guard if state else None, config.public_access_default())
-                if state and state.guard.public_admin and state.guard.public_mode != "restricted":
-                    return {"public_admin": _rules(state.guard.public_admin),
-                            "public_access": state.guard.public_mode,
-                            "warning": "Saved grants apply only in Restricted mode."}
-                return {"public_admin": _rules(state.guard.public_admin if state else ())}
+                if state is None:
+                    return {"public_admin": []}
+                guard = state.guard
+                report: dict[str, Any] = {"public_admin": _rules(guard.public_admin)}
+                if guard.public_mode == "automatic" or (guard.public_mode == "disabled" and guard.public_admin):
+                    report["public_access"] = guard.public_mode
+                    if guard.public_admin:
+                        report["warning"] = "Saved grants apply only in Restricted mode."
+                return report
             return _change(options, mode_command, dry_run=True)
 
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)

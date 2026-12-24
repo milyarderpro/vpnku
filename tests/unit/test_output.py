@@ -52,6 +52,22 @@ class TerminalOutputTests(unittest.TestCase):
         raw = self.render("--verbose status --no-color --json", self.status)
         self.assertEqual(json.loads(raw), {"schema_version": 1, **self.status})
 
+    def test_public_admin_list_summarizes_automatic_even_with_saved_grants(self):
+        grant = {"service": "ssh", "address": "10.1.2.9", "port": 22,
+                 "uplink": "eth0", "sources": ["198.51.100.3/32"]}
+        for grants in ([], [grant]):
+            with self.subTest(grants=grants):
+                payload = {"public_access": "automatic", "public_admin": grants}
+                if grants:
+                    payload["warning"] = "Saved grants apply only in Restricted mode."
+                output = self.render("public-admin list", payload)
+                self.assertEqual(output.splitlines(), [
+                    "Public Access  Automatic",
+                    "All eligible TCP/UDP services",
+                ])
+                raw = self.render("public-admin list --json", payload)
+                self.assertEqual(json.loads(raw), {"schema_version": 1, **payload})
+
     def test_terminal_width_does_not_truncate_proxy_or_ip(self):
         self.row.update(
             profile="abcdefghijk",

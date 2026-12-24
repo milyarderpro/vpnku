@@ -93,6 +93,13 @@ class PublicAdminTests(unittest.TestCase):
         self.assertEqual(main_vpn.require().guard.public_admin, (grant,))
         self.assertTrue(self.route)
 
+    def test_automatic_list_reports_mode_without_individual_grants(self):
+        guard = public_admin.with_mode(self.state.guard, "automatic")
+        main_vpn.save(replace(self.state, guard=guard))
+        self.assertEqual(self.execute("list"), {"public_access": "automatic", "public_admin": []})
+        self.firewall.assert_not_called()
+        self.timer.assert_not_called()
+
     def test_unverified_uplink_refuses_preview_and_apply(self):
         self.bindings.return_value = ()
         for option in ("--dry-run", "--apply"):

@@ -363,6 +363,9 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         if access_mode := payload.get("public_access"):
             label = "Saved Public Access" if payload.get("main_configured") is False else "Public Access"
             console.print(f"{label}  {access_mode.capitalize()}")
+            if action == "public-admin" and access_mode == "automatic":
+                console.print("All eligible TCP/UDP services")
+                return
         if "public_admin" in payload:
             grants = {item["service"]: item for item in payload["public_admin"]}
             for service in ("ssh", "xrdp"):
