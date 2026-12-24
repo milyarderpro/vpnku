@@ -4,6 +4,8 @@
 
 **[Beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) terverifikasi di VPS.** Pemilik sudah membuka [menu interaktif](QUICK_START.md#menu-interaktif). Pemilih file menampilkan subfolder USA. Impor `sg-sng.conf` memakai private key dari file secara otomatis. Pemilik menyimpan `vpn03` dalam keadaan offline dengan referensi key tersendiri, lalu memilih **Connect**. Menu menampilkan Online, DNS OK dan `socks5://127.0.0.1:1083`.
 
+**Pemakaian key bergantian** · Pemilik berhasil mengimpor profil dengan key tersimpan. Saat key masih dipakai oleh `vpn02`, menu menolak koneksi kedua dan menyebut `vpn02`. Ini sesuai [aturan pemakaian bersama](GUM.md#aturan-pemakaian-bersama).
+
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
 - Centang hanya hasil yang sudah terbukti. Perbarui posisi sekarang saat melanjutkan.

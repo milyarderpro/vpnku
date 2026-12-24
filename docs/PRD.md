@@ -82,7 +82,7 @@ Bagian ini mencakup fitur yang sudah tersedia dan rencana berikutnya. [Plan](IMP
 
 - Satu profil memiliki satu referensi kunci klien. Beberapa profil boleh menyimpan referensi yang sama. Kelola tambah, daftar, detail, ubah nama, penetapan dan hapus lewat CLI. Simpan sekali dengan izin khusus root. Identitas tampilan berasal dari public key klien. Tolak penghapusan selama masih dirujuk profil atau pemulihan.
 - Impor otomatis memakai kunci valid dari file. Pakai kembali referensi yang cocok. Bila kosong, hilang atau berisi `<insert_your_private_key_here>`, pengguna memilih sumber kunci. Tolak nilai rusak, duplikat kolom atau pilihan yang bertentangan. Jangan mengubah file sumber. [Alur lengkap](GUM.md#import-profile)
-- Tolak koneksi bersamaan dengan pasangan identitas klien dan server yang sama. Untuk satu kunci klien dan identitas server berbeda, izinkan koneksi bersamaan hanya jika kompatibilitas provider terbukti. Periksa saat koneksi manual, autostart, reconnect dan penggantian tanpa memutus profil lain. Gunakan identitas lengkap, bukan label negara.
+- Satu private key klien hanya boleh dipakai oleh satu profil aktif pada satu waktu, termasuk VPN utama. Aturan ini tetap berlaku meski server atau negara berbeda. Periksa identitas lengkap kunci klien saat koneksi manual, autostart, reconnect dan penggantian. Jika terjadi konflik, sebutkan profil yang sedang memakai kunci dan tolak koneksi baru tanpa memutus profil aktif.
 - Ganti lokasi profil tambahan dengan mempertahankan ID, port, autostart, kebijakan reconnect dan pilihan kunci. Pertahankan kondisi offline. Pulihkan konfigurasi sebelumnya jika penggantian gagal. Jaga profil lama dan VPN utama saat migrasi. [Aturan kunci](GUM.md#private-keys)
 
 ### F13–F14 · Menu Gum opsional

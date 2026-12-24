@@ -209,10 +209,10 @@ Jangan tampilkan kembali atau edit nilai key. Untuk menggantinya, tambahkan key 
 | Identitas klien | Public key server | Simpan profil | Aktif bersamaan |
 |---|---|---|---|
 | Sama | Sama | Ya | Tolak |
-| Sama | Berbeda | Ya | Hanya setelah kompatibilitas provider terbukti |
+| Sama | Berbeda | Ya | Tolak |
 | Berbeda | Sama atau berbeda | Ya | Diizinkan jika pemeriksaan lain lulus |
 
-Bedakan validasi penyimpanan dari izin menyambungkan. Periksa konflik juga saat autostart, reconnect dan pergantian lokasi. Sebutkan profil yang konflik dan tawarkan memilih key lain. Jangan memutus profil lain otomatis. Dukungan simultan oleh Surfshark belum terkonfirmasi.
+Bedakan validasi penyimpanan dari izin menyambungkan. Periksa konflik juga saat autostart, reconnect dan pergantian lokasi. Sebutkan profil yang konflik dan tawarkan memilih key lain. Jangan memutus profil lain otomatis. Satu private key hanya boleh dipakai oleh satu profil aktif, termasuk VPN utama.
 
 ## Proxy settings
 
