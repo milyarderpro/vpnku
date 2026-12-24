@@ -100,14 +100,25 @@ Selesaikan [uji manual 1Browser](TESTING.md#pengujian-manual-1browser-oleh-pengg
 | Lihat IP dan DNS | `vpn ip vpn01` |
 | Cari IP duplikat | `vpn check --duplicates` |
 | Ubah label | `vpn label vpn01 "Lokasi baru"` |
-| Ganti berkas, pertahankan nama dan port | `vpn replace vpn01 ~/Downloads/lokasi-baru.conf` |
+| Ganti lokasi profil tambahan | `vpn change-location vpn01 ~/Downloads/lokasi-baru.conf --dry-run` |
+| Ganti key profil tambahan | `vpn change-key vpn01 work --dry-run` |
 | Lihat profil dan port | `vpn list`, `vpn info vpn01`, `vpn proxy list` |
 | Hapus satu profil | `vpn delete vpn01` |
 | Lihat bantuan | `vpn --help` |
 
-Selama ada pemulihan tertunda, VPN Manager menahan impor dan penggantian konfigurasi pada semua profil karena kunci pengganti mungkin masih aktif. Lihat nama profil yang bermasalah lewat `vpn list --json` dan cari `replacement_pending`. Jalankan langkah pemulihan di bawah untuk profil tersebut.
+### Ganti lokasi atau private key
 
-`vpn replace` menyimpan salinan konfigurasi lama sebelum mengubah profil. Pada profil aktif, koneksi pengganti diperiksa sebelum penggantian dinyatakan berhasil. Jika pemulihan tertunda, periksa `vpn logs vpn01`, lalu jalankan `vpn down vpn01` untuk menyelesaikan pemulihan dan menghentikan profil. Setelah itu, gunakan `vpn up vpn01` untuk menyambungkan konfigurasi lama. Perintah `vpn down` menghentikan tunnel dan proxy. Jika koneksi hilang saat profil aktif, proxy hanya memiliki jalur tunnel profil tersebut.
+```bash
+vpn change-location vpn01 ~/Downloads/tokyo.conf --dry-run
+vpn change-location vpn01 ~/Downloads/tokyo.conf --keep-key --label "Tokyo" --apply
+vpn change-key vpn01 work --apply
+```
+
+`change-location` memakai server dari file baru dan membiarkan file sumber apa adanya. Jika key di file kosong, hilang, placeholder, atau cocok dengan key profil, key sekarang dipakai otomatis. Jika key berbeda, pilih `--keep-key`, `--use-file-key`, atau `--key NAMA` untuk key tersimpan. `change-key` memilih key tersimpan sambil mempertahankan server. Key lama tetap tersedia di `vpn keys list`.
+
+Kedua perintah mempertahankan nama profil, label kecuali diganti, port SOCKS5, permintaan proxy, autostart, dan status reconnect. Profil offline tetap offline. Untuk profil online, `--apply` menampilkan ringkasan dan meminta persetujuan sebelum menyambung ulang. Untuk skrip dan `--json`, ambil nilai `confirmation` dari `--dry-run --json` lalu gunakan `--apply --confirm TOKEN` dengan pilihan yang sama. Jika kondisi berubah, ulangi pratinjau. Konflik key aktif ditolak sebelum koneksi dihentikan. Penggantian ini berlaku untuk profil tambahan.
+
+`vpn replace vpn01 ~/Downloads/lokasi-baru.conf` tetap menerima konfigurasi lengkap dan langsung menjalankan penggantian seperti sebelumnya. Ketiga perintah memakai cadangan konfigurasi dan mencoba memulihkan koneksi lama beserta proxy jika penggantian gagal. Jika pemulihan belum selesai, cari `replacement_pending` lewat `vpn list --json`, periksa `vpn logs vpn01`, lalu gunakan `vpn down vpn01` untuk memulihkan konfigurasi dan menghentikan profil sebelum `vpn up vpn01`. Key lama dan key pengganti tetap dilindungi dari penghapusan selama catatan pemulihan ada.
 
 ## 5. Pemulihan lokal Tahap 2A
 

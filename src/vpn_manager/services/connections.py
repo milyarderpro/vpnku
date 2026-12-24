@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
@@ -115,7 +115,8 @@ def _assert_stopped(name: str) -> None:
 
 
 def _stop_for_replacement(name: str) -> None:
-    stop(name)
+    # Keep the request markers through both replacement and rollback.
+    systemd.change_services("stop", *proxy.proxy_units(name), network_unit(name))
     _assert_stopped(name)
 
 
@@ -145,6 +146,8 @@ def _restore_and_stop(store: ProfileStore, name: str, *, stop_services: bool) ->
 def recover_replacement(store: ProfileStore, name: str) -> None:
     """Finish a pending rollback on explicit down, leaving the profile stopped."""
     _restore_and_stop(store, name, stop_services=True)
+    _wanted_file(name).unlink(missing_ok=True)
+    proxy.clear_request(name)
     _finish_replacement(store, name)
 
 
@@ -165,17 +168,45 @@ def replace_config(
     verify: Callable[[Profile, bool], bool],
 ) -> Profile:
     candidate = replace(previous, wireguard=parse_wireguard(data), key_id=None)
+    state = prepare_replacement(store, candidate)
+    # The legacy command retries a requested proxy even if its unit was down.
+    state = replace(state, proxy_active=state.active and state.proxy_requested)
+    return replace_profile(store, previous, candidate, state, verify)
+
+
+@dataclass(frozen=True)
+class ReplacementState:
+    active: bool
+    proxy_active: bool
+    proxy_requested: bool
+
+
+def prepare_replacement(store: ProfileStore, candidate: Profile) -> ReplacementState:
+    if candidate.replacement_pending:
+        raise BusyError("Finish profile recovery with vpn down before changing this profile.")
     store.validate_conflicts(candidate)
-    state = systemd.service_state(network_unit(previous.name))
+    state = systemd.service_state(network_unit(candidate.name))
     if state not in {"active", "inactive", "failed"}:
         raise VpnError("Layanan profil sedang berubah. Coba lagi setelah status stabil.")
-    was_active = state == "active"
-    if was_active:
+    active = state == "active"
+    requested = proxy.requested(candidate.name)
+    proxy_state = "inactive"
+    if active and candidate.port is not None and requested:
+        proxy_state = systemd.service_state(proxy.proxy_units(candidate.name)[0])
+        if proxy_state not in {"active", "inactive", "failed"}:
+            raise BusyError("The proxy service is changing state. Retry after it settles.")
+    if active:
         check_key_available(candidate)
-    proxy_wanted = was_active and proxy.requested(previous.name)
-    store.begin_replacement(previous)
+    return ReplacementState(active, proxy_state == "active", requested)
+
+
+def replace_profile(
+    store: ProfileStore, previous: Profile, candidate: Profile, state: ReplacementState,
+    verify: Callable[[Profile, bool], bool],
+) -> Profile:
+    store.begin_replacement(previous, candidate)
     try:
-        if was_active:
+        if state.active:
             _stop_for_replacement(previous.name)
         else:
             _assert_stopped(previous.name)
@@ -186,22 +217,32 @@ def replace_config(
         ) from None
     try:
         candidate = store.save(candidate)
-        if was_active:
-            start(candidate, start_proxy=proxy_wanted)
-            if not verify(candidate, proxy_wanted):
+        if state.active:
+            start(candidate, start_proxy=state.proxy_active)
+            if not verify(candidate, state.proxy_active):
                 raise VpnError("Koneksi pengganti belum terverifikasi.")
     except (OSError, VpnError):
-        restored = _restore_and_stop(store, previous.name, stop_services=was_active)
-        if was_active:
+        restored = _restore_and_stop(store, previous.name, stop_services=state.active)
+        if state.active:
             try:
-                start(restored, start_proxy=proxy_wanted)
+                start(restored, start_proxy=state.proxy_active)
             except (OSError, VpnError):
                 raise VpnError(
                     "Berkas konfigurasi sebelumnya dipulihkan, tetapi layanan lama belum "
                     "berhasil dinyalakan. Periksa vpn logs dan coba vpn down."
                 ) from None
+            try:
+                verified = verify(restored, state.proxy_active)
+            except (OSError, VpnError):
+                verified = False
+            if not verified:
+                raise VpnError(
+                    "Berkas konfigurasi sebelumnya dipulihkan dan layanan lama dinyalakan. "
+                    "Koneksi lama belum terverifikasi. Periksa vpn logs dan coba vpn down."
+                ) from None
         _finish_replacement(store, previous.name)
-        raise VpnError("Penggantian gagal. Konfigurasi sebelumnya dipulihkan.") from None
+        restored_status = " Koneksi lama terverifikasi." if state.active else ""
+        raise VpnError("Penggantian gagal. Konfigurasi sebelumnya dipulihkan." + restored_status) from None
     _finish_replacement(store, previous.name)
     return candidate
 

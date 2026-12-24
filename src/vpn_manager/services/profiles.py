@@ -103,6 +103,13 @@ class ProfileStore:
             profile = self._load(name, path)
             key_id = profile.key_id or client_public_key(profile.wireguard.private_key)
             references.setdefault(key_id, set()).add(name)
+            if path.name.endswith(".previous.json"):
+                candidate = config.read_json(path).get("replacement_key_id")
+                if candidate is not None:
+                    if not isinstance(candidate, str):
+                        raise VpnError("Invalid replacement key reference. Check profile recovery.")
+                    key = self.keys.get(candidate)
+                    references.setdefault(key.public_key, set()).add(name)
         return {key_id: sorted(names) for key_id, names in references.items()}
 
     def validate_conflicts(self, candidate: Profile, *, port_only: bool = False) -> None:
@@ -145,15 +152,19 @@ class ProfileStore:
             raise InputError("Select a saved private key with --key NAME or add one with --new-key NAME.")
         return self._save_with_key(profile, self._path(name), key, created)
 
-    def _save_with_key(self, profile: Profile, path: Path, key: PrivateKey, created: bool) -> Profile:
+    def _save_with_key(
+        self, profile: Profile, path: Path, key: PrivateKey, created: bool, *,
+        replacement_key_id: str | None = None,
+    ) -> Profile:
         source = profile.wireguard.without_private_key()
+        record = {"wireguard": source, "key_id": key.public_key,
+                  "port": profile.port, "label": profile.label}
+        if replacement_key_id is not None:
+            record["replacement_key_id"] = replacement_key_id
         try:
             if created:
                 self.keys.save(key)
-            config.write_json(path, {
-                "wireguard": source, "key_id": key.public_key,
-                "port": profile.port, "label": profile.label,
-            })
+            config.write_json(path, record)
         except (OSError, VpnError):
             # A failed directory fsync can be reported after the profile is visible.
             # In that case, keep its key so the published profile stays usable.
@@ -170,11 +181,29 @@ class ProfileStore:
     def save(self, profile: Profile) -> Profile:
         return self._save(profile, self._path(profile.name))
 
-    def begin_replacement(self, profile: Profile) -> None:
+    def begin_replacement(self, profile: Profile, candidate: Profile | None = None) -> None:
         backup = self._backup_path(profile.name)
         if backup.exists():
             raise VpnError("Ada pemulihan profil tertunda. Jalankan vpn down untuk profil ini.")
-        self._save(profile, backup)
+        if candidate is None:
+            self._save(profile, backup)
+            return
+        key, created = self.keys.prepare(
+            candidate.wireguard.private_key, profile.name, automatic_name=True,
+        )
+        try:
+            if created:
+                self.keys.save(key)
+            previous, previous_created = self.keys.prepare(
+                profile.wireguard.private_key, profile.name, automatic_name=True,
+            )
+            # The candidate can still be live after the old profile file is restored.
+            self._save_with_key(profile, backup, previous, previous_created,
+                                replacement_key_id=key.public_key)
+        except (OSError, VpnError):
+            if created and not backup.exists():
+                self.keys.delete(key, missing_ok=True)
+            raise
 
     def restore_previous(self, name: str) -> Profile:
         previous = self._load(name, self._backup_path(name))

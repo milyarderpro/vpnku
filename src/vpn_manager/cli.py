@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import DISPLAY_FLAGS, SESSION_KEYS, parse_arguments, parser
+from vpn_manager.arguments import DISPLAY_FLAGS, PROFILE_CHANGES, SESSION_KEYS, parse_arguments, parser
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import desktop_apps, xfce_shortcuts
 from vpn_manager.linux.commands import run
@@ -35,7 +35,7 @@ def emit(payload: dict[str, Any], json_output: bool, exit_code: int, *,
 
 def _read_import(filename: str) -> bytes:
     if os.geteuid() == 0:
-        raise PermissionError("Jalankan vpn import atau vpn replace tanpa sudo.")
+        raise PermissionError("Jalankan perintah profil VPN dari akun pemilik tanpa sudo.")
     try:
         descriptor = os.open(filename, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         with os.fdopen(descriptor, "rb") as stream:
@@ -174,6 +174,41 @@ def _import_profile(options: Any) -> tuple[dict[str, Any], int]:
     return _call_admin(arguments, data)
 
 
+def _change_profile(options: Any) -> tuple[dict[str, Any], int]:
+    arguments = [options.command, options.profile]
+    data = None
+    if options.command == "change-location":
+        data = _read_import(options.file)
+        arguments.append("-")
+        if options.key is not None:
+            arguments.append(f"--key={validate_name(options.key)}")
+        if options.key_source is not None:
+            arguments.append("--keep-key" if options.key_source == "current" else "--use-file-key")
+        if options.label is not None:
+            arguments.append(f"--label={options.label}")
+    else:
+        arguments.append(validate_name(options.key))
+    if options.dry_run:
+        return _call_admin([*arguments, "--dry-run"], data)
+    confirmation = options.confirm
+    if confirmation is None:
+        report, code = _call_admin([*arguments, "--dry-run"], data)
+        if code:
+            return report, code
+        if report["reconnect"]:
+            if options.json or not sys.stdin.isatty():
+                raise InputError("Run --dry-run --json and pass its confirmation token with --apply --confirm TOKEN.")
+            emit(report, False, 0, action=options.command, no_color=options.no_color)
+            try:
+                approved = input("Apply and reconnect? [y/N] ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                approved = ""
+            if approved not in {"y", "yes"}:
+                raise InputError("Operation cancelled.")
+        confirmation = report["confirmation"]
+    return _call_admin([*arguments, "--apply", f"--confirm={confirmation}"], data)
+
+
 def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     if options.command == "doctor":
         report = diagnose()
@@ -207,6 +242,8 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
             return _desktop_change(options, args)
     if options.command == "import":
         return _import_profile(options)
+    if options.command in PROFILE_CHANGES:
+        return _change_profile(options)
     if options.command == "keys" and options.key_action == "add":
         data = _prompt_key(options.name, json_output=options.json)
     elif options.command == "replace":

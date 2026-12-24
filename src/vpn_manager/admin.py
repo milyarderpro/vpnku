@@ -5,7 +5,9 @@ import sys
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import APP_REQUEST_LIMIT, SESSION_KEYS, SESSION_LIMIT, parse_arguments
+from vpn_manager.arguments import (
+    APP_REQUEST_LIMIT, PROFILE_CHANGES, SESSION_KEYS, SESSION_LIMIT, parse_arguments,
+)
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
@@ -15,6 +17,7 @@ from vpn_manager.services import (
     health,
     main_preview,
     main_vpn,
+    profile_changes,
     proxy,
     public_admin,
     recovery,
@@ -26,7 +29,7 @@ READ_ACTIONS = {"list", "info", "status", "logs", "ip", "check", "ready", "proxy
 CHANGE_ACTIONS = {
     "import", "label", "replace", "delete", "up", "down", "restart",
     "proxy-add", "proxy-start", "proxy-stop", "autostart",
-}
+} | PROFILE_CHANGES
 
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
 
@@ -164,6 +167,14 @@ def _change(
         return store.relabel(profile.name, options.label).public()
     if action == "replace":
         return connections.replace_config(store, profile, data, _verify_replacement).public()
+    if action in PROFILE_CHANGES:
+        location = action == "change-location"
+        return profile_changes.change(
+            store, profile, _verify_replacement, data=data if location else None,
+            saved_key=options.key, key_source=options.key_source if location else None,
+            label=options.label if location else None, dry_run=options.dry_run,
+            confirmation=options.confirm,
+        )
     if action == "delete":
         automatic.pause(profile.name)
         connections.stop(profile.name)
@@ -203,15 +214,17 @@ def _recovery_action(options: argparse.Namespace) -> dict[str, Any]:
 def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str, Any], int]:
     data = b""
     new_key = ""
-    if action in {"import", "replace"}:
+    if action in {"import", "replace", "change-location"}:
         if options.file != "-":
             raise InputError("Impor harus membaca berkas dari akun pengguna.")
         if action == "import" and options.new_key is not None:
             new_key = _read_key()
         data = sys.stdin.buffer.read(MAX_CONFIG_BYTES + 1)
-    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    preview = action in PROFILE_CHANGES and options.dry_run
+    if not preview:
+        config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
-    with config.change_lock(config.LOCK_FILE, shared=action in READ_ACTIONS):
+    with config.change_lock(config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview):
         if action in CHANGE_ACTIONS:
             report = _change(action, options, store, data, new_key)
             main = report.get("main_vpn")

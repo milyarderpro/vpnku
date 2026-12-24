@@ -81,7 +81,7 @@ class ReplacementTests(unittest.TestCase):
         self.stop.side_effect = lambda _name: events.append("stop")
         self.start.side_effect = lambda profile, **_args: events.append(profile.wireguard)
         with self.assertRaisesRegex(VpnError, "dipulihkan"):
-            connections.replace_config(self.store, self.old, self.data, Mock(return_value=False))
+            connections.replace_config(self.store, self.old, self.data, Mock(side_effect=[False, True]))
         self.assertEqual(events, ["stop", parse_wireguard(self.data), "stop", self.old.wireguard])
         self.assertEqual(self.store.get(self.old.name), self.old)
 

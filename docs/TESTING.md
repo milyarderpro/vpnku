@@ -319,3 +319,8 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 
 - Unit memakai key uji untuk memeriksa impor otomatis, file tanpa key, pemilihan key tersimpan, input tersembunyi, pembatalan, JSON v1, deteksi berdasarkan public key klien, rename, dan referensi profil atau pemulihan. Uji kegagalan tulis memeriksa bahwa impor dan migrasi bisa dicoba ulang.
 - Workflow VPN integration memeriksa migrasi installer, izin root, pengulangan upgrade, port SOCKS5, autostart, VPN utama, Exclude dan Public Access. Lab kernel menguji penolakan key yang sama dari arah VPN utama dan profil tambahan, dengan snapshot jaringan dan profil lain tetap aktif. Gunakan bukti boot Tahap 5C untuk jalur boot dan pemulihan yang sama. [Bukti Tahap 5C](IMPLEMENTATION_PLAN.md#5c--balasan-publik-otomatis)
+
+## Tahap 6B
+
+- Tes unit mencakup pilihan key, perubahan online dan offline, pembatalan, konfirmasi kedaluwarsa saat kondisi berubah, verifikasi rollback, dan perlindungan kedua referensi key selama pemulihan.
+- Lab kernel pada workflow VPN integration memakai peer WireGuard dan proses SOCKS5 dengan key uji. Periksa perpindahan lokasi, pergantian key pada server yang sama, rollback, dan konflik dengan profil tetangga serta VPN utama. Pemicu layanan disimulasikan untuk menguji autostart dan reconnect di namespace. Hasil lab berlaku untuk WireGuard dengan peer uji dan belum membuktikan koneksi simultan Surfshark.

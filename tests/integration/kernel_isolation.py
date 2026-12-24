@@ -30,7 +30,7 @@ from vpn_manager.linux import (
     socks,
     systemd,
 )
-from vpn_manager.services import connections, exclusions, main_vpn, recovery
+from vpn_manager.services import automatic, connections, exclusions, main_vpn, proxy, recovery
 from vpn_manager.services.profiles import ProfileStore, resource_name
 from vpn_manager.wg_config import parse_wireguard
 
@@ -183,6 +183,7 @@ def ip(*arguments: str) -> bytes:
 
 def make_client(
     index: int, *, underlay: str | None = None, create_profile_link: bool = True,
+    transport_ip: str | None = None,
 ) -> bytes:
     peer = f"test-peer-{index}"
     device = f"test-wg-{index}"
@@ -205,7 +206,7 @@ def make_client(
     ip("-n", peer, "address", "add", f"{PEER_ADDRESS}/32", "dev", device)
     ip("-n", peer, "link", "set", device, "up")
     ip("-n", peer, "route", "add", f"{TUNNEL_ADDRESS}/32", "dev", device)
-    endpoint = f"{TRANSPORT_IPS[index]}:{endpoint_port}"
+    endpoint = f"{transport_ip or TRANSPORT_IPS[index]}:{endpoint_port}"
     client_config = (
         b"[Interface]\nPrivateKey = " + keys[1]
         + f"\nAddress = {TUNNEL_ADDRESS}/32\nDNS = {PEER_ADDRESS}\n[Peer]\nPublicKey = ".encode()
@@ -292,7 +293,7 @@ def network_snapshot() -> tuple[bytes, ...]:
             commands.run(["nft", "list", "ruleset"]).stdout)
 
 
-def run_cli(store: ProfileStore, *args: str) -> tuple[dict, int]:
+def run_cli(store: ProfileStore, *args: str, service_state=None) -> tuple[dict, int]:
     def via_admin(arguments: list[str], data: bytes | None) -> tuple[dict, int]:
         reply = io.StringIO()
         stdin = type("Stdin", (), {"buffer": io.BytesIO(data or b"")})()
@@ -305,7 +306,7 @@ def run_cli(store: ProfileStore, *args: str) -> tuple[dict, int]:
     with (
         patch.object(admin, "ProfileStore", return_value=store),
         patch.object(admin, "check_owner"),
-        patch("vpn_manager.linux.systemd.service_state", return_value="active"),
+        patch.object(systemd, "service_state", return_value="active", side_effect=service_state),
         patch.object(cli, "_call_admin", side_effect=via_admin),
         contextlib.redirect_stdout(output),
     ):
@@ -766,6 +767,140 @@ def _assert_direct(store: ProfileStore, ports: list[int], *, connected: bool) ->
         assert_old_session_closed(client)
 
 
+def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]) -> None:
+    """Drive the service boundaries with real WireGuard links and SOCKS5 subprocesses."""
+    name = "rotate"
+    resource = resource_name(name)
+    port = free_port()
+    network_unit = connections.network_unit(name)
+    host_unit, inner_unit = proxy.proxy_units(name)
+    relay = socks.RELAY_DIRECTORY / name
+    relay.mkdir(mode=0o700)
+    children = []
+
+    def stop_proxy():
+        while children:
+            cleanup_child(children.pop())
+        socks.relay_socket(name).unlink(missing_ok=True)
+
+    def services(action, *units):
+        for unit in units:
+            if unit == network_unit:
+                if action == "start":
+                    connections.setup_network(store.get(name))
+                else:
+                    namespace.remove_namespace(resource)
+            elif unit == host_unit and action == "start":
+                children.append(start_child("inner", name, str(socks.RELAY_DIRECTORY), device=resource))
+                children.append(start_child("host", name, str(port), str(socks.RELAY_DIRECTORY)))
+                wait_for_proxy(port, children[-1])
+            elif unit in (host_unit, inner_unit) and action == "stop":
+                stop_proxy()
+            else:
+                raise AssertionError(f"Unexpected service operation {action} {unit}")
+
+    def state(unit):
+        if unit == network_unit:
+            return "active" if namespace.namespace_exists(resource) else "inactive"
+        if unit in (host_unit, inner_unit):
+            return "active" if children and all(child.poll() is None for child in children) else "inactive"
+        return "active"
+
+    command = partial(run_cli, store, service_state=state)
+    old = make_client(3, underlay="underlay", transport_ip=TRANSPORT_IPS[0])
+    new = make_client(4, underlay="underlay", transport_ip=TRANSPORT_IPS[1])
+    previous = store.add(name, old, "Lab location", str(port))
+    other_key = parse_wireguard(new)
+    new_public = commands.run(["wg", "pubkey"], data=(other_key.private_key + "\n").encode()).stdout.decode().strip()
+    old_public = previous.key_id
+    primary_link = main_guard.index(main_vpn.require().token)
+    before = network_snapshot()
+
+    def authorize(index, remove, allow):
+        commands.run(["ip", "netns", "exec", f"test-peer-{index}", "wg", "set", f"test-wg-{index}",
+                      "peer", remove, "remove", "peer", allow, "allowed-ips", f"{TUNNEL_ADDRESS}/32"])
+
+    def apply_online(*args):
+        preview, code = command(*args, "--dry-run")
+        assert code == 0 and preview["reconnect"], preview
+        return command(*args, "--apply", "--confirm", preview["confirmation"])
+
+    with contextlib.ExitStack() as cleanup:
+        cleanup.callback(store.delete, previous)
+        cleanup.callback(namespace.remove_namespace, resource)
+        cleanup.callback(stop_proxy)
+        cleanup.enter_context(patch.object(cli, "_read_import", side_effect=lambda path: Path(path).read_bytes()))
+        cleanup.enter_context(patch.object(systemd, "change_services", side_effect=services))
+        cleanup.enter_context(patch.object(systemd, "service_state", side_effect=state))
+        cleanup.enter_context(patch.object(systemd, "configure_timer"))
+        cleanup.enter_context(patch.object(systemd, "timer_enabled", return_value=True))
+        cleanup.enter_context(patch.object(automatic, "ProfileStore", return_value=store))
+        for index, marker in ((3, PROFILES[0]), (4, PROFILES[1])):
+            peer = start_child("peer", marker, str(scratch), device=f"test-peer-{index}")
+            cleanup.callback(cleanup_child, peer)
+
+        authorize(4, new_public, old_public)
+        template = scratch / "location-template.conf"
+        template.write_text(other_key.without_private_key(), encoding="ascii")
+        result, code = command("change-location", name, str(template), "--apply")
+        assert code == 0 and not result["reconnect"] and not namespace.namespace_exists(resource), result
+        assert store.get(name).key_id == old_public
+        assert template.read_text() == other_key.without_private_key()
+        assert command("autostart", name, "on")[1] == 0
+        automatic.tick(name)
+        assert_echo(port, PROFILES[1])
+        retry = automatic._state(name)
+        assert retry.mode == "profile" and proxy.requested(name)
+
+        with connect(ports[1]) as neighbor:
+            neighbor.sendall(b"before")
+            assert receive_exact(neighbor, len(b"lab-b:before")) == b"lab-b:before"
+            authorize(3, old_public, new_public)
+            file = scratch / "location-with-key.conf"
+            file.write_bytes(old.replace(previous.wireguard.private_key.encode(), other_key.private_key.encode()))
+            result, code = apply_online("change-location", name, str(file), "--use-file-key")
+            assert code == 0 and result["reconnect"], result
+            assert_echo(port, PROFILES[0])
+            changed = store.get(name)
+            assert changed.key_id == new_public and changed.port == port and changed.label == previous.label
+
+            inode = (namespace.NETNS_DIR / resource).stat().st_ino
+            for key_name in (MAIN_PROFILE, PROFILES[1]):
+                reply, code = command("change-key", name, key_name, "--apply", "--confirm", "0" * 16)
+                assert code == 4 and key_name in reply["message"], reply
+                assert (namespace.NETNS_DIR / resource).stat().st_ino == inode
+
+            verify = admin._verify_replacement
+            with patch.object(admin, "_verify_replacement", side_effect=lambda profile, required: (
+                profile.key_id == new_public and verify(profile, required)
+            )):
+                result, code = apply_online("change-key", name, "rotate")
+            assert code == 1 and "Koneksi lama terverifikasi" in result["message"], result
+            assert store.get(name) == changed and proxy.requested(name)
+            assert_echo(port, PROFILES[0])
+
+            authorize(3, new_public, old_public)
+            result, code = apply_online("change-key", name, "rotate")
+            assert code == 0 and result["reconnect"], result
+            restored = store.get(name)
+            assert restored.key_id == old_public and restored.wireguard.endpoint_host == changed.wireguard.endpoint_host
+            assert restored.wireguard.peer_key == changed.wireguard.peer_key
+            assert automatic._state(name) == retry and proxy.requested(name)
+            setting, code = command("autostart", name, "status")
+            assert code == 0 and setting["autostart_armed"] and setting["autostart"] == "profile", setting
+            automatic._reconnect(restored)
+            assert_echo(port, PROFILES[0])
+
+            neighbor.sendall(b"after")
+            assert receive_exact(neighbor, len(b"lab-b:after")) == b"lab-b:after"
+        _assert_path(MAIN_PROFILE, ports)
+        assert main_guard.index(main_vpn.require().token) == primary_link
+        assert network_snapshot() == before
+        assert command("down", name)[1] == 0
+        assert command("autostart", name, "off")[1] == 0
+    print("PASS Location/key replacement, rollback, SOCKS5, autostart, reconnect and neighboring tunnels.")
+
+
 def run_main_test(scratch: Path) -> None:
     _wired_lab()
     store = ProfileStore(config.RUNTIME_DIR / "main-profiles")
@@ -918,6 +1053,7 @@ def run_main_test(scratch: Path) -> None:
         assert code == 0, report
         _, code = run_cli(store, "confirm", report["transaction_id"])
         assert code == 0
+        _assert_profile_changes(store, scratch, ports)
         report, code = run_cli(store, "public-access", "set", "disabled", "--dry-run")
         assert code == 0 and report["dry_run"] and report["schema_version"] == 1, report
         public.replies(enabled=True)

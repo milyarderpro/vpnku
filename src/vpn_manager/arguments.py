@@ -19,6 +19,7 @@ SESSION_LIMIT = 4096
 APP_REQUEST_LIMIT = 32 * 1024
 
 DISPLAY_FLAGS = {"--verbose", "--no-color"}
+PROFILE_CHANGES = {"change-location", "change-key"}
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -100,6 +101,26 @@ def parser() -> ArgumentParser:
     replace_config = commands.add_parser("replace", help="Replace a configuration")
     replace_config.add_argument("profile")
     replace_config.add_argument("file")
+    location = commands.add_parser("change-location", help="Change an additional profile's server",
+                                   allow_abbrev=False)
+    location.add_argument("profile")
+    location.add_argument("file")
+    location.add_argument("--label", help="Update the profile label")
+    location_key = location.add_mutually_exclusive_group()
+    location_key.add_argument("--keep-key", dest="key_source", action="store_const", const="current",
+                              help="Keep the profile's current private key")
+    location_key.add_argument("--use-file-key", dest="key_source", action="store_const", const="file",
+                              help="Use the private key in the new file")
+    location_key.add_argument("--key", metavar="NAME", help="Use a saved private key")
+    change_key = commands.add_parser("change-key", help="Assign a saved key to an additional profile",
+                                     allow_abbrev=False)
+    change_key.add_argument("profile")
+    change_key.add_argument("key", metavar="KEY")
+    for command in (location, change_key):
+        mode = command.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--dry-run", action="store_true", help="Preview without changes")
+        mode.add_argument("--apply", action="store_true", help="Apply with rollback on failure")
+        command.add_argument("--confirm", metavar="TOKEN", help="Confirm an online change from a preview")
     for action, text in (("ip", "Show public IP"),
                          ("ready", "Check readiness")):
         check_profile = commands.add_parser(action, help=text)
@@ -158,6 +179,11 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         options.new_key = options.new_key[0] if options.new_key else None
     if options.command == "main" and not (options.dry_run or options.apply):
         raise InputError("Use vpn main PROFILE --dry-run or --apply.")
+    if options.command in PROFILE_CHANGES and options.confirm is not None and (
+        not options.apply or len(options.confirm) != 16
+        or any(char not in "0123456789abcdef" for char in options.confirm)
+    ):
+        raise InputError("Use --confirm TOKEN from the preview with --apply.")
     if (
         options.command == "recovery" and options.recovery_action == "release"
         and not options.allow_direct
