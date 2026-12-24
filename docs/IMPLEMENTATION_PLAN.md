@@ -43,6 +43,9 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
   - [x] Diagnostics menampilkan kesehatan VPN, IP publik, IP duplikat, dependensi, proxy dan log.
   - [x] Uji navigasi, batal, izin, kondisi sibuk, input rahasia, pemulihan, JSON v1 tanpa dialog dan kelengkapan paket. Tambahkan bukti Gum di pseudo-terminal dan CI terisolasi.
 
+- [x] **Review dan merge** · [PR #15](https://github.com/milyarderpro/vpnku/pull/15) masuk ke `main` pada `b4e55b1`. [CI](https://github.com/milyarderpro/vpnku/actions/runs/51591814379) untuk `746ac41` lulus uji installer dan kernel. Dari 241 tes unit, 238 lulus dan 3 tes Gum dilewati di CI. Implementer melaporkan seluruh 241 tes lulus secara lokal.
+- [ ] **VPS** · Periksa `vpn list`, `vpn status --host-ip` dan tampilan beranda `vpn menu` setelah pembaruan.
+
 ## Tahap 8 · Penyempurnaan opsional
 
 Pilih sesuai kebutuhan nyata. Kandidatnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.

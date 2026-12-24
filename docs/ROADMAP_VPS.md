@@ -1,8 +1,8 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · Pemilik memasang `fb376ac` dan memverifikasi [migrasi Tahap 6](IMPLEMENTATION_PLAN.md#tahap-6--profil-dan-kunci). Tiga profil online, kedua proxy aktif dan Public Access tetap Automatic. Untuk memeriksa VPN utama, gunakan `vpn status --host-ip` sampai tampilan `vpn list` diperbaiki pada 7A. Tidak perlu mengulang aktivasi.
+**Status VPS** · Pemilik memasang `fb376ac` dan memverifikasi [migrasi Tahap 6](IMPLEMENTATION_PLAN.md#tahap-6--profil-dan-kunci). Tiga profil online, kedua proxy aktif dan Public Access tetap Automatic. Tidak perlu mengulang aktivasi.
 
-**Pengembangan berikutnya** · [Tahap 7A — Menu Gum](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum).
+**Langkah VPS berikutnya** · Perbarui VPN Manager dari `main`, pasang [Gum](QUICK_START.md#menu-interaktif) dan periksa [Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 

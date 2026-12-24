@@ -1,6 +1,6 @@
 # VPN Manager · Desain final menu Gum
 
-**F13–F14 · Tahap 7.** Menu tersedia di branch pengembangan Tahap 7. Settings masuk penyempurnaan opsional. [Status implementasi](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) · [Cara memasang dan menjalankan](QUICK_START.md#menu-interaktif)
+**F13–F14 · Tahap 7.** Menu tersedia di `main` sejak `b4e55b1`. Settings masuk penyempurnaan opsional. [Status implementasi](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) · [Cara memasang dan menjalankan](QUICK_START.md#menu-interaktif)
 
 Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih profil untuk mengoperasikannya atau pilih tugas lain. CLI dan JSON tetap bisa digunakan tanpa Gum.
 
@@ -400,7 +400,7 @@ Lihat [daftar perintah CLI](../src/vpn_manager/arguments.py) dan [panduan penggu
 | Private keys dan shared key | `keys add/list/info/rename/delete` tersedia. Profil dapat memakai key tersimpan secara bergantian. |
 | Change location dan Change private key | Tersedia lewat `change-location` dan `change-key`, dengan pratinjau, konfirmasi online, dan pemulihan. |
 | Change port dan Exclude session status | Perlu dukungan CLI sebelum ditampilkan |
-| Gum dan Settings | Tahap 7A dan 7B tersedia di branch pengembangan. Settings masuk penyempurnaan opsional. |
+| Gum dan Settings | Tahap 7A dan 7B tersedia di `main`. Settings masuk penyempurnaan opsional. |
 
 ### Urutan setelah rilis
 
