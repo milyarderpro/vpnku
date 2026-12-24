@@ -5,6 +5,7 @@ import os
 import secrets
 import stat
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from os import geteuid
@@ -125,7 +126,8 @@ def save_public_access_default(mode: str | None) -> None:
 
 @contextmanager
 def change_lock(
-    path: Path = LOCK_FILE, *, shared: bool = False, create: bool = True
+    path: Path = LOCK_FILE, *, shared: bool = False, create: bool = True,
+    wait_seconds: float = 0,
 ) -> Iterator[None]:
     """Keep readers and writers synchronized when the lock file is present."""
     try:
@@ -141,11 +143,21 @@ def change_lock(
     except OSError:
         raise VpnError("Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager.") from None
     with lock:
-        try:
-            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
-            fcntl.flock(lock, mode | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise BusyError(
-                "Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi."
-            ) from None
+        mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+        deadline = time.monotonic() + wait_seconds if wait_seconds else None
+        while True:
+            try:
+                fcntl.flock(lock, mode | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if deadline is None:
+                    raise BusyError(
+                        "Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi."
+                    ) from None
+                remaining = deadline - time.monotonic()
+                if remaining > 0:
+                    time.sleep(min(0.05, remaining))
+                if time.monotonic() >= deadline:
+                    raise BusyError("VPN lock timeout. Request not started. Refresh and retry.") from None
+        # Never retry the operation itself, including errors from nested locks.
         yield

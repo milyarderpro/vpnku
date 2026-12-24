@@ -7,7 +7,7 @@ import sys
 import termios
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from math import ceil
 from threading import Event, Thread
 
@@ -159,6 +159,49 @@ class Terminal:
             if action not in ("next", "previous"):
                 return
             index += 1 if action == "next" else -1
+
+    @contextmanager
+    def progress(self, label: str) -> Iterator[None]:
+        """Animate one row only while the foreground request owns the screen."""
+        stream = sys.stdout
+        if not stream.isatty():
+            yield
+            return
+        stopped = Event()
+        frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+        fd = stream.fileno()
+
+        def animate() -> None:
+            if stopped.wait(0.3):
+                return
+            try:
+                width = max(1, os.get_terminal_size(fd).columns - 1)
+                # Draw the label once. Subsequent frames touch only the first cell.
+                os.write(fd, ("\x1b[?25l\x1b[H\x1b[2J" + f"{frames[0]} {label}"[:width]).encode())
+                index = 0
+                while not stopped.wait(0.125):
+                    index += 1
+                    frame = frames[index % len(frames)]
+                    if index == 8:
+                        width = max(1, os.get_terminal_size(fd).columns - 1)
+                        line = f"{frame} Waiting for VPN Manager · {label}"
+                        os.write(fd, ("\r\x1b[2K" + line[:width]).encode())
+                    else:
+                        os.write(fd, ("\r" + frame).encode())
+            except OSError:
+                # A disconnected terminal must not interrupt the admin request.
+                pass
+            finally:
+                with suppress(OSError):
+                    os.write(fd, b"\r\x1b[2K\x1b[?25h")
+
+        ticker = Thread(target=animate, daemon=True)
+        ticker.start()
+        try:
+            yield
+        finally:
+            stopped.set()
+            ticker.join()
 
     @contextmanager
     def countdown(self, deadline_ns: int) -> Iterator[None]:

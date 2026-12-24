@@ -83,6 +83,11 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         "add", "enable", "disable", "remove",
     }:
         pass
+    elif role == "report" and (
+        options.command in {"status", "check", "list"}
+        or (options.command == "proxy" and options.proxy_action == "list")
+    ):
+        pass
     elif role in {"main", "profile"} and options.command in shared:
         pass
     elif role == "profile" and (options.command in {"delete", "label"} | PROFILE_CHANGES or (
@@ -327,7 +332,16 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
     if not preview:
         config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
-    with config.change_lock(config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview):
+    role = getattr(options, "menu_role", None)
+    wait = (
+        (role == "report" and action in READ_ACTIONS)
+        or (role in {"profile", "main"} and action in {"info", "logs"})
+        or (role == "profile" and action == "up")
+    )
+    with config.change_lock(
+        config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview,
+        wait_seconds=3 if wait else 0,
+    ):
         if action in CHANGE_ACTIONS:
             report = _change(action, options, store, data, new_key)
             main = report.get("main_vpn")

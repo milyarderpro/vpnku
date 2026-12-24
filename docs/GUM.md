@@ -292,7 +292,7 @@ Menu menunjukkan pratinjau sebelum menerapkan mode sementara. Buka koneksi admin
 
 ## Diagnostics
 
-Saat memuat data, menu menampilkan **Loading**. Gunakan **Next page** dan **Previous page** untuk laporan panjang. Pilih **Back** atau tekan Esc untuk kembali.
+Jika operasi berlangsung lebih dari 300 ms, menu menampilkan indikator berputar dan nama aktivitas. Setelah sekitar 1,3 detik, **Waiting for VPN Manager** berarti aplikasi masih menunggu hasil. Durasi itu tidak menunjukkan penyebab keterlambatan. Gunakan **Next page** dan **Previous page** untuk laporan panjang. Pilih **Back** atau tekan Esc untuk kembali.
 
 Contoh aktual dari Gum v0.17.0 dengan data simulasi.
 
@@ -343,7 +343,7 @@ Tampilkan alasan singkat dan langkah berikutnya. Gunakan log tersaring untuk det
 
 | Kondisi | Contoh pesan | Tindakan |
 |---|---|---|
-| Sibuk, kode 4 | VPN busy. | Tunggu perubahan yang sedang berjalan, lalu pilih Refresh. |
+| Sibuk, kode 4 | VPN busy. | Menu menunggu kunci awal hingga 3 detik untuk Refresh, pemeriksaan status dan IP, daftar profil dan proxy, detail, log serta Connect profil tambahan. Batas ini hanya berlaku sebelum operasi dimulai. Jika muncul **Request not started**, pilih Refresh dan periksa status sebelum mencoba lagi. Aplikasi tidak mengulang aktivasi. |
 | Port terpakai | Port 1081 is used by vpn01. | Tawarkan port bebas, input lain atau Cancel. |
 | Konfigurasi tidak valid | Missing server public key. | Pilih file lain atau batal. |
 | Key duplikat | Key already saved as surf01. | Gunakan referensi yang ada. |

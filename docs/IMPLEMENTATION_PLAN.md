@@ -46,7 +46,7 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
 - [x] **Review dan merge** · [PR #15](https://github.com/milyarderpro/vpnku/pull/15) masuk ke `main` pada `b4e55b1`. [CI](https://github.com/milyarderpro/vpnku/actions/runs/51591814379) untuk `746ac41` lulus uji installer dan kernel. Dari 241 tes unit, 238 lulus dan 3 tes Gum dilewati di CI. Implementer melaporkan seluruh 241 tes lulus secara lokal.
 - [x] **Instalasi VPS** · Pemilik memasang `d605dfe` dan Gum 0.17.0. `vpn list` menampilkan ketiga tunnel Active termasuk VPN utama. `vpn status --host-ip` memverifikasi VPN utama, perlindungan aktif, mode Automatic, tiga profil online, DNS OK dan IP berbeda.
 - [x] **Beranda VPS** · Tangkapan layar pemilik menunjukkan VPN utama di baris pertama, 3/3 profil online, perlindungan aktif, DNS OK, dua SOCKS5 aktif dan Public Access Automatic. Import profile, Private keys, Exclude dan Diagnostics terlihat di beranda.
-- [ ] **Diagnostics di VPS** · Pemilik melaporkan lima laporan kosong dan View logs lambat. [Regresi tampilan](TESTING.md#tahap-7b--import-private-keys-exclude-dan-diagnostics) lulus di Cloud. Verifikasi tampilan di VPS setelah pembaruan dan ukur waktu baca log terpisah.
+- [x] **Diagnostics di VPS** · Pemilik memverifikasi keenam menu pada `7700f8e`. VPN utama terlindungi, DNS OK, IP host cocok dengan VPN utama, lima IP aktif unik, empat SOCKS5 aktif dan dependensi lengkap.
 
 ## Tahap 8 · Penyempurnaan opsional
 
@@ -54,7 +54,10 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
 
 - [x] Izinkan pembacaan saat monitor rutin berjalan. Periksa ulang keadaan sebelum perubahan eksklusif. Uji pembaca, penulis, pemulihan tertunda, 10 dan 50 profil simulasi.
 - [x] Baca jurnal layanan secara paralel dengan batas empat pekerja. Pertahankan penyaringan dan urutan waktu.
-- [ ] Verifikasi integrasi kandidat di CI, lalu ukur respons menu, log, busy saat operasi tulis dan isolasi proxy pada beban nyata di lab. Kapasitas VPS belum terukur.
+- [x] [CI awal 8A](https://github.com/milyarderpro/vpnku/actions/runs/51608378169) lulus. Di VPS `7700f8e`, pemilik merasakan menu lebih ringan tetapi masih mendapat VPN busy saat hendak mengaktifkan vpn05.
+- [x] Uji tunggu kunci maksimal tiga detik sebelum membaca detail atau log dan sebelum Connect profil tambahan di menu. Operasi yang sudah dimulai tidak diulang.
+- [x] Tampilkan indikator setelah 300 ms untuk permintaan menu dan pembacaan konfigurasi. Uji pemulihan kursor, kerahasiaan argumen, kunci baca laporan dan penolakan perubahan lewat jalur laporan.
+- [ ] Verifikasi perbaikan lanjutan di VPS. Ukur respons menu, log, busy saat operasi tulis dan isolasi proxy pada beban nyata di lab.
 
 Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.
 
