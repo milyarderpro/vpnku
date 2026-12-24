@@ -4,8 +4,9 @@ import os
 import shutil
 import subprocess
 import sys
+import termios
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from math import ceil
 from threading import Event, Thread
@@ -15,10 +16,12 @@ from rich.text import Text
 
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux.commands import run_terminal
+from vpn_manager.output import Report
 
 INSTALL_HINT = "Install Gum 0.17+ from https://github.com/charmbracelet/gum/releases."
 INTERACTION_TIMEOUT = 3600
 Choice = tuple[str, str]
+Request = Callable[..., Report]
 
 
 def one_line(value: str) -> str:
@@ -107,6 +110,24 @@ class Terminal:
             "input", "--no-show-help", "--char-limit=0", f"--width={max(10, self.console.width - 3)}",
             f"--value={value}", f"--placeholder={placeholder}",
         ])
+
+    def secret(self, title: str) -> str | None:
+        descriptor = sys.stdin.fileno()
+        try:
+            original = termios.tcgetattr(descriptor)
+            hidden = original.copy()
+            hidden[3] &= ~termios.ECHO
+            termios.tcsetattr(descriptor, termios.TCSADRAIN, hidden)
+        except termios.error:
+            raise InputError("Cannot hide private key input in this terminal.") from None
+        try:
+            self.draw(Text(title, style="bold"), Text("Enter Continue   Esc Cancel", style="dim"))
+            return self._widget(["input", "--password", "--no-show-help", "--char-limit=64"])
+        finally:
+            try:
+                termios.tcsetattr(descriptor, termios.TCSAFLUSH, original)
+            except termios.error:
+                raise InputError("Cannot restore terminal settings.") from None
 
     def confirm(self, title: str, action: str, *details: object) -> bool:
         self.draw(Text(title, style="bold yellow"), *details)

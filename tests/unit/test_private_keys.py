@@ -91,6 +91,43 @@ class PrivateKeyTests(unittest.TestCase):
         self.assertEqual(self.command("keys", "info", "office")[0]["key"]["profiles"],
                          ["first", "fourth", "second", "third"])
 
+    def test_menu_import_preview_does_not_write_and_save_rechecks_key_and_port(self):
+        base = ["import", "-", "first", "--port=1081", "--new-key=office"]
+        data = self.secret.encode() + b"\n" + self.placeholder
+        preview, code = self.command("menu-data", "import-preview", *base, data=data)
+        self.assertEqual(code, 0, preview)
+        self.assertEqual(preview["key_name"], "office")
+        self.assertEqual(self.store.keys.list(), [])
+        self.assertEqual(self.store.list(), [])
+        self.assertFalse(config.LOCK_FILE.exists())
+        save = ["menu-data", "import-save", preview["client_public_key"], "office", *base]
+        different = parse_wireguard(wireguard_fixture(2)).private_key.encode()
+        self.assertEqual(self.command(*save, data=different + b"\n" + self.placeholder)[1], 4)
+        other = self.store.add("second", wireguard_fixture(2), "", "1081")
+        self.assertEqual(self.command(*save, data=data)[1], 2)
+        self.assertEqual(self.store.list(), [other])
+        self.store.delete(other)
+        result, code = self.command(*save, data=data)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.store.get("first").key_id, preview["client_public_key"])
+
+    def test_menu_key_preview_and_manager_reject_stale_identity_and_references(self):
+        data = self.secret.encode() + b"\n"
+        preview, code = self.command("menu-data", "key-preview", "keys", "add", "Back", data=data)
+        self.assertEqual(code, 0, preview)
+        self.assertTrue(preview["created"])
+        self.assertEqual(self.store.keys.list(), [])
+        self.assertEqual(self.command("keys", "add", "Back", data=data)[1], 0)
+        identity = preview["key"]["public_key"]
+        wrong_identity = self.store.add("second", wireguard_fixture(2), "", None).key_id
+        command = ["menu-data", "key-manage"]
+        self.assertEqual(self.command(*command, wrong_identity, "keys", "delete", "Back")[1], 4)
+        self.assertEqual(self.command("import", "-", "first", "--key=Back", data=self.empty)[1], 0)
+        self.assertEqual(self.command(*command, identity, "keys", "rename", "Back", "office")[1], 0)
+        blocked, code = self.command(*command, identity, "keys", "delete", "office")
+        self.assertEqual(code, 2)
+        self.assertIn("first", blocked["message"])
+
     def test_duplicate_uses_client_public_key_and_keeps_original_name(self):
         reply, code = self.command("keys", "add", "office", data=self.secret.encode() + b"\n")
         self.assertEqual(code, 0)

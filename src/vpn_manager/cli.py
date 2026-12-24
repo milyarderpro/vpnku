@@ -241,6 +241,8 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
             return _call_admin(["exclude", "open", options.target], data)
         if action in {"add", "enable", "disable", "remove"}:
             args = [arg for arg in arguments if arg != "--json"]
+            if getattr(options, "menu_role", None) == "exclude":
+                args[:0] = ["menu-data", "exclude"]
             return _desktop_change(options, args)
     if options.command == "import":
         return _import_profile(options)
@@ -286,7 +288,7 @@ def main(arguments: list[str] | None = None) -> int:
                 raise InputError("Run vpn menu in a terminal without --json.")
             from vpn_manager.menu import run_menu
 
-            return run_menu(_route, _call_admin, no_color=options.no_color)
+            return run_menu(_route, _call_admin, _read_import, no_color=options.no_color)
         payload, code = _route(options, arguments)
         action = options.command
         if action == "proxy":

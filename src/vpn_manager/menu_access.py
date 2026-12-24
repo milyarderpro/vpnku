@@ -4,8 +4,7 @@ from rich.text import Text
 
 from vpn_manager.config import PUBLIC_ACCESS_MODES
 from vpn_manager.errors import VpnError
-from vpn_manager.menu_profile import Request
-from vpn_manager.menu_terminal import Terminal, one_line, remaining_seconds
+from vpn_manager.menu_terminal import Request, Terminal, one_line, remaining_seconds
 from vpn_manager.menu_views import fields, title
 from vpn_manager.messages import error_text
 from vpn_manager.output import Report
@@ -43,14 +42,18 @@ def public_access(ui: Terminal, request: Request, change: Request) -> None:
         ui.message("Public Access is already set", result["public_access"].capitalize())
 
 
-def decide(ui: Terminal, request: Request, transaction: Report) -> None:
+def decide(
+    ui: Terminal, request: Request, transaction: Report, *, subject: str = "Public Access",
+    instructions: str = "Test a new login before saving. Keep Tailscale or the provider console open.",
+) -> None:
+    heading = subject.upper()
+    if "public_access" in transaction:
+        heading += f" · {transaction['public_access'].capitalize()}"
     deadline = transaction["deadline_ns"]
     transaction_id = transaction["transaction_id"]
     notice = ""
     while remaining_seconds(deadline):
-        ui.draw("", title(f"PUBLIC ACCESS · {transaction['public_access'].capitalize()}"),
-                "Test a new login before saving. Keep Tailscale or the provider console open.",
-                Text(one_line(notice), style="yellow"))
+        ui.draw("", title(heading), instructions, Text(one_line(notice), style="yellow"))
         with ui.countdown(deadline):
             action = ui.choose([("restore", "Restore"), ("save", "Save")],
                                hint="Esc Leave to timer", timeout_seconds=remaining_seconds(deadline))
@@ -61,8 +64,8 @@ def decide(ui: Terminal, request: Request, transaction: Report) -> None:
         except VpnError as error:
             notice = error_text(str(error))
             continue
-        heading = "Public Access saved" if result["transaction_state"] == "confirmed" else "Public Access restored"
-        ui.message(heading)
+        status = "saved" if result["transaction_state"] == "confirmed" else "restored"
+        ui.message(f"{subject} {status}")
         return
     ui.message("Automatic recovery is scheduled",
-               "The existing system timer will restore the previous mode if the transaction is pending.")
+               "The existing system timer will restore the previous settings if the transaction is pending.")

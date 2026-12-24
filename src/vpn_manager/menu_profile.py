@@ -1,17 +1,16 @@
 """Additional profile forms and shared profile actions."""
 
-from collections.abc import Callable
 from pathlib import Path
 
 from rich.text import Text
 
-from vpn_manager.errors import VpnError
-from vpn_manager.menu_terminal import Choice, Terminal, one_line
+from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.menu_keys import add_key, select_key
+from vpn_manager.menu_terminal import Choice, Request, Terminal, one_line
 from vpn_manager.menu_views import fields, title
 from vpn_manager.messages import error_text
 from vpn_manager.output import Report, _dns, _reasons
 
-Request = Callable[..., Report]
 TRANSITIONAL = {"activating", "deactivating", "reloading", "maintenance"}
 
 
@@ -86,6 +85,10 @@ def autostart(ui: Terminal, change: Request, name: str, role: str, config: Repor
         change("menu-data", role, "autostart", name, setting)
 
 
+def next_proxy_port(used_ports: set[int]) -> int | None:
+    return next((port for port in range(1081, 65536) if port not in used_ports), None)
+
+
 def proxy_settings(ui: Terminal, change: Request, row: Report, used_ports: set[int]) -> None:
     name, port = row["profile"], row.get("proxy_port")
     status = row.get("proxy_unit")
@@ -102,7 +105,7 @@ def proxy_settings(ui: Terminal, change: Request, row: Report, used_ports: set[i
         ui.console.print("Connect the profile to start its proxy.")
     option = ui.choose([*options, ("back", "Back")])
     if option == "add":
-        default = next((str(port) for port in range(1081, 65536) if port not in used_ports), "")
+        default = str(next_proxy_port(used_ports) or "")
         value = ui.input("SOCKS5 port", value=default, placeholder="1024–65535")
         if value is not None:
             result = change("menu-data", "profile", "proxy", "add", name, value.strip())
@@ -114,16 +117,15 @@ def proxy_settings(ui: Terminal, change: Request, row: Report, used_ports: set[i
         ui.message("SOCKS5", result.get("proxy") or "", (result.get("proxy_unit") or "Unknown").capitalize())
 
 
-def choose_key(ui: Terminal, request: Request, current: str | None) -> str | None:
-    keys = request("keys", "list")["keys"]
-    choices = [(key["name"], f"{key['name']} (current)" if key["name"] == current else key["name"])
-               for key in keys]
-    if not choices:
-        ui.message("No saved private keys", "Use vpn keys add NAME to save a key.")
-        return None
-    ui.draw(title("SELECT PRIVATE KEY"))
-    choice = ui.choose([*choices, ("", "Back")], selected=current or "", search=len(choices) > 10)
-    return choice or None
+def choose_key(
+    ui: Terminal, request: Request, change: Request, current: str | None, online: set[str],
+) -> Report | None:
+    while True:
+        action, key = select_key(ui, request, online, heading="SELECT PRIVATE KEY", current=current)
+        if action != "add":
+            return key
+        if (key := add_key(ui, request, change)) is not None:
+            return key
 
 
 def choose_file(ui: Terminal) -> Path | None:
@@ -133,7 +135,8 @@ def choose_file(ui: Terminal) -> Path | None:
     except OSError:
         pass
     while True:
-        choices = [("parent", "../"), ("path", "Enter file or folder path")]
+        choices = [("parent", "../"), ("downloads", "Browse Downloads"),
+                   ("path", "Enter file or folder path")]
         try:
             paths = sorted(directory.iterdir(), key=lambda path: path.name.casefold())
             choices.extend(
@@ -149,6 +152,9 @@ def choose_file(ui: Terminal) -> Path | None:
             return None
         if option == "parent":
             directory = directory.parent
+            continue
+        if option == "downloads":
+            directory = Path.home() / "Downloads"
             continue
         if option == "path":
             value = ui.input("Configuration file or folder", placeholder=str(directory))
@@ -171,14 +177,16 @@ def choose_file(ui: Terminal) -> Path | None:
 
 def replacement(
     ui: Terminal, request: Request, change: Request, row: Report, config: Report, kind: str,
+    online: set[str],
 ) -> None:
     name = row["profile"]
     current = config.get("key_name")
+    key = None
     if kind == "key":
-        key = choose_key(ui, request, current)
-        if not key or key == current:
+        key = choose_key(ui, request, change, current, online)
+        if not key or key["name"] == current:
             return
-        arguments = ["change-key", name, key]
+        arguments = ["change-key", name, key["name"]]
     else:
         path = choose_file(ui)
         if path is None:
@@ -193,15 +201,18 @@ def replacement(
         choice = ui.choose([("current", "Keep current key"), ("file", "Use file key"),
                             ("saved", "Choose saved key"), ("back", "Back")])
         if choice == "saved":
-            saved = choose_key(ui, request, current)
-            if not saved:
+            _, key = select_key(ui, request, online, heading="SELECT PRIVATE KEY",
+                                current=current, allow_add=False)
+            if not key:
                 return
-            arguments.append(f"--key={saved}")
+            arguments.append(f"--key={key['name']}")
         elif choice in {"current", "file"}:
             arguments.append("--keep-key" if choice == "current" else "--use-file-key")
         else:
             return
         report = request(*arguments, "--dry-run")
+    if key and report["after"]["client_public_key"] != key["public_key"]:
+        raise BusyError("The private key selection changed. Open the key list again.")
     if not report.get("changed"):
         ui.message("Configuration unchanged")
         return

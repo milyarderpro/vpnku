@@ -49,7 +49,7 @@ class MenuTests(unittest.TestCase):
         self.ui.countdown.side_effect = lambda _: contextlib.nullcontext()
         self.route = Mock(return_value=(demo_report(), 0))
         self.admin = Mock(side_effect=lambda args, _: (demo_profile(args[-1]), 0))
-        self.menu = Menu(self.ui, self.route, self.admin)
+        self.menu = Menu(self.ui, self.route, self.admin, Mock())
 
     def test_navigation_preserves_profile_id_and_does_not_probe_again(self):
         self.ui.choose.side_effect = ["vpn01", "down", "details", None, None]
@@ -134,17 +134,18 @@ class MenuTests(unittest.TestCase):
     def test_replacement_uses_cli_preview_and_token(self):
         row = demo_report()["profiles"][0]
         before = {"label": "US LTM", "endpoint": "us.example:51820", "key_name": "old"}
-        after = {**before, "key_name": "new"}
+        after = {**before, "key_name": "new", "client_public_key": "new-id"}
         request = Mock(side_effect=[
-            {"keys": [{"name": "old"}, {"name": "new"}]},
+            {"keys": [{"name": "old", "public_key": "old-id", "profiles": []},
+                      {"name": "new", "public_key": "new-id", "profiles": []}]},
             {"changed": True, "reconnect": True, "before": before, "after": after,
              "confirmation": "a" * 16},
         ])
         self.ui.choose.side_effect = None
-        self.ui.choose.return_value = "new"
+        self.ui.choose.return_value = "new-id"
         self.ui.confirm.return_value = True
         change = Mock(return_value={"reconnect": True})
-        replacement(self.ui, request, change, row, {"key_name": "old"}, "key")
+        replacement(self.ui, request, change, row, {"key_name": "old"}, "key", set())
         request.assert_called_with("change-key", "vpn01", "new", "--dry-run")
         change.assert_called_once_with("change-key", "vpn01", "new", "--apply", "--confirm=" + "a" * 16)
 

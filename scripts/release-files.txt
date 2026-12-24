@@ -26,6 +26,10 @@ src/vpn_manager/linux/wireguard.py
 src/vpn_manager/linux/xfce_shortcuts.py
 src/vpn_manager/menu.py
 src/vpn_manager/menu_access.py
+src/vpn_manager/menu_diagnostics.py
+src/vpn_manager/menu_exclude.py
+src/vpn_manager/menu_import.py
+src/vpn_manager/menu_keys.py
 src/vpn_manager/menu_profile.py
 src/vpn_manager/menu_terminal.py
 src/vpn_manager/menu_views.py

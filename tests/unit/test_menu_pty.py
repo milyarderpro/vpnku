@@ -1,0 +1,131 @@
+"""Exercise real Gum on a pseudo-terminal when the binary is available."""
+
+import errno
+import fcntl
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import struct
+import sys
+import termios
+import time
+import unittest
+from types import TracebackType
+
+ANSI = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|[=>78])")
+
+
+class GumSession:
+    def __init__(self, program: str) -> None:
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            try:
+                dimensions = struct.pack("HHHH", 30, 90, 0, 0)
+                fcntl.ioctl(0, termios.TIOCSWINSZ, dimensions)
+                env = dict(os.environ, TERM="xterm-256color", COLUMNS="90", LINES="30")
+                os.execve(sys.executable, [sys.executable, "-B", "-c", program], env)
+            finally:
+                os._exit(1)
+        self.transcript = bytearray()
+        self.cursor = 0
+
+    def __enter__(self) -> "GumSession":
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        os.close(self.fd)
+        pid, _ = os.waitpid(self.pid, os.WNOHANG)
+        if not pid:
+            os.kill(self.pid, signal.SIGKILL)
+            os.waitpid(self.pid, 0)
+
+    def send(self, value: bytes) -> None:
+        os.write(self.fd, value)
+
+    def expect(self, marker: bytes) -> bytes:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            data = ANSI.sub(b"", self.transcript)[self.cursor:]
+            if marker in data:
+                end = data.index(marker) + len(marker)
+                self.cursor += end
+                return data[:end]
+            if select.select([self.fd], [], [], max(0, deadline - time.monotonic()))[0]:
+                try:
+                    self.transcript.extend(os.read(self.fd, 65536))
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    break
+        raise AssertionError(f"Terminal marker missing: {marker!r}")
+
+
+@unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
+class GumTerminalTests(unittest.TestCase):
+    def test_hidden_input_and_back_key_on_real_gum(self):
+        with GumSession("""
+import termios
+from vpn_manager.menu_keys import select_key
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+secret = ui.secret("PRIVATE KEY")
+assert secret == "simulated-input"
+assert termios.tcgetattr(0)[3] & termios.ECHO
+key = {"name": "Back", "public_key": "demo-key-id", "profiles": []}
+request = lambda *args: {"keys": [key]}
+result = select_key(ui, request, set(), heading="SELECT PRIVATE KEY")
+assert result == ("saved", key)
+print("SELECTED_KEY")
+""") as session:
+            session.expect(b"Esc Cancel")
+            session.expect(b">")
+            session.send(b"simulated-input\r")
+            session.expect(b"0 profiles / 0 active")
+            session.send(b"\r")
+            session.expect(b"SELECTED_KEY")
+            self.assertNotIn(b"simulated-input", session.transcript)
+
+    def test_escape_cancels_hidden_input_and_restores_echo(self):
+        with GumSession("""
+import termios
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+assert ui.secret("PRIVATE KEY") is None
+assert termios.tcgetattr(0)[3] & termios.ECHO
+print("CANCELLED")
+""") as session:
+            session.expect(b"Esc Cancel")
+            session.expect(b">")
+            session.send(b"\x1b")
+            session.expect(b"CANCELLED")
+
+    def test_direct_save_and_restore_on_real_gum(self):
+        for down, expected in ((b"", "rollback"), (b"\x1b[B", "confirm")):
+            with self.subTest(expected=expected), GumSession(f"""
+import time
+from vpn_manager.menu_access import decide
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+identity = "ab" * 16
+
+def request(action, transaction_id):
+    assert (action, transaction_id) == ({expected!r}, identity)
+    return {{"transaction_state": "confirmed" if action == "confirm" else "rolled_back"}}
+
+decide(ui, request, {{"transaction_id": identity, "deadline_ns": time.monotonic_ns() + 20_000_000_000}},
+       subject="Direct rules", instructions="Check the affected connection before saving.")
+print("DECIDED")
+""") as session:
+                session.expect(b"\xe2\x80\xba Restore")
+                session.send(down + b"\r")
+                session.expect(b"Direct rules saved" if expected == "confirm" else b"Direct rules restored")
+                session.expect(b"\xe2\x80\xba Back")
+                session.send(b"\r")
+                session.expect(b"DECIDED")
+                self.assertIn(b"Save window:", session.transcript)

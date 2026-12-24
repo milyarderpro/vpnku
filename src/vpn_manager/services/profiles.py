@@ -133,6 +133,16 @@ class ProfileStore:
         self, name: str, data: bytes, label: str, port: str | None, *,
         stored_key: str | None = None, new_key_name: str | None = None, new_key: str = "",
     ) -> Profile:
+        profile, key, created = self.prepare_import(
+            name, data, label, port, stored_key=stored_key, new_key_name=new_key_name,
+            new_key=new_key,
+        )
+        return self.save_import(profile, key, created)
+
+    def prepare_import(
+        self, name: str, data: bytes, label: str, port: str | None, *,
+        stored_key: str | None = None, new_key_name: str | None = None, new_key: str = "",
+    ) -> tuple[Profile, PrivateKey, bool]:
         if self._path(name).exists():
             raise InputError("Nama profil sudah dipakai. Pilih nama lain atau gunakan vpn replace.")
         settings = parse_wireguard(data, allow_missing_key=True)
@@ -150,7 +160,10 @@ class ProfileStore:
             key, created = self.keys.prepare(settings.private_key, name, automatic_name=True)
         else:
             raise InputError("Select a saved private key with --key NAME or add one with --new-key NAME.")
-        return self._save_with_key(profile, self._path(name), key, created)
+        return profile, key, created
+
+    def save_import(self, profile: Profile, key: PrivateKey, created: bool) -> Profile:
+        return self._save_with_key(profile, self._path(profile.name), key, created)
 
     def _save_with_key(
         self, profile: Profile, path: Path, key: PrivateKey, created: bool, *,

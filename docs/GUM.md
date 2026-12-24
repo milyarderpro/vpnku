@@ -1,6 +1,6 @@
 # VPN Manager · Desain final menu Gum
 
-**F13–F14 · Tahap 7A.** Menu tersedia di branch pengembangan Tahap 7. Bagian Import, Private keys, Exclude dan Diagnostics mendokumentasikan rancangan 7B. Settings masuk penyempurnaan opsional. [Status implementasi](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) · [Cara memasang dan menjalankan](QUICK_START.md#menu-interaktif)
+**F13–F14 · Tahap 7.** Menu tersedia di branch pengembangan Tahap 7. Settings masuk penyempurnaan opsional. [Status implementasi](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) · [Cara memasang dan menjalankan](QUICK_START.md#menu-interaktif)
 
 Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih profil untuk mengoperasikannya atau pilih tugas lain. CLI dan JSON tetap bisa digunakan tanpa Gum.
 
@@ -28,7 +28,7 @@ Public Access  Automatic
 
 - VPN utama berada di baris teratas. Beranda membaca versi, waktu selesai pemeriksaan, mode Public Access, DNS, IP tunnel utama, jumlah profil terverifikasi online dan jumlah layanan proxy aktif. Label lokasi mengikuti konfigurasi pengguna.
 - Beranda menampilkan IP tunnel. Pengukuran IP publik host tersedia lewat `vpn status --host-ip`. Jika data belum tersedia, menu menampilkan `Unknown`, `Unverified`, atau `—` sesuai kondisi.
-- Di bawah 70 kolom, tabel mengecil menjadi nama, status dan port. Daftar panjang menawarkan **Search profiles**. Jika belum ada profil, beranda menampilkan **No profiles** dan menyediakan Refresh, Exit, serta pilihan mode Public Access untuk aktivasi nanti.
+- Di bawah 70 kolom, tabel mengecil menjadi nama, status dan port. Daftar panjang menawarkan **Search profiles**. Jika belum ada profil, beranda menampilkan **No profiles**. Pilihan Import profile, Private keys, Exclude dan Diagnostics tetap tersedia.
 - Ringkasan kesehatan diperbarui saat membuka menu, memilih Refresh, atau setelah mencoba perubahan. Membuka detail memakai ringkasan yang sama dan membaca konfigurasi, status autostart serta reconnect secara lokal. Posisi beranda mengikuti ID profil yang dipilih.
 
 ### Navigasi dan tampilan
@@ -76,7 +76,7 @@ Reconnect    Monitoring
 | Restart | Minta persetujuan saat profil aktif. Tampilkan IP sebelum dan sesudah jika terukur. IP bisa tetap sama. |
 | Autostart | Pilih **Enable autostart** atau **Disable autostart** untuk boot berikutnya. Status **Unarmed** berarti pengaturan tersimpan dan timer belum diaktifkan. |
 | Change location | Pilih file konfigurasi pengganti dan tinjau dampaknya. |
-| Change private key | Pilih key tersimpan dan tinjau perubahan. |
+| Change private key | Pilih key tersimpan atau tambahkan key, lalu tinjau perubahan profil. |
 | Edit label | Edit label dan tekan Enter untuk menyimpan. ID profil tetap sama. |
 | Proxy settings | Atur atau salin alamat SOCKS5 profil ini. |
 | View details / View logs | Baca status dan data konfigurasi yang aman, atau riwayat kejadian tersaring. Gunakan Esc untuk kembali. |
@@ -129,26 +129,29 @@ Periksa konfigurasi lengkap terlebih dahulu. Gunakan keputusan yang sama di CLI 
    Back
 ```
 
-Tampilkan setiap key satu kali. Kembali dari Add ke alur impor tanpa mengulang pilihan file. Jika batal sebelum Save, jangan tinggalkan profil atau key baru. CLI noninteraktif menolak sumber key yang hilang atau bertentangan dengan key valid di file. Public key server tetap berasal dari `[Peer]`.
+Menu menampilkan setiap key satu kali. Setelah mengisi key baru, kamu bisa melanjutkan impor tanpa mengulang pilihan file. Jika batal sebelum Save, jangan tinggalkan profil atau key baru. CLI noninteraktif menolak sumber key yang hilang atau bertentangan dengan key valid di file. Public key server tetap berasal dari `[Peer]`.
 
 ### Pengaturan dan ringkasan
 
-```text
- PROFILE SETTINGS                 IMPORT SUMMARY
- Profile name   vpn03             File       sg-sng.conf
- Label          SG SNG            Profile    vpn03 · SG SNG
- Private key    surf01            Key        surf01
- SOCKS5         [ON]              Endpoint   sg-sng.example.org
- Port           1083              SOCKS5     127.0.0.1:1083
- Autostart      [OFF]             Autostart  Off
+Rekaman layar ringkasan dari Gum v0.17.0 di pseudo-terminal 90 kolom dengan data simulasi.
 
- › Continue                       › Save
-   Edit settings                    Save & Connect
-   Cancel                           Edit settings
-                                    Cancel
+```text
+IMPORT SUMMARY
+File         sg-sng.conf
+Profile      vpn03
+Label        sg sng
+Private key  demo-key · From file
+Endpoint     sg-sng.example.org:51820
+SOCKS5       socks5://127.0.0.1:1083
+Autostart    Off
+↑↓ Move   Enter Select   Esc Cancel
+› Save
+  Save & Connect
+  Edit settings
+  Cancel
 ```
 
-Dua layar di atas muncul berurutan. Sarankan nomor profil berikutnya yang tersedia, label dari nama file, SOCKS5 aktif dan port yang tersedia berikutnya mulai 1081. SOCKS5 Off berarti tanpa port. Autostart awal Off. Untuk key bawaan file, ringkasan menyebut `From file` dan nama referensi bila tersedia.
+Menu menyarankan ID profil dan port berikutnya yang belum dipakai profil lain, mulai dari `vpn01` dan `1081`. Label mengikuti nama file. Kosongkan port di **Edit settings** untuk mematikan SOCKS5. Autostart awal Off dan bisa diatur dari layar profil setelah disimpan. Ringkasan menandai key bawaan sebagai **From file**.
 
 - **Save** menyimpan tanpa menyambungkan. Periksa kembali nama dan port saat menyimpan.
 - **Save & Connect** menyimpan lalu mencoba koneksi biasa setelah pemeriksaan konflik. Jika koneksi gagal, pertahankan profil dan jelaskan bahwa penyimpanan berhasil. Jika berhasil, tampilkan IP, DNS dan URL proxy lengkap.
@@ -176,18 +179,17 @@ CLI menyediakan `vpn change-location PROFIL FILE --dry-run --json` untuk ringkas
 
 ## Private keys
 
-CLI menyimpan satu salinan key dengan akses khusus root dan memakai public key klien sebagai referensi stabil. Tahap 7A menyediakan **Change private key** untuk memasang key yang sudah tersimpan. Pengelolaan koleksi key di menu masuk rancangan 7B. [Panduan CLI](QUICK_START.md#kelola-private-key)
+CLI menyimpan satu salinan key dengan akses khusus root dan memakai public key klien sebagai referensi stabil. Buka **Private keys** dari beranda untuk mengelola koleksi. **Change private key** menggunakan pemilih yang sama. [Panduan CLI](QUICK_START.md#kelola-private-key)
+
+Contoh aktual dari Gum v0.17.0 dengan data simulasi. Nama key **Back** muncul sebagai baris tersendiri dengan ID dan jumlah profil.
 
 ```text
- PRIVATE KEYS
-   NAME       KEY ID      PROFILES    ACTIVE
- › surf01     a72f91bc    3           1
-   surf02     b83d21ef    1           1
-   surf03     c14e82da    1           1
-   surf04     d52f18bc    0           0
-
-   + Add private key
-   Back
+PRIVATE KEYS
+↑↓ Move   Enter Select   Esc Back
+› Back  ·  a72f91bc  ·  1 profiles / 1 active
+  demo-key  ·  b83d21ef  ·  1 profiles / 0 active
+  + Add private key
+  Back
 ```
 
 Key ID adalah identitas pendek dari public key klien. Gunakan identitas lengkap untuk validasi. Profiles menghitung semua referensi, Active menghitung koneksi aktif yang terbukti.
@@ -198,7 +200,7 @@ Key ID adalah identitas pendek dari public key klien. Gunakan identitas lengkap 
 | Detail | Tampilkan nama, ID pendek, jumlah profil dan daftar profil terkait beserta statusnya. |
 | Rename | Validasi nama baru, lalu ubah tanpa memutus tunnel. |
 | Delete | Tolak bila ada profil terkait termasuk offline atau referensi pemulihan. Tampilkan nama profil penghalang. Untuk key bebas, tampilkan nama, ID dan Cancel sebelum Delete. |
-| Change private key | Pilih key tersimpan untuk profil tambahan. Pertahankan server dan gunakan ringkasan serta persetujuan dari `vpn change-key PROFIL KEY`. |
+| Change private key | Pilih key tersimpan untuk profil tambahan. Jika menambah key dari sini, **Save private key** menyimpan key ke koleksi. Layar berikutnya meminta persetujuan untuk memasangnya ke profil. |
 
 Jangan tampilkan kembali atau edit nilai key. Untuk menggantinya, tambahkan key baru lalu ubah referensi profil. Nilai rahasia tidak boleh masuk argumen proses, log, riwayat, pesan kesalahan maupun JSON keluaran.
 
@@ -227,34 +229,35 @@ Salin URL dari baris tersendiri. **Start proxy** tersedia saat tunnel dan perlin
 
 ## Edit profile
 
-**Edit label** dan **Change private key** dibuka langsung dari layar profil. Pilih key dari koleksi yang sudah ada. Untuk profil online, menu menunjukkan dampak dan meminta persetujuan sebelum menyambungkan ulang. Detail konfigurasi hanya menampilkan kolom aman, termasuk nama key dan endpoint.
+**Edit label** dan **Change private key** dibuka langsung dari layar profil. Pilih key dari koleksi atau tambahkan key. Untuk profil online, menu menunjukkan dampak dan meminta persetujuan sebelum menyambungkan ulang. Detail konfigurasi hanya menampilkan kolom aman, termasuk nama key dan endpoint.
 
 ## Exclude
 
-```text
- EXCLUDE                                   Uses your real IP
-   ID   TYPE     TARGET                  RULE       SESSION
- › 03   App      Google Chrome           Enabled    Active
-   04   App      Example Chat            Enabled    Inactive
-   05   IP       192.0.2.44              Enabled    —
-   06   Subnet   198.51.100.0/24         Disabled   —
+Contoh aktual dari Gum v0.17.0 dengan data simulasi.
 
-   + Add application
-   + Add IP address
-   + Add subnet
-   Back
+```text
+EXCLUDE
+Direct uses your real public IP.
+↑↓ Move   Enter Select   Esc Back
+› 3  Application  Example Chat  ·  Enabled
+  4  IP address  192.0.2.44  ·  Enabled
+  5  Subnet  198.51.100.0/24  ·  Disabled
+  + Add application
+  + Add IP address
+  + Add subnet
+  Back
 ```
 
-**Rule** menunjukkan aturan tersimpan. **Session** hanya untuk aplikasi. Active berarti sesi Direct terverifikasi, Inactive berarti tidak ada sesi berjalan dan Unknown berarti kondisinya belum pasti. Sembunyikan kolom hingga CLI dapat mengukurnya. Gunakan [batas kompatibilitas aplikasi](EXCLUDE_APP.md) sesuai versi terpasang.
+Status **Enabled** dan **Disabled** menunjukkan aturan tersimpan. Gunakan [batas kompatibilitas aplikasi](EXCLUDE_APP.md) sesuai versi terpasang.
 
 | Pilihan | Alur |
 |---|---|
 | Add application | Cari nama aplikasi terinstal, tampilkan ID bila ada nama sama dan alasan bagi entri yang tidak didukung. Pilih aplikasi → tampilkan peringatan IP asli → Add. Minta pengguna menutup proses lama dan membuka kembali dari menu XFCE. |
 | Add IP address | Masukkan IPv4 → validasi alamat dan konflik → tampilkan tujuan → Continue. |
 | Add subnet | Masukkan CIDR IPv4 → tampilkan rentang dan jumlah alamat → ingatkan seluruh tujuan tersebut memakai IP asli → Cancel atau Continue. |
-| Pilih aturan | Tampilkan ID, target, jalur, status dan sesi bila tersedia. Tawarkan Enable atau Disable, Remove dan Back. Sebelum mencabut sesi aktif, ingatkan pengguna untuk menyimpan pekerjaan karena aplikasi dapat ditutup. |
+| Pilih aturan | Tinjau ID, target, jalur dan status. Pilih Enable atau Disable, Remove atau Back. Simpan pekerjaan sebelum menonaktifkan atau menghapus aturan aplikasi aktif karena prosesnya bisa ditutup. |
 
-**Transaksi dengan batas waktu** · Jika CLI mengembalikan ID transaksi, segera tampilkan ID serta `vpn confirm ID` dan `vpn rollback ID` dengan ID yang tepat. Bedakan ID transaksi dari ID aturan. Tampilkan batas waktu yang dilaporkan. Jangan membuat hitung mundur baru, menunggu refresh atau mengonfirmasi otomatis. Arahkan ke [prosedur CLI](QUICK_START.md#7-direct-di-vm-uji) untuk pemeriksaan dan keputusan pemilik.
+Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save** dan **Restore** memakai tenggat aktual. Periksa koneksi yang terdampak sebelum Save. Pilih Restore untuk mengembalikan aturan sebelumnya. Esc atau terminal terputus membiarkan timer pemulihan berjalan. Menu meneruskan ID transaksi secara otomatis. [Panduan pemeriksaan Direct](QUICK_START.md#7-direct-di-vm-uji)
 
 ## Main VPN
 
@@ -289,15 +292,18 @@ Menu menunjukkan pratinjau sebelum menerapkan mode sementara. Buka koneksi admin
 
 ## Diagnostics
 
+Contoh aktual dari Gum v0.17.0 dengan data simulasi.
+
 ```text
- DIAGNOSTICS
- › Check VPN health
-   Check public IP
-   Check duplicate IPs
-   Check dependencies
-   Proxy list
-   View logs
-   Back
+DIAGNOSTICS
+↑↓ Move   Enter Select   Esc Back
+› Check VPN health
+  Check public IP
+  Check duplicate IPs
+  Check dependencies
+  Proxy list
+  View logs
+  Back
 ```
 
 | Pilihan | Informasi dan tindakan |
@@ -353,6 +359,10 @@ Jika hasil operasi perubahan tidak diketahui, baca status dahulu. Jangan mengula
 vpn menu
 ├── Main VPN       Connection · Public Access · Autostart · Details · Logs
 ├── Profile        Connection · Location · Private key · Label · Proxy · Autostart · Details · Logs · Delete
+├── Import profile
+├── Private keys
+├── Exclude
+├── Diagnostics
 ├── Refresh
 └── Exit
 ```
@@ -367,7 +377,7 @@ Gum TUI ───┐
 CLI / JSON ┘
 ```
 
-Tahap 7A menggunakan [Gum](https://github.com/charmbracelet/gum) 0.17+ untuk pilihan dan konfirmasi yang diawali Cancel (`choose`), pencarian (`filter`), isian (`input`) serta layar detail dan log (`pager`). Rich merender ringkasan dan kolom terminal. Pratinjau, penerapan, konfirmasi dan pemulihan melewati operasi admin yang sama dengan CLI.
+Menu menggunakan [Gum](https://github.com/charmbracelet/gum) 0.17+ untuk pilihan dan konfirmasi yang diawali Cancel (`choose`), pencarian (`filter`), isian (`input`) serta layar detail dan log (`pager`). Rich merender ringkasan dan kolom terminal. Pratinjau, penerapan, konfirmasi dan pemulihan melewati operasi admin yang sama dengan CLI.
 
 - Integrasikan menu di [CLI](../src/vpn_manager/cli.py) dengan modul tampilan Python. Gunakan kembali jalur layanan dan [pemeriksaan admin](../src/vpn_manager/admin.py). Jangan menggandakan logika jaringan, menjalankan Gum sebagai root atau mengubah hak pemilik dan agen.
 - Gunakan data terstruktur dan ID asli, jangan mengurai tabel terminal atau menjalankan teks pilihan lewat shell. Pastikan tindakan masih sesuai dengan target ketika daftar berubah. Hormati kunci transaksi dan izin admin.
@@ -390,7 +400,7 @@ Lihat [daftar perintah CLI](../src/vpn_manager/arguments.py) dan [panduan penggu
 | Private keys dan shared key | `keys add/list/info/rename/delete` tersedia. Profil dapat memakai key tersimpan secara bergantian. |
 | Change location dan Change private key | Tersedia lewat `change-location` dan `change-key`, dengan pratinjau, konfirmasi online, dan pemulihan. |
 | Change port dan Exclude session status | Perlu dukungan CLI sebelum ditampilkan |
-| Gum dan Settings | Tahap 7A tersedia. Settings masuk penyempurnaan opsional. |
+| Gum dan Settings | Tahap 7A dan 7B tersedia di branch pengembangan. Settings masuk penyempurnaan opsional. |
 
 ### Urutan setelah rilis
 

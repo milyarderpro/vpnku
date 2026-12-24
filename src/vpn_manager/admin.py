@@ -23,8 +23,9 @@ from vpn_manager.services import (
     public_admin,
     recovery,
 )
+from vpn_manager.services.private_keys import validate_name
 from vpn_manager.services.profiles import Profile, ProfileStore
-from vpn_manager.wg_config import MAX_CONFIG_BYTES, validate_private_key
+from vpn_manager.wg_config import MAX_CONFIG_BYTES, validate_private_key, validate_public_key
 
 READ_ACTIONS = {"list", "info", "status", "logs", "ip", "check", "ready", "proxy-list"}
 CHANGE_ACTIONS = {
@@ -49,6 +50,16 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         if expected_mode not in config.PUBLIC_ACCESS_MODES or scope not in {"main", "default"}:
             raise InputError("Invalid Public Access preview context.")
         expected_main = scope == "main"
+    expected_key = None
+    if role in {"import-save", "key-manage"}:
+        if len(command) < 2:
+            raise InputError("Missing private key identity.")
+        expected_key = validate_public_key(command.pop(0))
+    expected_name = None
+    if role == "import-save":
+        if len(command) < 2:
+            raise InputError("Missing private key name.")
+        expected_name = validate_name(command.pop(0))
     # The menu supplies a literal label, including values that resemble display flags.
     if role == "profile" and len(command) == 4 and command[0] == "label" and command[2] == "--":
         options = parse_arguments([*command[:2], ""])
@@ -59,6 +70,19 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
     if role == "access" and options.command == "public-access" and options.public_access_action == "set":
         options.expected_mode = expected_mode
         options.expected_main = expected_main
+    elif role in {"import-preview", "import-save"} and options.command == "import":
+        options.expected_key = expected_key
+        options.expected_name = expected_name
+    elif role == "key-preview" and options.command == "keys" and options.key_action == "add":
+        pass
+    elif role == "key-manage" and options.command == "keys" and options.key_action in {
+        "info", "rename", "delete",
+    }:
+        options.expected_key = expected_key
+    elif role == "exclude" and options.command == "exclude" and options.exclude_action in {
+        "add", "enable", "disable", "remove",
+    }:
+        pass
     elif role in {"main", "profile"} and options.command in shared:
         pass
     elif role == "profile" and (options.command in {"delete", "label"} | PROFILE_CHANGES or (
@@ -199,10 +223,21 @@ def _change(
     action: str, options: argparse.Namespace, store: ProfileStore, data: bytes, new_key: str = "",
 ) -> dict[str, Any]:
     if action == "import":
-        return store.add(
-            options.profile, data, options.label, options.port,
-            stored_key=options.key, new_key_name=options.new_key, new_key=new_key,
-        ).public()
+        kwargs = {"stored_key": options.key, "new_key_name": options.new_key, "new_key": new_key}
+        args = (options.profile, data, options.label, options.port)
+        role = getattr(options, "menu_role", None)
+        if role is None:
+            return store.add(*args, **kwargs).public()
+        profile, key, created = store.prepare_import(*args, **kwargs)
+        if role == "import-preview":
+            settings = profile.wireguard
+            return {
+                **profile.public(), "key_name": key.name, "client_public_key": key.public_key,
+                "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
+            }
+        if (key.public_key, key.name) != (options.expected_key, options.expected_name):
+            raise BusyError("The private key selection changed. Preview the import again.")
+        return store.save_import(profile, key, created).public()
     profile = store.get(options.profile)
     main = main_vpn.current()
     is_main = bool(main and profile.name == main.profile)
@@ -287,7 +322,8 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
         if action == "import" and options.new_key is not None:
             new_key = _read_key()
         data = sys.stdin.buffer.read(MAX_CONFIG_BYTES + 1)
-    preview = action in PROFILE_CHANGES and options.dry_run
+    preview = ((action in PROFILE_CHANGES and options.dry_run)
+               or getattr(options, "menu_role", None) == "import-preview")
     if not preview:
         config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
@@ -315,21 +351,26 @@ def _key_action(options: argparse.Namespace, store: ProfileStore) -> dict[str, A
     value = _read_key() if action == "add" else ""
     if action == "add" and sys.stdin.buffer.read(1):
         raise InputError("Invalid WireGuard private key input.")
-    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
-    with config.change_lock(config.LOCK_FILE, shared=action in {"list", "info"}):
+    preview = getattr(options, "menu_role", None) == "key-preview"
+    expected_key = getattr(options, "expected_key", None)
+    if not preview:
+        config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    with config.change_lock(config.LOCK_FILE, shared=preview or action in {"list", "info"},
+                            create=not preview):
         references = store.key_references()
         if action == "list":
             return {"keys": [key.public(references.get(key.public_key, []))
                              for key in store.keys.list()]}
         if action == "add":
             key, created = store.keys.prepare(value, options.name)
-            if created:
+            if created and not preview:
                 store.keys.save(key)
             return {"key": key.public(references.get(key.public_key, [])), "created": created}
+        key = store.keys.by_name(options.name)
+        if expected_key is not None and key.public_key != expected_key:
+            raise BusyError("The private key selection changed. Open the key list again.")
         if action == "rename":
             key = store.keys.rename(options.name, options.new_name)
-        else:
-            key = store.keys.by_name(options.name)
         names = references.get(key.public_key, [])
         if action == "delete":
             if names:

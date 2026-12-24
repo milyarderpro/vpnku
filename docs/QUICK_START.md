@@ -45,7 +45,12 @@ vpn menu
 
 Jalankan `vpn menu` dari SSH atau terminal XFCE sebagai pemilik VPN Manager tanpa sudo. Gunakan ↑/↓ untuk berpindah, Enter untuk memilih dan Esc untuk kembali atau keluar. Pilih profil dari beranda atau gunakan **Refresh** untuk mengambil status baru. Tambahkan `--no-color` bila perlu. Gum bersifat opsional untuk CLI biasa dan otomasi JSON.
 
-Pada **Main VPN → Public Access**, tinjau perubahan, coba login baru sebelum tenggat, lalu pilih **Save** atau **Restore**. Jika menu ditutup sebelum keputusan, timer pemulihan tetap bekerja. [Contoh layar dan alur menu](GUM.md)
+- **Import profile** membuka folder `~/VPN-Manager/configs/`. Gunakan **Enter file or folder path** untuk file di folder lain. Pilih **Save** untuk menyimpan profil atau **Save & Connect** untuk mencoba menyambungkannya. Profil tetap tersimpan jika koneksi gagal.
+- **Private keys** membuka daftar key dan profil yang merujuknya. Masukkan key lewat isian tersembunyi. Gunakan **Change private key** dari layar profil untuk memasang key.
+- **Exclude** mengelola aturan aplikasi, IPv4 dan subnet. Direct memakai IP asli. Bila layar menampilkan hitung mundur, periksa koneksi yang terdampak, lalu pilih **Save** atau **Restore**.
+- **Diagnostics** menampilkan kesehatan VPN, cek IP publik dan duplikat, dependensi, daftar SOCKS5 serta log tersaring.
+
+Pada **Main VPN → Public Access**, coba login baru sebelum memilih **Save**. Pilih **Restore** untuk mengembalikan mode sebelumnya. Jika terminal ditutup sebelum keputusan pada Public Access atau Exclude, timer pemulihan tetap berjalan. [Contoh layar dan alur menu](GUM.md)
 
 ## 2. Impor konfigurasi dan sambungkan
 

@@ -330,3 +330,10 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 - Tes unit memakai data tiruan untuk beranda sempit, posisi pilihan setelah kembali, pembatalan, kegagalan izin, kondisi sibuk, profil online dan offline, serta pencegahan hapus saat profil aktif. Tes kompatibilitas memeriksa JSON v1, penolakan root dan terminal noninteraktif, serta pesan saat Gum belum terpasang.
 - Regresi Public Access membuktikan pratinjau kedaluwarsa ditolak, menu memperoleh tenggat dari jurnal, Save setelah tenggat ditolak, dan worker pemulihan bisa mengembalikan mode sendiri. Tes menu mencakup Save, Restore dan keluar tanpa keputusan.
 - Gum v0.17.0 dijalankan di pseudo-terminal Cloud 80 dan 42 kolom dengan data simulasi. Navigasi, Enter, Esc, pemulihan posisi pilihan, konfirmasi Public Access, hitung mundur berjalan dan Restore diuji. [Rekaman teks beranda dan profil](GUM.md#beranda)
+
+## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
+
+- Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.
+- Regresi Exclude mencocokkan tenggat menu dengan jurnal pemulihan. Tes Save, Restore dan Esc memastikan menu memakai ID transaksi yang diterima dan membiarkan timer aktif saat keluar. CLI JSON v1 memakai bentuk hasil yang sama seperti sebelumnya.
+- Gum v0.17.0 diuji di pseudo-terminal 90 kolom. Isian key tersembunyi, Esc, pemulihan echo terminal, pilihan key bernama Back, serta Save dan Restore Direct diuji dengan data simulasi. Contoh layar aktual tersedia di [panduan Gum](GUM.md#import-profile).
+- Workflow VPN integration menjalankan suite unit, pemeriksaan installer, dan verifikasi kernel serta pemulihan di lingkungan terisolasi. [Pemeriksaan PR #15](https://github.com/milyarderpro/vpnku/pull/15/checks)

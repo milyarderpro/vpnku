@@ -1,4 +1,4 @@
-"""Entry point and navigation for Stage 7A."""
+"""Entry point and navigation for the optional interactive menu."""
 
 from collections.abc import Callable
 from datetime import datetime
@@ -11,6 +11,10 @@ from vpn_manager import __version__
 from vpn_manager.arguments import PROFILE_CHANGES, parse_arguments
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.menu_access import public_access
+from vpn_manager.menu_diagnostics import diagnostics
+from vpn_manager.menu_exclude import exclusions
+from vpn_manager.menu_import import import_profile
+from vpn_manager.menu_keys import private_keys
 from vpn_manager.menu_profile import (
     autostart,
     connection,
@@ -38,6 +42,7 @@ from vpn_manager.output import Report
 ERRORS = {2: InputError, 3: PermissionError, 4: BusyError}
 Route = Callable[[Any, list[str]], tuple[Report, int]]
 Admin = Callable[[list[str], bytes | None], tuple[Report, int]]
+ReadConfig = Callable[[str], bytes]
 
 
 def _version() -> str:
@@ -51,23 +56,30 @@ def _version() -> str:
 
 
 class Menu:
-    def __init__(self, ui: Terminal, route: Route, admin: Admin) -> None:
+    def __init__(self, ui: Terminal, route: Route, admin: Admin, read_config: ReadConfig) -> None:
         self.ui, self.route, self.admin = ui, route, admin
+        self.read_config = read_config
         self.report: Report = {}
         self.checked = ""
         self.dirty = False
         self.version = _version()
         self.error = ""
 
-    def request(self, *arguments: str) -> Report:
+    def request(
+        self, *arguments: str, data: bytes | None = None, result_key: str | None = None,
+    ) -> Report:
         args = list(arguments)
-        if args[0] == "menu-data":
-            report, code = self.admin(args, None)
+        if args[0] == "menu-data" or data is not None:
+            report, code = self.admin(args, data)
         else:
             options = parse_arguments(args)
             if options.command in PROFILE_CHANGES:
                 options.menu_role = "profile"
+            elif options.command == "exclude":
+                options.menu_role = "exclude"
             report, code = self.route(options, args)
+        if code == 1 and result_key is not None and result_key in report:
+            return report
         if code and not (
             report.get("requires_key_choice") or report.get("preview_state") == "blocked"
         ):
@@ -76,10 +88,14 @@ class Menu:
             raise ERRORS.get(code, VpnError)(report.get("message", "Check status and logs."))
         return report
 
-    def change(self, *arguments: str) -> Report:
+    def change(self, *arguments: str, data: bytes | None = None) -> Report:
         self.dirty = True
         self.ui.draw(title("Applying change…"))
-        return self.request(*arguments)
+        return self.request(*arguments, data=data)
+
+    def online_profiles(self) -> set[str]:
+        return {row["profile"] for row in self.report.get("profiles", [])
+                if row.get("is_connected", row["state"] == "healthy")}
 
     def update(self) -> None:
         self.ui.draw(title("Checking VPN status…"))
@@ -123,6 +139,10 @@ class Menu:
                            for row in self.report["profiles"]):
                         options.append((":preview", "Preview Main VPN"))
                     options.append((":access", "Public Access"))
+                options.extend([
+                    (":import", "Import profile"), (":keys", "Private keys"),
+                    (":exclude", "Exclude"), (":diagnostics", "Diagnostics"),
+                ])
             elif self.error:
                 lines.append(Text(self.error, style="yellow"))
             self.ui.draw(*lines)
@@ -143,6 +163,15 @@ class Menu:
                     self.preview_main()
                 elif target == ":access":
                     public_access(self.ui, self.request, self.change)
+                elif target == ":import":
+                    import_profile(self.ui, self.request, self.change, self.read_config,
+                                   self.online_profiles())
+                elif target == ":keys":
+                    private_keys(self.ui, self.request, self.change, self.online_profiles())
+                elif target == ":exclude":
+                    exclusions(self.ui, self.request, self.change)
+                elif target == ":diagnostics":
+                    diagnostics(self.ui, self.request, self.report)
                 else:
                     selected = target
                     self.open_profile(target)
@@ -226,13 +255,13 @@ class Menu:
         elif action == "label":
             edit_label(self.ui, self.change, {**row, "label": config["label"]})
         elif action in {"location", "key"}:
-            replacement(self.ui, self.request, self.change, row, config, action)
+            replacement(self.ui, self.request, self.change, row, config, action, self.online_profiles())
 
 
-def run_menu(route: Route, admin: Admin, *, no_color: bool) -> int:
+def run_menu(route: Route, admin: Admin, read_config: ReadConfig, *, no_color: bool) -> int:
     ui = Terminal.open(no_color=no_color)
     with ui.screen():
         try:
-            return Menu(ui, route, admin).run()
+            return Menu(ui, route, admin, read_config).run()
         except (KeyboardInterrupt, EOFError):
             return 0
