@@ -105,6 +105,7 @@ def _healthy(profile: Profile) -> bool:
 
 def _reconnect(profile: Profile) -> None:
     name = profile.name
+    connections.check_key_available(profile)
     # Stop both service layers while keeping the proxy request, including if startup fails.
     systemd.change_services("stop", *proxy.proxy_units(name), connections.network_unit(name))
     connections.start(profile, start_proxy=proxy.requested(name))

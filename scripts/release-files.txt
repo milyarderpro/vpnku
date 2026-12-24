@@ -34,6 +34,8 @@ src/vpn_manager/services/exclusions.py
 src/vpn_manager/services/health.py
 src/vpn_manager/services/main_preview.py
 src/vpn_manager/services/main_vpn.py
+src/vpn_manager/services/private_keys.py
+src/vpn_manager/services/profile_changes.py
 src/vpn_manager/services/profiles.py
 src/vpn_manager/services/proxy.py
 src/vpn_manager/services/public_admin.py

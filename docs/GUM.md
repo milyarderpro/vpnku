@@ -180,7 +180,7 @@ Dua layar di atas muncul berurutan. Sarankan nomor profil berikutnya yang tersed
 
 ## Change location
 
-Buka pemilih file yang sama dari profil tambahan. Tampilkan lokasi dan IP saat ini. Jika file tanpa key, pertahankan key profil secara default. Bila file membawa key berbeda, minta pilihan eksplisit antara key saat ini dan key file sebelum menerapkan. Gunakan konfigurasi server dari lokasi baru.
+Buka pemilih file yang sama dari profil tambahan. Tampilkan lokasi dan IP saat ini. Jika file tanpa key, pertahankan key profil secara default. Bila file membawa key berbeda, minta pilihan eksplisit untuk mempertahankan key saat ini, menggunakan key file, atau memilih key tersimpan lain. Gunakan konfigurasi server dari lokasi baru.
 
 ```text
  CHANGE LOCATION
@@ -197,9 +197,11 @@ Buka pemilih file yang sama dari profil tambahan. Tampilkan lokasi dan IP saat i
 
 Pertahankan ID profil, port, autostart dan pengaturan reconnect. Profil online disambungkan ulang setelah persetujuan. Untuk profil offline hanya tampilkan Apply dan pertahankan kondisi offline. Gunakan pemulihan penggantian konfigurasi milik CLI. Jika gagal, tampilkan hasil pemulihan yang sebenarnya. Bila masih tertunda, tampilkan langkah pemulihan dan hentikan tindakan lain yang konflik.
 
+CLI menyediakan `vpn change-location PROFIL FILE --dry-run --json` untuk ringkasan. Gunakan pilihan key yang sama saat `--apply` dan teruskan `confirmation` sebagai `--confirm TOKEN` setelah pengguna menyetujui perubahan online. [Panduan CLI](QUICK_START.md#ganti-lokasi-atau-private-key)
+
 ## Private keys
 
-**Menunggu dukungan penyimpanan terpusat di CLI.** Simpan satu salinan kunci dengan akses khusus root. Profil merujuk identitas stabil. Perubahan nama tidak memutus koneksi. Migrasi profil lama harus menjaga konfigurasi dan status aktif serta bisa dipulihkan.
+CLI sudah menyimpan satu salinan key dengan akses khusus root dan memakai public key klien sebagai referensi stabil. Perubahan nama mempertahankan referensi dan koneksi. Menu akan memakai perintah CLI yang sama. [Panduan CLI](QUICK_START.md#kelola-private-key)
 
 ```text
  PRIVATE KEYS
@@ -221,6 +223,7 @@ Key ID adalah identitas pendek dari public key klien. Gunakan identitas lengkap 
 | Detail | Tampilkan nama, ID pendek, jumlah profil dan daftar profil terkait beserta statusnya. |
 | Rename | Validasi nama baru, lalu ubah tanpa memutus tunnel. |
 | Delete | Tolak bila ada profil terkait termasuk offline atau referensi pemulihan. Tampilkan nama profil penghalang. Untuk key bebas, tampilkan nama, ID dan Cancel sebelum Delete. |
+| Change private key | Pilih key tersimpan untuk profil tambahan. Pertahankan server dan gunakan ringkasan serta persetujuan dari `vpn change-key PROFIL KEY`. |
 
 Jangan tampilkan kembali atau edit nilai key. Untuk menggantinya, tambahkan key baru lalu ubah referensi profil. Nilai rahasia tidak boleh masuk argumen proses, log, riwayat, pesan kesalahan maupun JSON keluaran.
 
@@ -436,12 +439,12 @@ Acuan perintah pada [versi dasar 8c38108](https://github.com/milyarderpro/vpnku/
 | Beranda, detail dan autostart | Tersedia lewat `status`, `info`, `autostart` |
 | Connect, Disconnect, Reconnect | Tersedia lewat `up`, `down`, `restart` |
 | Edit label dan hapus profil | Tersedia lewat `label`, `delete` |
-| Impor lengkap dan penggantian biasa | Tersedia lewat `import`, `replace`. Dukungan otomatis key tersimpan menyusul. |
+| Impor lengkap dan impor tanpa key | Tersedia lewat `import`, dengan pemakaian ulang otomatis, `--key` dan `--new-key`. Penggantian konfigurasi lengkap tetap tersedia lewat `replace`. |
 | Proxy dan log | Tersedia lewat `proxy add/start/stop/list`, `logs` |
 | Exclude | Tersedia lewat `exclude apps/list/add/enable/disable/remove` sesuai dukungan tiap jalur buka |
 | Diagnostics | Tersedia lewat `doctor`, `status --host-ip`, `check --duplicates` |
-| Private keys dan shared key | Perlu penyimpanan terpusat, migrasi, validasi konflik dan pemilihan key untuk file tanpa key |
-| Change location dan Change private key | Perlu kemampuan mempertahankan atau memilih key dan pemulihan perubahan |
+| Private keys dan shared key | `keys add/list/info/rename/delete` tersedia. Profil dapat memakai key tersimpan secara bergantian. |
+| Change location dan Change private key | Tersedia lewat `change-location` dan `change-key`, dengan pratinjau, konfirmasi online, dan pemulihan. |
 | Change port dan Exclude session status | Perlu dukungan CLI sebelum ditampilkan |
 | Gum dan Settings | Menu belum diimplementasikan. Settings opsional. |
 

@@ -21,13 +21,10 @@ class ReportingCLITests(unittest.TestCase):
         self.runtime = Path(temporary)
         self.store = ProfileStore(self.runtime)
         self.reports = {}
-        original = config.change_lock
-
-        def lock(path=self.runtime / "changes.lock", **options):
-            return original(path, **options)
-
-        self.enterContext(patch.multiple(config, RUNTIME_DIR=self.runtime, STATE_DIR=self.runtime))
-        self.enterContext(patch.object(config, "change_lock", lock))
+        self.enterContext(patch.multiple(
+            config, RUNTIME_DIR=self.runtime, STATE_DIR=self.runtime,
+            LOCK_FILE=self.runtime / "changes.lock",
+        ))
         self.enterContext(patch.object(admin, "check_owner"))
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(health, "measure", side_effect=self.measure))

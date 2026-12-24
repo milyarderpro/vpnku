@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from vpn_manager.errors import InputError
 
 MAX_CONFIG_BYTES = 16_384
+PRIVATE_KEY_PLACEHOLDER = "<insert_your_private_key_here>"
 WG_FIELDS = {
     "Interface": {"PrivateKey", "Address", "DNS", "MTU"},
     "Peer": {"PublicKey", "PresharedKey", "Endpoint", "AllowedIPs", "PersistentKeepalive"},
@@ -19,7 +20,7 @@ IPV6_DEFAULT = "::/0"
 
 @dataclass(frozen=True)
 class WireGuardConfig:
-    source: str = field(repr=False)
+    source: str = field(repr=False, compare=False)
     private_key: str = field(repr=False)
     peer_key: str = field(repr=False)
     preshared_key: str | None = field(repr=False)
@@ -49,6 +50,11 @@ class WireGuardConfig:
         ])
         return ("\n".join(lines) + "\n").encode("ascii")
 
+    def without_private_key(self) -> str:
+        lines = (line.split("#", 1)[0].strip() for line in self.source.splitlines())
+        return "\n".join(line for line in lines if line and
+                         line.partition("=")[0].strip() != "PrivateKey") + "\n"
+
 
 def _parse_fields(source: str) -> dict[str, dict[str, str]]:
     sections: dict[str, dict[str, str]] = {}
@@ -67,7 +73,7 @@ def _parse_fields(source: str) -> dict[str, dict[str, str]]:
         name, value = name.strip(), value.strip()
         if not separator or section not in sections or name not in WG_FIELDS[section]:
             raise InputError("Konfigurasi memuat parameter WireGuard yang belum didukung.")
-        if name in sections[section] or not value:
+        if name in sections[section] or (not value and name != "PrivateKey"):
             raise InputError("Konfigurasi WireGuard memuat nilai kosong atau berulang.")
         sections[section][name] = value
     if set(sections) != set(WG_FIELDS):
@@ -83,6 +89,14 @@ def _key(value: str, name: str) -> str:
     if len(decoded) != 32 or not any(decoded) or base64.b64encode(decoded).decode() != value:
         raise InputError(f"Format {name} WireGuard tidak valid.")
     return value
+
+
+def validate_private_key(value: str) -> str:
+    return _key(value, "PrivateKey")
+
+
+def validate_public_key(value: str) -> str:
+    return _key(value, "PublicKey")
 
 
 def _integer(value: str, name: str, minimum: int, maximum: int) -> int:
@@ -158,7 +172,7 @@ def _validate_networks(
     return tuple(map(str, addresses)), tuple(map(str, servers)), tuple(map(str, allowed))
 
 
-def parse_wireguard(data: bytes) -> WireGuardConfig:
+def parse_wireguard(data: bytes, *, allow_missing_key: bool = False) -> WireGuardConfig:
     if not data or len(data) > MAX_CONFIG_BYTES:
         raise InputError("Ukuran berkas WireGuard tidak valid.")
     try:
@@ -172,9 +186,13 @@ def parse_wireguard(data: bytes) -> WireGuardConfig:
     addresses, nameservers, allowed = _validate_networks(interface, peer)
     host, port = _endpoint(peer.get("Endpoint", ""))
     mtu = _integer(interface["MTU"], "MTU", 1280, 65535) if "MTU" in interface else None
+    private_key = interface.get("PrivateKey", "")
+    if allow_missing_key and private_key in {"", PRIVATE_KEY_PLACEHOLDER}:
+        private_key = ""
+    else:
+        private_key = validate_private_key(private_key)
     return WireGuardConfig(
-        source, _key(interface.get("PrivateKey", ""), "PrivateKey"),
-        _key(peer.get("PublicKey", ""), "PublicKey"),
+        source, private_key, validate_public_key(peer.get("PublicKey", "")),
         _key(peer["PresharedKey"], "PresharedKey") if "PresharedKey" in peer else None,
         addresses, nameservers, allowed, host, port,
         _integer(peer.get("PersistentKeepalive", "0"), "PersistentKeepalive", 0, 65535),

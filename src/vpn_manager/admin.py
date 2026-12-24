@@ -5,7 +5,9 @@ import sys
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import APP_REQUEST_LIMIT, SESSION_KEYS, SESSION_LIMIT, parse_arguments
+from vpn_manager.arguments import (
+    APP_REQUEST_LIMIT, PROFILE_CHANGES, SESSION_KEYS, SESSION_LIMIT, parse_arguments,
+)
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import systemd
 from vpn_manager.services import (
@@ -15,18 +17,19 @@ from vpn_manager.services import (
     health,
     main_preview,
     main_vpn,
+    profile_changes,
     proxy,
     public_admin,
     recovery,
 )
 from vpn_manager.services.profiles import Profile, ProfileStore
-from vpn_manager.wg_config import MAX_CONFIG_BYTES
+from vpn_manager.wg_config import MAX_CONFIG_BYTES, validate_private_key
 
 READ_ACTIONS = {"list", "info", "status", "logs", "ip", "check", "ready", "proxy-list"}
 CHANGE_ACTIONS = {
     "import", "label", "replace", "delete", "up", "down", "restart",
     "proxy-add", "proxy-start", "proxy-stop", "autostart",
-}
+} | PROFILE_CHANGES
 
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
 
@@ -132,10 +135,13 @@ def _verify_replacement(profile: Profile, has_proxy: bool) -> bool:
 
 
 def _change(
-    action: str, options: argparse.Namespace, store: ProfileStore, data: bytes
+    action: str, options: argparse.Namespace, store: ProfileStore, data: bytes, new_key: str = "",
 ) -> dict[str, Any]:
     if action == "import":
-        return store.add(options.profile, data, options.label, options.port).public()
+        return store.add(
+            options.profile, data, options.label, options.port,
+            stored_key=options.key, new_key_name=options.new_key, new_key=new_key,
+        ).public()
     profile = store.get(options.profile)
     main = main_vpn.current()
     is_main = bool(main and profile.name == main.profile)
@@ -161,6 +167,14 @@ def _change(
         return store.relabel(profile.name, options.label).public()
     if action == "replace":
         return connections.replace_config(store, profile, data, _verify_replacement).public()
+    if action in PROFILE_CHANGES:
+        location = action == "change-location"
+        return profile_changes.change(
+            store, profile, _verify_replacement, data=data if location else None,
+            saved_key=options.key, key_source=options.key_source if location else None,
+            label=options.label if location else None, dry_run=options.dry_run,
+            confirmation=options.confirm,
+        )
     if action == "delete":
         automatic.pause(profile.name)
         connections.stop(profile.name)
@@ -171,6 +185,7 @@ def _change(
         updated = proxy.set_port(store, profile, options.port)
         return {**updated.public(), "proxy": proxy.url(updated)}
     if action in {"up", "restart"}:
+        connections.check_key_available(profile)
         automatic.begin(profile, "profile")
     if action == "up":
         connections.start(profile, retain_proxy_request=True)
@@ -198,19 +213,68 @@ def _recovery_action(options: argparse.Namespace) -> dict[str, Any]:
 
 def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str, Any], int]:
     data = b""
-    if action in {"import", "replace"}:
+    new_key = ""
+    if action in {"import", "replace", "change-location"}:
         if options.file != "-":
             raise InputError("Impor harus membaca berkas dari akun pengguna.")
+        if action == "import" and options.new_key is not None:
+            new_key = _read_key()
         data = sys.stdin.buffer.read(MAX_CONFIG_BYTES + 1)
-    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    preview = action in PROFILE_CHANGES and options.dry_run
+    if not preview:
+        config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
-    with config.change_lock(shared=action in READ_ACTIONS):
+    with config.change_lock(config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview):
         if action in CHANGE_ACTIONS:
-            report = _change(action, options, store, data)
+            report = _change(action, options, store, data, new_key)
             main = report.get("main_vpn")
             return report, int(bool(main and action in {"up", "restart"}
                                     and main["connection"] != "verified"))
         return _read_action(action, options, store)
+
+
+def _read_key() -> str:
+    line = sys.stdin.buffer.readline(46)
+    try:
+        if len(line) != 45 or not line.endswith(b"\n"):
+            raise ValueError
+        return validate_private_key(line[:-1].decode("ascii"))
+    except (UnicodeError, ValueError):
+        raise InputError("Invalid WireGuard private key input.") from None
+
+
+def _key_action(options: argparse.Namespace, store: ProfileStore) -> dict[str, Any]:
+    action = options.key_action
+    value = _read_key() if action == "add" else ""
+    if action == "add" and sys.stdin.buffer.read(1):
+        raise InputError("Invalid WireGuard private key input.")
+    config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
+    with config.change_lock(config.LOCK_FILE, shared=action in {"list", "info"}):
+        references = store.key_references()
+        if action == "list":
+            return {"keys": [key.public(references.get(key.public_key, []))
+                             for key in store.keys.list()]}
+        if action == "add":
+            key, created = store.keys.prepare(value, options.name)
+            if created:
+                store.keys.save(key)
+            return {"key": key.public(references.get(key.public_key, [])), "created": created}
+        if action == "rename":
+            key = store.keys.rename(options.name, options.new_name)
+        else:
+            key = store.keys.by_name(options.name)
+        names = references.get(key.public_key, [])
+        if action == "delete":
+            if names:
+                raise InputError("Private key is referenced by: " + ", ".join(names) + ".")
+            # Persist any previous unlink before dropping the key a backup would reference.
+            config.sync_directory(store.directory)
+            store.keys.delete(key)
+            return {"key": key.public(names), "message": "Private key deleted."}
+        result = {"key": key.public(names)}
+        if action == "rename":
+            result["message"] = "Private key renamed."
+        return result
 
 
 def _app_request() -> dict[str, Any]:
@@ -283,6 +347,8 @@ def main() -> int:
                 result, code = main_preview.preview(options.profile, ProfileStore())
             else:
                 result, code = main_vpn.apply(options.profile, ProfileStore()), 0
+        elif action == "keys":
+            result, code = _key_action(options, ProfileStore()), 0
         elif action in {"exclude", "run"}:
             result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
         elif action in {"public-admin", "public-access"}:

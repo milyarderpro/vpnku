@@ -50,8 +50,12 @@ def start(profile: Profile) -> None:
 
 
 def stop(name: str) -> None:
-    _environment_file(name).unlink(missing_ok=True)
+    clear_request(name)
     systemd.change_services("stop", *proxy_units(name))
+
+
+def clear_request(name: str) -> None:
+    _environment_file(name).unlink(missing_ok=True)
 
 
 def set_port(store: ProfileStore, previous: Profile, port: str) -> Profile:

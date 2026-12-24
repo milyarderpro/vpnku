@@ -1,20 +1,23 @@
 import contextlib
+import getpass
 import io
 import json
 import os
 import stat
 import sys
+import warnings
 from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import DISPLAY_FLAGS, SESSION_KEYS, parse_arguments, parser
+from vpn_manager.arguments import DISPLAY_FLAGS, PROFILE_CHANGES, SESSION_KEYS, parse_arguments, parser
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import desktop_apps, xfce_shortcuts
 from vpn_manager.linux.commands import run
 from vpn_manager.linux.direct_exec import existing_process
 from vpn_manager.services.doctor import diagnose
-from vpn_manager.wg_config import MAX_CONFIG_BYTES
+from vpn_manager.services.private_keys import validate_name
+from vpn_manager.wg_config import MAX_CONFIG_BYTES, parse_wireguard, validate_private_key
 
 ADMIN_EXECUTABLE = "/usr/local/libexec/vpn-manager-admin"
 ADMIN_TIMEOUT_SECONDS = 420
@@ -32,7 +35,7 @@ def emit(payload: dict[str, Any], json_output: bool, exit_code: int, *,
 
 def _read_import(filename: str) -> bytes:
     if os.geteuid() == 0:
-        raise PermissionError("Jalankan vpn import atau vpn replace tanpa sudo.")
+        raise PermissionError("Jalankan perintah profil VPN dari akun pemilik tanpa sudo.")
     try:
         descriptor = os.open(filename, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         with os.fdopen(descriptor, "rb") as stream:
@@ -106,6 +109,106 @@ def _desktop_change(options: Any, arguments: list[str]) -> tuple[dict[str, Any],
         return report, code
 
 
+def _prompt_key(name: str, *, json_output: bool) -> bytes:
+    validate_name(name)
+    if json_output or not sys.stdin.isatty():
+        raise InputError("Adding a private key requires an interactive terminal without --json.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            value = getpass.getpass("WireGuard private key (hidden): ")
+    except (KeyboardInterrupt, EOFError):
+        raise InputError("Operation cancelled.") from None
+    except (getpass.GetPassWarning, OSError):
+        raise InputError("Cannot read private key with terminal echo disabled.") from None
+    if not value:
+        raise InputError("Operation cancelled.")
+    return (validate_private_key(value.strip()) + "\n").encode("ascii")
+
+
+def _choose_key(keys: list[dict[str, Any]]) -> tuple[str | None, str | None]:
+    try:
+        for index, key in enumerate(keys, 1):
+            profiles = ", ".join(key["profiles"]) or "unused"
+            print(f"{index}. {key['name']} ({profiles})", file=sys.stderr)
+        print("Choose a saved key number, 'n' for a new key, or Enter to cancel: ",
+              end="", file=sys.stderr, flush=True)
+        choice = input().strip()
+        if choice == "n":
+            print("New key name (Enter to cancel): ", end="", file=sys.stderr, flush=True)
+            if name := input().strip():
+                return None, validate_name(name)
+        elif not choice:
+            raise InputError("Operation cancelled.")
+        else:
+            for index, key in enumerate(keys, 1):
+                if choice == str(index):
+                    return key["name"], None
+            raise InputError("Invalid private key selection.")
+    except (KeyboardInterrupt, EOFError):
+        pass
+    raise InputError("Operation cancelled.")
+
+
+def _import_profile(options: Any) -> tuple[dict[str, Any], int]:
+    data = _read_import(options.file)
+    settings = parse_wireguard(data, allow_missing_key=True)
+    saved, new = options.key, options.new_key
+    if settings.private_key and (saved is not None or new is not None):
+        raise InputError("Choose only one source for the WireGuard private key.")
+    if not settings.private_key and saved is None and new is None:
+        if options.json or not sys.stdin.isatty():
+            raise InputError("Select a saved private key with --key NAME.")
+        report, code = _call_admin(["keys", "list"], None)
+        if code:
+            return report, code
+        saved, new = _choose_key(report["keys"])
+    arguments = ["import", "-", options.profile, f"--label={options.label}"]
+    if options.port is not None:
+        arguments.append(f"--port={options.port}")
+    if saved is not None:
+        arguments.append(f"--key={validate_name(saved)}")
+    if new is not None:
+        data = _prompt_key(new, json_output=options.json) + data
+        arguments.append(f"--new-key={new}")
+    return _call_admin(arguments, data)
+
+
+def _change_profile(options: Any) -> tuple[dict[str, Any], int]:
+    arguments = [options.command, options.profile]
+    data = None
+    if options.command == "change-location":
+        data = _read_import(options.file)
+        arguments.append("-")
+        if options.key is not None:
+            arguments.append(f"--key={validate_name(options.key)}")
+        if options.key_source is not None:
+            arguments.append("--keep-key" if options.key_source == "current" else "--use-file-key")
+        if options.label is not None:
+            arguments.append(f"--label={options.label}")
+    else:
+        arguments.append(validate_name(options.key))
+    if options.dry_run:
+        return _call_admin([*arguments, "--dry-run"], data)
+    confirmation = options.confirm
+    if confirmation is None:
+        report, code = _call_admin([*arguments, "--dry-run"], data)
+        if code:
+            return report, code
+        if report["reconnect"]:
+            if options.json or not sys.stdin.isatty():
+                raise InputError("Run --dry-run --json and pass its confirmation token with --apply --confirm TOKEN.")
+            emit(report, False, 0, action=options.command, no_color=options.no_color)
+            try:
+                approved = input("Apply and reconnect? [y/N] ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                approved = ""
+            if approved not in {"y", "yes"}:
+                raise InputError("Operation cancelled.")
+        confirmation = report["confirmation"]
+    return _call_admin([*arguments, "--apply", f"--confirm={confirmation}"], data)
+
+
 def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     if options.command == "doctor":
         report = diagnose()
@@ -138,10 +241,11 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
             args = [arg for arg in arguments if arg != "--json"]
             return _desktop_change(options, args)
     if options.command == "import":
-        data = _read_import(options.file)
-        arguments = ["import", "-", options.profile, f"--label={options.label}"]
-        if options.port is not None:
-            arguments.append(f"--port={options.port}")
+        return _import_profile(options)
+    if options.command in PROFILE_CHANGES:
+        return _change_profile(options)
+    if options.command == "keys" and options.key_action == "add":
+        data = _prompt_key(options.name, json_output=options.json)
     elif options.command == "replace":
         data = _read_import(options.file)
         arguments = ["replace", options.profile, "-"]

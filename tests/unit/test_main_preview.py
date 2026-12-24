@@ -12,7 +12,9 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.linux import commands, inspection, main_guard, main_network, namespace, systemd
+from vpn_manager.linux.wireguard import TRANSPORT_MARK
 from vpn_manager.services.profiles import ProfileStore
+from vpn_manager.wg_config import parse_wireguard
 
 RULES = [
     {"priority": 0, "src": "all", "table": "local", "protocol": "kernel"},
@@ -34,6 +36,8 @@ BOOT_REQUIRES = ("systemctl", "show", "--property=Requires", "--value", "network
 BOOT_ENABLED = ("systemctl", "is-enabled", "--quiet", systemd.RECOVERY_BOOT_UNIT)
 RESOLVED = ("systemctl", "show", "--property=ActiveState", "--value", "systemd-resolved.service")
 PROXY_MARK = ("ip", "netns", "exec", "vpm-proxy", "wg", "show", "vpm-proxy", "fwmark")
+PUBLIC_KEYS = ("wg", "show", "all", "public-key")
+PROXY_KEYS = ("ip", "netns", "exec", "vpm-proxy", *PUBLIC_KEYS)
 ENDPOINT = ("ip", "-j", "-4", "route", "get", "fibmatch", "198.51.100.10")
 DEFAULT_ROUTE = {"dst": "default", "dev": "test-eth", "gateway": "10.0.2.1"}
 LAN_ROUTE = {"dst": "10.0.2.0/24", "dev": "test-eth", "protocol": "kernel", "scope": "link"}
@@ -105,6 +109,9 @@ class MainPreviewTests(unittest.TestCase):
             BOOT_REQUIRES: systemd.RECOVERY_BOOT_UNIT,
             BOOT_ENABLED: "",
             RESOLVED: "active",
+            ("wg", "pubkey"): self.profile.key_id,
+            PUBLIC_KEYS: "",
+            PROXY_KEYS: f"vpm-proxy\t{self.store.get('proxy').key_id}\n",
         }
 
     def run_command(self, arguments, **kwargs):
@@ -215,11 +222,36 @@ class MainPreviewTests(unittest.TestCase):
         verbose = self.run_cli(flags=("--dry-run", "--verbose"))
         self.assertIn("Local checks", verbose)
 
+    def test_preview_checks_private_key_of_running_profile(self):
+        namespace.NETNS_DIR.mkdir()
+        proxy = namespace.NETNS_DIR / "vpm-proxy"
+        proxy.touch()
+        config.write_json(self.runtime / "vpm-proxy.json", {"namespace": proxy.stat().st_ino})
+        self.responses[PROXY_MARK] = TRANSPORT_MARK
+
+        message = "Private key is already active on proxy."
+        with patch.dict(self.responses, {PROXY_KEYS: f"vpm-proxy\t{self.profile.key_id}\n"}):
+            blocked = self.run_cli(code=1)
+            self.assertEqual(blocked["preview_state"], "blocked")
+            self.assertEqual(blocked["checks"]["private_key"], "blocked")
+            self.assertEqual(blocked["reasons"], [
+                {"check": "private_key", "state": "blocked", "message": message},
+            ])
+            terminal = self.run_cli(code=1, flags=("--dry-run", "--no-color"))
+            self.assertIn(message, terminal)
+            self.assertNotIn(self.profile.wireguard.private_key, json.dumps(blocked) + terminal)
+
+        available = self.run_cli()
+        self.assertEqual(available["preview_state"], "available")
+        self.assertEqual(available["checks"]["private_key"], "ready")
+        self.assertEqual(available["reasons"], [])
+
     def test_ipv6_is_planned_through_tunnel_when_profile_covers_it(self):
         source = wireguard_fixture(3, endpoint="198.51.100.10:51820")
         source = source.replace(b"Address =", b"Address = fd42::2/128,")
         source = source.replace(b"AllowedIPs =", b"AllowedIPs = ::/0,")
-        self.store.add("dual-stack", source, "", None)
+        config_text = parse_wireguard(source).without_private_key()
+        self.store.add("dual-stack", config_text.encode(), "", None, stored_key="primary")
         result = self.run_cli(profile="dual-stack")
         self.assertEqual(result["impact"]["ipv6"], "Use tunnel IPv6")
 
@@ -384,7 +416,9 @@ class MainPreviewTests(unittest.TestCase):
         self.assertNotIn("private diagnostic", json.dumps(result))
 
     def test_hostname_is_reported_without_resolving_it(self):
-        self.store.add("hostname", wireguard_fixture(3, endpoint="server.example:51820"), "", None)
+        source = wireguard_fixture(3, endpoint="server.example:51820")
+        config_text = parse_wireguard(source).without_private_key()
+        self.store.add("hostname", config_text.encode(), "", None, stored_key="primary")
         result = self.run_cli(profile="hostname")
         self.assertEqual(result["checks"]["endpoint"], "hostname")
         self.assertTrue(all(call.args[0] != list(ENDPOINT) for call in self.commands.call_args_list))

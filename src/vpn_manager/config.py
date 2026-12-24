@@ -1,9 +1,13 @@
+import ctypes
 import fcntl
 import json
 import os
+import secrets
+import stat
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from os import geteuid
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +59,39 @@ def sync_directory(path: Path) -> None:
 
 def write_json(path: Path, data: Any) -> None:
     write_file(path, json.dumps(data, ensure_ascii=False) + "\n")
+
+
+def profile_confirmation_key(*, create: bool = False) -> bytes:
+    path = STATE_DIR / "profile-confirmation.key"
+    if create:
+        # The installer holds the change lock and preserves the key on upgrade.
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            write_file(path, secrets.token_hex(32) + "\n")
+    try:
+        details = path.lstat()
+        if (not stat.S_ISREG(details.st_mode) or stat.S_IMODE(details.st_mode) != 0o600
+                or details.st_uid != geteuid()):
+            raise ValueError
+        with path.open(encoding="ascii") as stream:
+            data = stream.read(66)
+        if len(data) != 65 or not data.endswith("\n"):
+            raise ValueError
+        key = bytes.fromhex(data[:-1])
+        if len(key) != 32:
+            raise ValueError
+        return key
+    except (OSError, ValueError):
+        raise VpnError("Profile confirmation key is unavailable. Check storage and rerun the installer.") from None
+
+
+def exchange_directories(first: Path, second: Path) -> None:
+    """Atomically publish a prepared directory on Linux, keeping the old tree at second."""
+    renameat2 = ctypes.CDLL(None, use_errno=True).renameat2
+    at_fdcwd, rename_exchange = -100, 2
+    if renameat2(at_fdcwd, os.fsencode(first), at_fdcwd, os.fsencode(second), rename_exchange):
+        raise VpnError("Profile migration could not publish the new storage.")
 
 
 def owner_uid() -> int:

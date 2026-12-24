@@ -10,6 +10,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from vpn_manager.arguments import PROFILE_CHANGES
 from vpn_manager.messages import EVENTS, error_text
 
 Report = dict[str, Any]
@@ -311,6 +312,29 @@ def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
     console.print("No changes applied.", style="dim")
 
 
+def _profile_change(console: Console, payload: Report) -> None:
+    name = payload["profile"]
+    if not payload["changed"]:
+        console.print(f"{name}  Profile already matches the requested change")
+        return
+    if not payload["dry_run"]:
+        state = "reconnected" if payload["reconnect"] else "offline"
+        console.print(f"✓ {name} updated  ·  {state}", style="green")
+        return
+    before, after = payload["before"], payload["after"]
+    console.print(f"{name}  Profile change preview", style="bold")
+    for label, field in (("Endpoint", "endpoint"), ("Private key", "key_name"), ("Label", "label")):
+        old, new = before[field] or "—", after[field] or "—"
+        console.print(f"{label}  {old}" if old == new else f"{label}  {old} → {new}")
+    if before["server_public_key"] != after["server_public_key"]:
+        console.print(f"Server key  {before['server_public_key'][:12]} → {after['server_public_key'][:12]}")
+    if port := payload["proxy_port"]:
+        console.print(f"SOCKS5  socks5://127.0.0.1:{port}")
+    console.print("The active profile will reconnect." if payload["reconnect"] else "The profile will stay offline.")
+    if payload["reconnect"]:
+        console.print(f"Confirmation  {payload['confirmation']}")
+
+
 def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
     error = code != 0 and "message" in payload
     stream = sys.stderr if error else sys.stdout
@@ -327,6 +351,26 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
     if error:
         message = payload["message"]
         console.print("✗ " + error_text(message), style="red")
+    elif action in PROFILE_CHANGES:
+        _profile_change(console, payload)
+    elif action == "keys":
+        if "keys" in payload:
+            if not payload["keys"]:
+                console.print("No private keys saved")
+            else:
+                table = Table("NAME", "PUBLIC KEY ID", "PROFILES", box=box.SIMPLE_HEAD)
+                for key in payload["keys"]:
+                    table.add_row(key["name"], key["public_key"][:12],
+                                  ", ".join(key["profiles"]) or "—")
+                console.print(table)
+        else:
+            key = payload["key"]
+            state = {True: "Saved", False: "Already saved"}.get(payload.get("created"),
+                                                                payload.get("message"))
+            console.print(f"{key['name']}  ·  {key['public_key'][:12]}")
+            if state:
+                console.print(state)
+            console.print("Profiles  " + (", ".join(key["profiles"]) or "—"))
     elif action == "autostart":
         mode = payload["autostart"]
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")

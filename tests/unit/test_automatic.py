@@ -91,6 +91,7 @@ class AutomaticTests(unittest.TestCase):
         with (
             patch.object(automatic.systemd, "require_main_boot_guard"),
             patch.object(main_vpn.main_network, "nftables_service_state", return_value="compatible"),
+            patch.object(main_vpn.connections, "check_key_available"),
             patch.object(main_vpn.main_guard, "disconnect") as disconnect,
             patch.object(main_vpn, "_use_profile", side_effect=VpnError("offline")) as connect,
             patch.object(main_vpn.main_guard, "release") as release,
