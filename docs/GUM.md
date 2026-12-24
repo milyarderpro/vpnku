@@ -55,7 +55,23 @@ Contoh layar 80 kolom dengan data ilustrasi. Baris profil dapat dipilih langsung
 
 ## Dua alur yang sering dipakai
 
-**Import profile** · Pilih berkas `.conf`. CLI dan Gum mengikuti keputusan yang sama sebelum menyimpan profil.
+**Import profile** · Buka pemilih berkas di `~/VPN-Manager/configs/` milik pengguna. Gunakan lokasi awal yang sama untuk Replace config. Buat folder saat pertama kali diperlukan dengan izin `0700` sebagai pengguna biasa. Jangan mengubah izin folder yang sudah ada.
+
+```text
+ Select configuration
+ ~/VPN-Manager/configs/
+
+ › sg-sng.conf
+   us-ltm.conf
+   Browse other folders
+   Back
+```
+
+Tampilkan subfolder dan berkas `.conf`. Pengguna bisa naik ke folder induk, menjelajahi folder lain atau mengetik lokasi berkas yang bisa dibaca, termasuk di Downloads. Jika folder awal kosong atau gagal dibuka, tetap sediakan pilihan tersebut. Pada impor berikutnya mulai lagi dari folder khusus.
+
+Folder ini untuk koleksi berkas sumber pengguna. Biarkan berkas di lokasi asal tanpa memindahkan atau menggandakannya otomatis ke koleksi. Setelah Save berhasil, profil menyimpan konfigurasi dan kunci yang diperlukan secara internal sehingga tetap berfungsi jika berkas asal dipindah atau dihapus.
+
+CLI dan Gum mengikuti keputusan yang sama sebelum menyimpan profil.
 
 | Isi PrivateKey di bagian Interface | Tindakan |
 |---|---|
