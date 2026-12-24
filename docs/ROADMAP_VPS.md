@@ -1,8 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · Pada 24 Desember 2026, pemilik memasang `f34c9f2` dan mengonfirmasi mode Automatic. VPN utama dan perlindungan aktif. Tidak perlu mengulang aktivasi. Lihat [hasil 5C](IMPLEMENTATION_PLAN.md#5c--balasan-publik-otomatis).
-
-**Langkah VPS berikutnya** · Pasang [Tahap 6](IMPLEMENTATION_PLAN.md#tahap-6--profil-dan-kunci) dari `main` dan periksa hasil migrasi. Installer membaca profil tersimpan tanpa perlu impor ulang.
+**Status VPS** · Pemilik memasang `fb376ac` dan memverifikasi [migrasi Tahap 6](IMPLEMENTATION_PLAN.md#tahap-6--profil-dan-kunci). Tiga profil online, kedua proxy aktif dan Public Access tetap Automatic. Untuk memeriksa VPN utama, gunakan `vpn status --host-ip` sampai tampilan `vpn list` diperbaiki pada 7A. Tidak perlu mengulang aktivasi.
 
 **Pengembangan berikutnya** · [Tahap 7A — Menu Gum](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum).
 

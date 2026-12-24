@@ -28,13 +28,14 @@
 - [x] **6A** · [F17](PRD.md#f17--kunci-dan-lokasi-wireguard). Private Key Manager, impor lengkap atau tanpa key, migrasi atomik dan pembatasan aktivasi bersama pada CLI, autostart serta reconnect. Tes mencakup pembatalan, konflik, referensi pemulihan, kegagalan simpan dan keluaran bebas rahasia. [Panduan CLI](QUICK_START.md#impor-dengan-atau-tanpa-privatekey) · [Pengujian](TESTING.md#tahap-6a)
 - [x] **6B** · Ganti lokasi atau key profil tambahan dengan pratinjau, konfirmasi online dan pemulihan. Tes unit dan lab kernel mencakup konflik sebelum koneksi dihentikan, rollback, SOCKS5, reconnect, autostart dan isolasi. [Panduan CLI](QUICK_START.md#ganti-lokasi-atau-private-key) · [Pengujian](TESTING.md#tahap-6b)
 - [x] **Review dan merge** · [PR #14](https://github.com/milyarderpro/vpnku/pull/14) masuk ke `main` pada `3818f32`. [CI kandidat akhir](https://github.com/milyarderpro/vpnku/actions/runs/51563903260) lulus dengan 207 tes unit, integrasi installer dan lab kernel. Perubahan DNS setelah pratinjau membatalkan konfirmasi sebelum layanan dihentikan.
-- [ ] **VPS** · Verifikasi migrasi tiga profil melalui `vpn keys list`, kedua proxy melalui `vpn proxy list` serta kesehatan VPN utama dan mode Automatic melalui `vpn status --host-ip`.
+- [x] **Migrasi VPS** · Pada `fb376ac`, pemilik melihat tiga kunci berbeda, masing-masing terhubung ke profil asalnya. Kedua SOCKS5 aktif di port 1081 dan 1082. `vpn status --host-ip` memverifikasi VPN utama, perlindungan aktif, mode Automatic, DNS OK dan tiga profil online dengan IP berbeda.
 
 ## Tahap 7 · Menu Gum
 
 Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional). Satu branch dan satu PR untuk 7A dan 7B.
 
 - [ ] **7A** · Beranda, koneksi, VPN utama termasuk pilihan Public Access, proxy dan autostart. Pakai kembali `restart`, `label` dan `delete` yang sudah tersedia.
+  - [ ] Perbaiki tampilan `vpn list` dan uji regresi untuk VPN utama aktif dan turun. Pada VPS, `vpnmain` tampil Offline meski `vpn status` memverifikasi koneksi. Gunakan status antarmuka VPN utama untuk kolom Tunnel tanpa pemeriksaan internet tambahan. Pertahankan `vpn list --json` dan ambil data beranda Gum dari status terstruktur.
 - [ ] **7B** · Import, Private keys, Exclude dan Diagnostics. Uji navigasi, batal, izin, kondisi sibuk dan JSON tanpa dialog dengan data tiruan. Pertahankan CLI mandiri.
 
 ## Tahap 8 · Penyempurnaan opsional
