@@ -144,7 +144,7 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
-Pratinjau memeriksa unit nftables dan ruleset yang sedang dimuat, dependensi recovery boot, stub systemd-resolved, transport profil yang sedang berjalan dan `rp_filter` pada uplink yang dikenali. Konflik rute, penanda pemulihan dan tujuan Direct aktif juga bisa memblokir. Saat endpoint berstatus `hostname`, pemeriksaan DNS dan rute numeriknya masih perlu dilakukan. `--apply` mengulang pemeriksaan sebelum membuat transaksi.
+Pratinjau memeriksa unit nftables dan ruleset yang sedang dimuat, dependensi recovery boot, stub systemd-resolved, transport profil yang sedang berjalan dan `rp_filter` pada uplink yang dikenali. Jika private key sedang dipakai profil lain, pratinjau diblokir dan menyebut nama profil tersebut. Konflik rute, penanda pemulihan dan tujuan Direct aktif juga bisa memblokir. Saat endpoint berstatus `hostname`, pemeriksaan DNS dan rute numeriknya masih perlu dilakukan. `--apply` mengulang pemeriksaan sebelum membuat transaksi.
 
 ### Persiapan VPS dari konsol
 

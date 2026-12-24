@@ -216,6 +216,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
                 "recovery_boot": systemd.require_main_boot_guard,
                 "dns_stub": require_resolved_stub,
                 "proxy_transport": lambda: verify_proxy_transport(profiles),
+                "private_key": lambda: connections.check_key_available(profile, main=True),
             }
             if checks["host_routes"] == "standard":
                 prerequisites["guard"] = lambda: prepare_guard(profile, host)
