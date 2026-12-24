@@ -292,6 +292,8 @@ Menu menunjukkan pratinjau sebelum menerapkan mode sementara. Buka koneksi admin
 
 ## Diagnostics
 
+Saat memuat data, menu menampilkan **Loading**. Gunakan **Next page** dan **Previous page** untuk laporan panjang. Pilih **Back** atau tekan Esc untuk kembali.
+
 Contoh aktual dari Gum v0.17.0 dengan data simulasi.
 
 ```text
@@ -377,7 +379,7 @@ Gum TUI ───┐
 CLI / JSON ┘
 ```
 
-Menu menggunakan [Gum](https://github.com/charmbracelet/gum) 0.17+ untuk pilihan dan konfirmasi yang diawali Cancel (`choose`), pencarian (`filter`), isian (`input`) serta layar detail dan log (`pager`). Rich merender ringkasan dan kolom terminal. Pratinjau, penerapan, konfirmasi dan pemulihan melewati operasi admin yang sama dengan CLI.
+Menu menggunakan [Gum](https://github.com/charmbracelet/gum) 0.17+ untuk pilihan dan konfirmasi yang diawali Cancel (`choose`), pencarian (`filter`), isian (`input`) serta navigasi halaman laporan (`choose`). Rich merender ringkasan dan kolom terminal. Pratinjau, penerapan, konfirmasi dan pemulihan melewati operasi admin yang sama dengan CLI.
 
 - Integrasikan menu di [CLI](../src/vpn_manager/cli.py) dengan modul tampilan Python. Gunakan kembali jalur layanan dan [pemeriksaan admin](../src/vpn_manager/admin.py). Jangan menggandakan logika jaringan, menjalankan Gum sebagai root atau mengubah hak pemilik dan agen.
 - Gunakan data terstruktur dan ID asli, jangan mengurai tabel terminal atau menjalankan teks pilihan lewat shell. Pastikan tindakan masih sesuai dengan target ketika daftar berubah. Hormati kunci transaksi dan izin admin.

@@ -138,11 +138,27 @@ class Terminal:
         self.choose([("back", "Back")])
 
     def page(self, title: str, *details: object) -> None:
+        # Keep reports on the same screen as the menu, without a nested Gum pager.
         with self.console.capture() as capture:
-            self.console.print(Text(title, style="bold"))
             for detail in details:
                 self.console.print(detail)
-        self._widget(["pager", "--soft-wrap"], data=capture.get())
+        lines = Text.from_ansi(capture.get()).split("\n")
+        size = max(1, self.console.height - 8)
+        pages = max(1, ceil(len(lines) / size))
+        index = 0
+        while True:
+            heading = title if pages == 1 else f"{title} · {index + 1}/{pages}"
+            start = index * size
+            self.draw(Text(heading, style="bold"), *lines[start:start + size])
+            choices = []
+            if index + 1 < pages:
+                choices.append(("next", "Next page"))
+            if index:
+                choices.append(("previous", "Previous page"))
+            action = self.choose([*choices, ("back", "Back")])
+            if action not in ("next", "previous"):
+                return
+            index += 1 if action == "next" else -1
 
     @contextmanager
     def countdown(self, deadline_ns: int) -> Iterator[None]:
