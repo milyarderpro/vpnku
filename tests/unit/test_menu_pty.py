@@ -68,6 +68,30 @@ class GumSession:
 
 @unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
 class GumTerminalTests(unittest.TestCase):
+    def test_diagnostics_proxy_report_is_visible_and_returns_to_menu(self):
+        with GumSession("""
+from vpn_manager.menu_diagnostics import diagnostics
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+def request(*args):
+    assert args == ("proxy", "list")
+    return {"profiles": [{"profile": "demo", "proxy": "socks5://127.0.0.1:1084",
+                          "proxy_unit": "active"}]}
+with ui.screen():
+    diagnostics(ui, request, {})
+print("DONE")
+""") as session:
+            session.expect(b"View logs")
+            session.send(b"\x1b[B" * 4)
+            session.expect("› Proxy list".encode())
+            session.send(b"\r")
+            session.expect(b"127.0.0.1:1084")
+            session.expect("› Back".encode())
+            session.send(b"\r")
+            session.expect(b"Check VPN health")
+            session.send(b"\x1b")
+            session.expect(b"DONE")
+
     def test_hidden_input_and_back_key_on_real_gum(self):
         with GumSession("""
 import termios

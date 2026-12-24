@@ -29,6 +29,8 @@ def diagnostics(ui: Terminal, request: Request, dashboard: Report) -> None:
         action = ui.choose(DIAGNOSTICS)
         if action is None or action == "back":
             return
+        if action != "logs":
+            ui.draw(title(f"{dict(DIAGNOSTICS)[action]} · Loading…"))
         if action == "health":
             report = request("check", "--duplicates", result_key="duplicate_check")
             _health(ui, report)
@@ -122,14 +124,15 @@ def _logs(ui: Terminal, request: Request, dashboard: Report) -> None:
         return
     main = main if main and main["profile"] == name else None
     role = "main" if main else "profile"
-    logs = request("menu-data", role, "logs", name)
+    action = "refresh"
     while True:
+        if action == "refresh":
+            ui.draw(title(f"Loading logs · {name}…"))
+            logs = request("menu-data", role, "logs", name)
         ui.draw(title(f"RECENT LOGS · {name}"), *event_lines(logs)[-max(1, ui.console.height - 9):])
         action = ui.choose([("refresh", "Refresh"), ("details", "View details"), ("back", "Back")])
-        if action == "refresh":
-            logs = request("menu-data", role, "logs", name)
-        elif action == "details":
+        if action == "details":
             config = request("menu-data", role, "info", name)
             ui.page(f"DETAILS · {name}", profile_details(rows[name], config, main), *event_lines(logs))
-        else:
+        elif action != "refresh":
             return

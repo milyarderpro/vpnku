@@ -43,6 +43,20 @@ def demo_profile(name):
 
 
 class MenuTests(unittest.TestCase):
+    def test_report_pages_keep_wrapped_lines_and_allow_back(self):
+        ui = Terminal("gum", no_color=True)
+        ui.console.width = 10
+        ui.console.height = 10
+        with patch.object(ui, "draw") as draw, patch.object(
+            ui, "choose", side_effect=["next", "previous", None]
+        ):
+            ui.page("TEST", "abcdefghijk", "last")
+        pages = [[line.plain for line in call.args] for call in draw.call_args_list]
+        self.assertEqual(pages[0], ["TEST · 1/2", "abcdefghij", "k"])
+        self.assertEqual(pages[1], ["TEST · 2/2", "last"])
+        self.assertEqual(pages[2], pages[0])
+
+
     def setUp(self):
         self.ui = Mock(spec=Terminal)
         self.ui.console = SimpleNamespace(width=80, height=24)
