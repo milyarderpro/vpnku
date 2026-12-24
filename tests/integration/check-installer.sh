@@ -59,7 +59,8 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         cmp "$1/docs/install.sh" "$app/install.sh"
         cmp "$1/scripts/uninstall.sh" "$app/uninstall.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
-        SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin public-access show +            | python3 -c "import json,sys; assert json.load(sys.stdin)[\"public_access\"] == \"automatic\""
+        SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin public-access show > "$2/public-access.json"
+        python3 -c "import json,sys; assert json.load(sys.stdin)[\"public_access\"] == \"automatic\"" < "$2/public-access.json"
         rules=/var/lib/vpn-manager/exclusions.json
         echo "{\"next_id\":3,\"rules\":[{\"id\":1,\"type\":\"app\",\"target\":\"editor.desktop\",\"enabled\":true},{\"id\":2,\"type\":\"app\",\"target\":\"chrome\",\"enabled\":false}]}" > "$rules"
         cp "$rules" "$2/old-rules"
