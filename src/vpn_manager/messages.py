@@ -3,6 +3,7 @@
 import re
 
 EVENTS = {
+    "VPN Manager: automatic connection check failed.": ("ERROR", "Reconnect check failed"),
     "VPN Manager: jaringan siap.": ("INFO", "Connected"),
     "VPN Manager: jaringan dibersihkan.": ("INFO", "Disconnected"),
     "VPN Manager: proxy siap.": ("INFO", "Listening"),

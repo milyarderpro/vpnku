@@ -173,7 +173,9 @@ def restore(snapshot: dict[str, Any]) -> None:
         config.save_public_access_default(snapshot["defaults"][0])
 
 
-def execute(options: Namespace) -> dict[str, Any]:
+def execute(
+    options: Namespace, *, expected_mode: str | None = None, expected_main: bool | None = None,
+) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
 
     mode_command = options.command == "public-access"
@@ -196,11 +198,13 @@ def execute(options: Namespace) -> dict[str, Any]:
                     if guard.public_admin:
                         report["warning"] = "Saved grants apply only in Restricted mode."
                 return report
-            return _change(options, mode_command, dry_run=True)
+            return _change(options, mode_command, dry_run=True,
+                           expected_mode=expected_mode, expected_main=expected_main)
 
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
-        return _change(options, mode_command, dry_run=False)
+        return _change(options, mode_command, dry_run=False,
+                       expected_mode=expected_mode, expected_main=expected_main)
 
 
 def _mode_report(guard: main_guard.Guard | None, default: str | None) -> dict[str, Any]:
@@ -208,7 +212,10 @@ def _mode_report(guard: main_guard.Guard | None, default: str | None) -> dict[st
             "main_configured": guard is not None}
 
 
-def _change(options: Namespace, mode_command: bool, *, dry_run: bool) -> dict[str, Any]:
+def _change(
+    options: Namespace, mode_command: bool, *, dry_run: bool, expected_mode: str | None = None,
+    expected_main: bool | None = None,
+) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
 
     state = main_vpn.current() if mode_command else main_vpn.require()
@@ -217,6 +224,11 @@ def _change(options: Namespace, mode_command: bool, *, dry_run: bool) -> dict[st
     snapshot: dict[str, Any] = {"token": state.token if state else None}
     if mode_command:
         default, mode = config.public_access_default(), options.mode
+        if expected_mode is not None and (
+            (state is not None) != expected_main
+            or _mode_report(before, default)["public_access"] != expected_mode
+        ):
+            raise BusyError("Public Access changed. Open its preview again.")
         candidate = with_mode(before, mode) if before else None
         report = _mode_report(candidate, mode)
         report["warning"] = f"{AUTOMATIC_WARNING} {WARNING}" if mode == "automatic" else WARNING
@@ -240,4 +252,6 @@ def _change(options: Namespace, mode_command: bool, *, dry_run: bool) -> dict[st
         verify(snapshot)
         return report
 
-    return recovery.start_network({"public_admin": snapshot}, apply)
+    return recovery.start_network(
+        {"public_admin": snapshot}, apply, include_deadline=expected_mode is not None,
+    )

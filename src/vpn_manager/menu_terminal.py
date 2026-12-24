@@ -1,0 +1,166 @@
+"""Gum widgets and Rich output for the owner's terminal."""
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from math import ceil
+from threading import Event, Thread
+
+from rich.console import Console
+from rich.text import Text
+
+from vpn_manager.errors import InputError, PermissionError, VpnError
+from vpn_manager.linux.commands import run_terminal
+
+INSTALL_HINT = "Install Gum 0.17+ from https://github.com/charmbracelet/gum/releases."
+INTERACTION_TIMEOUT = 3600
+Choice = tuple[str, str]
+
+
+def one_line(value: str) -> str:
+    return "".join(char if char.isprintable() else " " for char in value)
+
+
+def remaining_seconds(deadline_ns: int) -> float:
+    return max(0, deadline_ns - time.monotonic_ns()) / 1_000_000_000
+
+
+class Terminal:
+    def __init__(self, gum: str, *, no_color: bool = False) -> None:
+        self.gum = gum
+        self.environment = {key: value for key, value in os.environ.items() if not key.startswith("GUM_")}
+        no_color = no_color or "NO_COLOR" in self.environment
+        color = "6" if not no_color else ""
+        self.color = color
+        if no_color:
+            self.environment["NO_COLOR"] = "1"
+            self.environment["CLICOLOR_FORCE"] = "0"
+        self.console = Console(no_color=no_color, highlight=False, markup=False)
+
+    @classmethod
+    def open(cls, *, no_color: bool) -> "Terminal":
+        if os.geteuid() == 0:
+            raise PermissionError("Run vpn menu as the owner without sudo.")
+        if not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
+            raise InputError("Run vpn menu in an interactive terminal. See vpn --help for CLI commands.")
+        if not (gum := shutil.which("gum")):
+            raise InputError(f"Gum is required for vpn menu. {INSTALL_HINT}")
+        terminal = cls(gum, no_color=no_color)
+        version = terminal._widget(["--version"], timeout_seconds=5)
+        if not version or not version.startswith("gum version "):
+            raise InputError(INSTALL_HINT)
+        release = version.split()[2].lstrip("v").split(".")
+        try:
+            supported = (int(release[0]), int(release[1])) >= (0, 17)
+        except (IndexError, ValueError):
+            supported = False
+        if not supported:
+            raise InputError(INSTALL_HINT)
+        return terminal
+
+    @contextmanager
+    def screen(self) -> Iterator[None]:
+        sys.stdout.write("\x1b[?1049h")
+        sys.stdout.flush()
+        try:
+            yield
+        finally:
+            sys.stdout.write("\x1b[?25h\x1b[?1049l")
+            sys.stdout.flush()
+
+    def draw(self, *lines: object) -> None:
+        sys.stdout.write("\x1b[H\x1b[2J")
+        sys.stdout.flush()
+        for line in lines:
+            self.console.print(line)
+
+    def choose(
+        self, choices: list[Choice], *, selected: str = "", search: bool = False,
+        hint: str = "Esc Back", header: str = "", timeout_seconds: float = INTERACTION_TIMEOUT,
+    ) -> str | None:
+        self.console.print(Text(f"↑↓ Move   Enter Select   {hint}", style="dim"))
+        if header:
+            self.console.print(Text(header, style="dim"))
+        # Reserve rows for the widget's prompt and pagination. Options use stable IDs.
+        height = max(2, min(12, self.console.height // 2, len(choices)))
+        if search:
+            flags = ["filter", "--strict", f"--indicator.foreground={self.color}",
+                     f"--match.foreground={self.color}", "--placeholder=Search…"]
+            data = None
+        else:
+            flags = ["choose", "--header=", "--cursor=› ", f"--cursor.foreground={self.color}",
+                     f"--selected.foreground={self.color}"]
+            data = next((label for key, label in choices if key == selected), None)
+        flags += [f"--height={height}", "--no-show-help", f"--timeout={max(1, int(timeout_seconds * 1000))}ms"]
+        labels = {label: key for key, label in choices}
+        selected_label = self._widget([*flags, "--", *labels], data=data,
+                                      timeout_seconds=timeout_seconds + 1)
+        return labels.get(selected_label) if selected_label is not None else None
+
+    def input(self, title: str, *, value: str = "", placeholder: str = "") -> str | None:
+        self.draw(Text(title, style="bold"), Text("Enter Continue   Esc Cancel", style="dim"))
+        return self._widget([
+            "input", "--no-show-help", "--char-limit=0", f"--width={max(10, self.console.width - 3)}",
+            f"--value={value}", f"--placeholder={placeholder}",
+        ])
+
+    def confirm(self, title: str, action: str, *details: object) -> bool:
+        self.draw(Text(title, style="bold yellow"), *details)
+        return self.choose([("cancel", "Cancel"), ("confirm", action)], hint="Esc Cancel") == "confirm"
+
+    def message(self, title: str, *details: object) -> None:
+        self.draw(Text(title, style="bold"), *details)
+        self.choose([("back", "Back")])
+
+    def page(self, title: str, *details: object) -> None:
+        with self.console.capture() as capture:
+            self.console.print(Text(title, style="bold"))
+            for detail in details:
+                self.console.print(detail)
+        self._widget(["pager", "--soft-wrap"], data=capture.get())
+
+    @contextmanager
+    def countdown(self, deadline_ns: int) -> Iterator[None]:
+        """Update one reserved row without reopening Gum or polling the admin process."""
+        stopped = Event()
+
+        def tick() -> None:
+            while not stopped.is_set():
+                remaining = remaining_seconds(deadline_ns)
+                seconds = ceil(remaining)
+                line = f" Save window: {seconds:>3}s"
+                # Preserve Gum's cursor and draw the timer in one terminal write.
+                try:
+                    os.write(sys.stdout.fileno(), f"\x1b7\x1b[1;1H\x1b[2K{line}\x1b8".encode())
+                except OSError:
+                    break
+                if not seconds:
+                    break
+                stopped.wait(remaining - seconds + 1)
+
+        ticker = Thread(target=tick, daemon=True)
+        ticker.start()
+        try:
+            yield
+        finally:
+            stopped.set()
+            ticker.join()
+
+    def _widget(
+        self, arguments: list[str], *, data: str | None = None,
+        timeout_seconds: float = INTERACTION_TIMEOUT,
+    ) -> str | None:
+        try:
+            result = run_terminal(self.gum, arguments, timeout_seconds=timeout_seconds,
+                                  environment=self.environment, data=data)
+        except subprocess.TimeoutExpired:
+            return None
+        if result.returncode in (1, 124, 130, -2):
+            return None
+        if result.returncode != 0:
+            raise VpnError(f"Gum could not open this screen. {INSTALL_HINT}")
+        return result.stdout.removesuffix("\n")

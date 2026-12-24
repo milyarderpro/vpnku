@@ -25,13 +25,27 @@ Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gun
 |---|---|
 | `vpn status` | Ringkasan kesehatan dan IP tiap profil |
 | `vpn status --host-ip` | Ringkasan ditambah IPv4 komputer saat ini |
-| `vpn list` | Profil tersimpan dan status layanan tunnel |
+| `vpn list` | Profil tersimpan, status antarmuka VPN utama, dan status layanan tunnel profil tambahan |
 | `vpn proxy list` | Alamat SOCKS5 siap salin dan status layanan proxy |
 | `vpn info vpn01` atau `vpn status --verbose` | Detail koneksi, waktu lokal dan alasan bila belum siap |
 | `vpn logs vpn01` | Hingga 12 kejadian terbaru menurut waktu lokal |
 | `vpn logs vpn01 --verbose` | Semua kejadian tersaring dari 100 catatan terakhir tiap layanan, termasuk tanggal |
 
-`Active` hanya menunjukkan layanan berjalan. Periksa `vpn status` untuk kesehatan koneksi atau `vpn ready vpn01 --unique` untuk kesiapan dengan IP unik. Gunakan `--no-color` untuk mematikan warna. Keluaran yang dialihkan ke berkas otomatis tanpa warna. Agen tetap memakai `--json`.
+`Active` pada `vpn list` menunjukkan antarmuka VPN utama naik atau layanan tunnel profil tambahan berjalan. Periksa `vpn status` untuk kesehatan koneksi atau `vpn ready vpn01 --unique` untuk kesiapan dengan IP unik. Gunakan `--no-color` untuk mematikan warna. Keluaran yang dialihkan ke berkas otomatis tanpa warna. Agen tetap memakai `--json`.
+
+### Menu interaktif
+
+Pasang Gum 0.17 atau lebih baru dari [rilis resmi Gum](https://github.com/charmbracelet/gum/releases). Contoh berikut untuk Ubuntu 24.04 x86-64. Gunakan paket `arm64` untuk mesin ARM64.
+
+```bash
+curl -fLO https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_amd64.deb
+sudo apt install ./gum_0.17.0_amd64.deb
+vpn menu
+```
+
+Jalankan `vpn menu` dari SSH atau terminal XFCE sebagai pemilik VPN Manager tanpa sudo. Gunakan ↑/↓ untuk berpindah, Enter untuk memilih dan Esc untuk kembali atau keluar. Pilih profil dari beranda atau gunakan **Refresh** untuk mengambil status baru. Tambahkan `--no-color` bila perlu. Gum bersifat opsional untuk CLI biasa dan otomasi JSON.
+
+Pada **Main VPN → Public Access**, tinjau perubahan, coba login baru sebelum tenggat, lalu pilih **Save** atau **Restore**. Jika menu ditutup sebelum keputusan, timer pemulihan tetap bekerja. [Contoh layar dan alur menu](GUM.md)
 
 ## 2. Impor konfigurasi dan sambungkan
 

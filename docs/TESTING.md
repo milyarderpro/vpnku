@@ -324,3 +324,9 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 
 - Tes unit mencakup pilihan key, perubahan online dan offline, pembatalan, verifikasi rollback, dan perlindungan kedua referensi key selama pemulihan. Token konfirmasi diuji terhadap perubahan konfigurasi efektif sebelum atau sesudah pratinjau, termasuk DNS dan preshared key, serta perubahan status layanan.
 - Lab kernel pada workflow VPN integration memakai peer WireGuard dan proses SOCKS5 dengan key uji. Periksa perpindahan lokasi, pergantian key pada server yang sama, rollback, dan konflik dengan profil tetangga serta VPN utama. Pemicu layanan disimulasikan untuk menguji autostart dan reconnect di namespace. Hasil lab berlaku untuk WireGuard dengan peer uji dan belum membuktikan koneksi simultan Surfshark.
+
+## Tahap 7A · Menu Gum
+
+- Tes unit memakai data tiruan untuk beranda sempit, posisi pilihan setelah kembali, pembatalan, kegagalan izin, kondisi sibuk, profil online dan offline, serta pencegahan hapus saat profil aktif. Tes kompatibilitas memeriksa JSON v1, penolakan root dan terminal noninteraktif, serta pesan saat Gum belum terpasang.
+- Regresi Public Access membuktikan pratinjau kedaluwarsa ditolak, menu memperoleh tenggat dari jurnal, Save setelah tenggat ditolak, dan worker pemulihan bisa mengembalikan mode sendiri. Tes menu mencakup Save, Restore dan keluar tanpa keputusan.
+- Gum v0.17.0 dijalankan di pseudo-terminal Cloud 80 dan 42 kolom dengan data simulasi. Navigasi, Enter, Esc, pemulihan posisi pilihan, konfirmasi Public Access, hitung mundur berjalan dan Restore diuji. [Rekaman teks beranda dan profil](GUM.md#beranda)

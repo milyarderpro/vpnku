@@ -58,6 +58,14 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         app=/usr/local/lib/vpn-manager
         cmp "$1/docs/install.sh" "$app/install.sh"
         cmp "$1/scripts/uninstall.sh" "$app/uninstall.sh"
+        for module in "$1"/src/vpn_manager/menu*.py; do
+            cmp "$module" "$app/vpn_manager/${module##*/}"
+        done
+        menu_code=0
+        /usr/local/bin/vpn menu --json > "$2/menu.json" || menu_code=$?
+        test "$menu_code" = 2
+        /usr/bin/python3 -c "import json, sys; assert json.load(open(sys.argv[1])) == {
+            \"schema_version\": 1, \"message\": \"Run vpn menu in a terminal without --json.\"}" "$2/menu.json"
         cp /etc/vpn-manager/settings.json "$2/settings"
         confirmation_key=/var/lib/vpn-manager/profile-confirmation.key
         test "$(stat -c %a:%u "$confirmation_key")" = 600:0

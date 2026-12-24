@@ -152,10 +152,12 @@ def read_journal(unit: str) -> list[str]:
     return [message for _, message in _events(unit)]
 
 
-def timeline(units: tuple[str, ...]) -> list[tuple[int, str, str]]:
+def timeline(
+    units: tuple[str, ...], *, sources: tuple[str, ...] = ("Tunnel", "Proxy", "SOCKS", "Automatic"),
+) -> list[tuple[int, str, str]]:
     """Merge only approved journal messages, preserving the original event time."""
     entries = []
-    for unit, source in zip(units, ("Tunnel", "Proxy", "SOCKS", "Automatic")):
+    for unit, source in zip(units, sources):
         for stamp, message in _events(unit):
             entries.append((stamp, source, message.removeprefix(f"{unit} — ")))
     return sorted(entries, key=lambda entry: entry[0])

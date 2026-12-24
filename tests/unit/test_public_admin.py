@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from vpn_manager import config
 from vpn_manager.arguments import parse_arguments
-from vpn_manager.errors import InputError, VpnError
+from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import main_guard, main_network, systemd, wireguard
 from vpn_manager.services import main_vpn, public_admin, recovery
 
@@ -70,6 +70,28 @@ class PublicAdminTests(unittest.TestCase):
         self.assertIsNone(config.public_access_default())
         self.firewall.assert_not_called()
         self.bindings.assert_not_called()
+
+    def test_menu_uses_journal_deadline_and_backend_restores_after_expiry(self):
+        options = parse_arguments(["public-access", "set", "automatic", "--apply"])
+        with patch.object(recovery.time, "monotonic_ns", return_value=10_000_000_000) as clock:
+            result = public_admin.execute(options, expected_mode="disabled", expected_main=True)
+            deadline = 10_000_000_000 + recovery.TIMEOUT_SECONDS * 1_000_000_000
+            self.assertEqual(result["deadline_ns"], deadline)
+            token = result["transaction_id"]
+            self.timer.assert_called_once_with(token)
+            clock.return_value = deadline
+            with self.assertRaisesRegex(InputError, "deadline passed"):
+                recovery.finish(token, confirm=True)
+            self.assertTrue(recovery.restore_pending(token))
+        self.assertEqual(self.access("show")["public_access"], "disabled")
+
+    def test_menu_rejects_stale_preview_scope_and_mode(self):
+        options = parse_arguments(["public-access", "set", "automatic", "--apply"])
+        for mode, main in (("disabled", False), ("restricted", True)):
+            with self.subTest(mode=mode, main=main), self.assertRaises(BusyError):
+                public_admin.execute(options, expected_mode=mode, expected_main=main)
+        self.timer.assert_not_called()
+        self.firewall.assert_not_called()
 
     def test_legacy_active_grant_survives_modes_and_rollback(self):
         grant = main_guard.PublicAdmin("ssh", "eth0", "10.1.2.9", 2022, ("198.51.100.3/32",))

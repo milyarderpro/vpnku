@@ -9,7 +9,8 @@ from vpn_manager.arguments import (
     APP_REQUEST_LIMIT, PROFILE_CHANGES, SESSION_KEYS, SESSION_LIMIT, parse_arguments,
 )
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
-from vpn_manager.linux import systemd
+from vpn_manager.linux import main_guard, systemd
+from vpn_manager.linux.wireguard import format_endpoint
 from vpn_manager.services import (
     automatic,
     connections,
@@ -34,6 +35,47 @@ CHANGE_ACTIONS = {
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
 
 
+def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
+    """The owner-only menu adapter adds context and keeps the public JSON unchanged."""
+    if len(arguments) < 3:
+        raise InputError("Invalid menu request.")
+    role, *command = arguments[1:]
+    expected_mode = None
+    expected_main = None
+    if role == "access":
+        if len(command) < 3:
+            raise InputError("Invalid Public Access request.")
+        expected_mode, scope, *command = command
+        if expected_mode not in config.PUBLIC_ACCESS_MODES or scope not in {"main", "default"}:
+            raise InputError("Invalid Public Access preview context.")
+        expected_main = scope == "main"
+    # The menu supplies a literal label, including values that resemble display flags.
+    if role == "profile" and len(command) == 4 and command[0] == "label" and command[2] == "--":
+        options = parse_arguments([*command[:2], ""])
+        options.label = command[3]
+    else:
+        options = parse_arguments(command)
+    shared = {"info", "logs", "up", "down", "restart", "autostart"}
+    if role == "access" and options.command == "public-access" and options.public_access_action == "set":
+        options.expected_mode = expected_mode
+        options.expected_main = expected_main
+    elif role in {"main", "profile"} and options.command in shared:
+        pass
+    elif role == "profile" and (options.command in {"delete", "label"} | PROFILE_CHANGES or (
+        options.command == "proxy" and options.proxy_action in {"add", "start", "stop"}
+    )):
+        pass
+    else:
+        raise InputError("Invalid menu request.")
+    options.menu_role = role
+    return options
+
+
+def _menu_target(profile: Profile, main: main_vpn.MainVPN | None, role: str) -> None:
+    if (role == "main") != bool(main and main.profile == profile.name):
+        raise BusyError("The main VPN assignment changed. Refresh the dashboard.")
+
+
 def check_owner() -> None:
     """Accept an installed owner's sudo request or a direct root invocation."""
     if os.geteuid() != 0:
@@ -49,9 +91,13 @@ def _read_action(
     if action == "list":
         profiles = [profile.public() for profile in store.list()]
         if not options.json:
+            main = main_vpn.current()
             for item in profiles:
-                unit = connections.network_unit(item["profile"])
-                item["tunnel_unit"] = systemd.service_state(unit)
+                if main and item["profile"] == main.profile:
+                    link = main_guard.index(main.token)
+                    item["tunnel_unit"] = "active" if link is not None else "inactive"
+                else:
+                    item["tunnel_unit"] = systemd.service_state(connections.network_unit(item["profile"]))
         return {"profiles": profiles}, 0
     if action == "proxy-list":
         profiles = [
@@ -95,9 +141,24 @@ def _read_action(
             return result, int(failed)
         return result, int(requested and check["state"] != "verified")
     profile = store.get(options.profile)
+    menu_role = getattr(options, "menu_role", None)
+    if menu_role:
+        _menu_target(profile, main_vpn.current(), menu_role)
+        if action == "info":
+            settings = profile.wireguard
+            return {
+                **profile.public(), **automatic.configure(profile, "status", ""),
+                "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
+                "key_name": store.keys.get(profile.key_id).name if profile.key_id else None,
+            }, 0
     if action == "logs":
-        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name),
-                 f"vpn-manager-auto@{profile.name}.service")
+        automatic_unit = f"vpn-manager-auto@{profile.name}.service"
+        if menu_role == "main":
+            return {**profile.public(), "entries": systemd.timeline(
+                (systemd.RECOVERY_BOOT_UNIT, "vpn-manager-recovery-lan.service", automatic_unit),
+                sources=("Boot", "LAN", "Automatic"),
+            )}, 0
+        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name), automatic_unit)
         if not options.json:
             return {**profile.public(), "entries": systemd.timeline(units)}, 0
         return {**profile.public(),
@@ -145,6 +206,12 @@ def _change(
     profile = store.get(options.profile)
     main = main_vpn.current()
     is_main = bool(main and profile.name == main.profile)
+    if role := getattr(options, "menu_role", None):
+        _menu_target(profile, main, role)
+        if action == "delete":
+            connections.require_offline(profile.name)
+        if action == "proxy-add" and profile.port is not None:
+            raise BusyError("This profile already has a SOCKS5 port. Refresh the dashboard.")
     if action == "autostart":
         if options.setting == "status":
             return automatic.configure(profile, "status", "")
@@ -338,7 +405,7 @@ def main() -> int:
         arguments = sys.argv[1:]
         if "-h" in arguments or "--help" in arguments:
             raise InputError("Lihat bantuan melalui vpn --help.")
-        options = parse_arguments(arguments)
+        options = _menu_arguments(arguments) if arguments[:1] == ["menu-data"] else parse_arguments(arguments)
         action = options.command
         if action == "proxy":
             action = f"proxy-{options.proxy_action}"
@@ -352,7 +419,11 @@ def main() -> int:
         elif action in {"exclude", "run"}:
             result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
         elif action in {"public-admin", "public-access"}:
-            result, code = public_admin.execute(options), 0
+            result = public_admin.execute(
+                options, expected_mode=getattr(options, "expected_mode", None),
+                expected_main=getattr(options, "expected_main", None),
+            )
+            code = 0
         elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0
         elif action in READ_ACTIONS | CHANGE_ACTIONS:
@@ -361,6 +432,8 @@ def main() -> int:
             raise InputError("Operasi admin tidak tersedia.")
     except VpnError as error:
         result, code = {"message": str(error)}, error.exit_code
+        if isinstance(error, profile_changes.KeyChoiceRequired) and arguments[:1] == ["menu-data"]:
+            result["requires_key_choice"] = True
     except OSError:
         result, code = {"message": "Operasi sistem gagal. Periksa izin dan vpn doctor."}, 1
     print(json.dumps({"schema_version": 1, **result}, ensure_ascii=False))

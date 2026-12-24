@@ -34,6 +34,7 @@ def parser() -> ArgumentParser:
     main.add_argument("--verbose", action="store_true", help="Show details")
     main.add_argument("--no-color", action="store_true", help="Disable colors")
     commands = main.add_subparsers(dest="command", metavar="COMMAND")
+    commands.add_parser("menu", help="Open the interactive menu (requires Gum)")
     commands.add_parser("doctor", help="Check system requirements")
     commands.add_parser("list", help="List profiles")
     status = commands.add_parser("status", help="Check connection health")
