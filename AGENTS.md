@@ -10,7 +10,7 @@ Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahas
 2. Jika diminta melanjutkan tanpa cakupan khusus, kerjakan satu subtahap teknis berikutnya sampai selesai. Jangan mengambil pengujian pengguna sebagai tugas AI. Jika pengguna meminta beberapa tahap, ikuti cakupan tersebut.
 3. Langsung implementasikan dan uji. Hindari rencana kedua, prompt panjang, fitur tambahan, refaktor di luar tugas dan audit ulang menyeluruh. Lanjutkan pekerjaan independen bila satu uji nyata terhalang.
 4. Centang hanya yang terbukti. Catat hasil singkat di plan atau tautkan bukti di [TESTING.md](docs/TESTING.md) tanpa menduplikasi. Perbarui panduan bila cara pakai berubah, README bila struktur berubah dan PRD bila keputusan produk berubah.
-5. Periksa diff, berkas baru dan rahasia. Kelompokkan perubahan yang sudah diuji dalam satu commit lokal per subtahap implementasi, kecuali diminta lain. Jangan push tanpa instruksi. Laporkan hasil, tes, sisa risiko dan tindakan pengguna bila diperlukan. Hindari daftar panjang dan log mentah.
+5. Periksa diff, berkas baru dan rahasia. Kelompokkan perubahan yang sudah diuji dalam satu commit lokal per subtahap implementasi, kecuali diminta lain. Setelah setiap commit, langsung push ke branch kerja yang sama di GitHub dan pastikan commit terbaru sudah tersimpan agar sesi lain bisa melanjutkan, kecuali pengguna meminta sebaliknya. Jika push gagal, laporkan branch dan commit yang belum terkirim. Jangan force push atau merge PR tanpa persetujuan khusus. Laporkan hasil, tes, sisa risiko dan tindakan pengguna bila diperlukan. Hindari daftar panjang dan log mentah.
 
 ## Kapan pekerjaan selesai
 
