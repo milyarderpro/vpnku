@@ -18,6 +18,10 @@
 - [x] Tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional), pratinjau dan pemulihan dalam transaksi VPN utama, serta penolakan jalur yang belum terverifikasi. Installer membuktikan default Automatic pada pemasangan baru. [Panduan CLI](QUICK_START.md#public-access-untuk-ipv4) · [Unit dan installer](https://github.com/milyarderpro/vpnku/actions/runs/51548951151)
 - [x] Lab NAT · Dua alamat klien berhasil memakai TCP dan UDP di port selain SSH. Penghitung paket membuktikan koneksi baru ke IP klien yang sama lewat tunnel saat aktif dan terblokir saat tunnel putus. Firewall pengguna, DNS, kill switch, Direct, SOCKS5, reconnect dan rollback lulus. [CI kernel](https://github.com/milyarderpro/vpnku/actions/runs/51548951151/job/159315957648)
 - [x] VM · Upgrade aktif dari `5ad0d17` mempertahankan mode Restricted dan kedua izin lama. Setelah Automatic dikonfirmasi, SSH dan XRDP publik, mesh Tailscale lab, SOCKS5, reconnect, dan boot dengan tunnel mati lulus. [CI VM Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51548737026/job/159315230653)
+- [x] **Review dan merge.** [PR #13](https://github.com/milyarderpro/vpnku/pull/13) masuk ke `main` sebagai `f34c9f2`. Perbaikan tampilan Automatic dan kompatibilitas JSON lulus [182 tes unit dan integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51550724844).
+- [x] **Aktivasi di VPS · 24 Desember 2026.** Upgrade mempertahankan Restricted dan izin SSH lama. Pemilik menjalankan pratinjau, mengaktifkan Automatic dan mengonfirmasi transaksi. Status akhir menunjukkan VPN utama terverifikasi, perlindungan aktif, tiga profil online, DNS OK dan IP berbeda.
+
+Login SSH publik di VPS terbukti pada 5B. Hasil login baru setelah beralih ke Automatic belum dilaporkan. XRDP tetap melalui Tailscale.
 
 ## Tahap 6 · Profil dan kunci
 
@@ -28,7 +32,7 @@
 
 Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional). Satu branch dan satu PR untuk 7A dan 7B.
 
-- [ ] **7A** · Beranda, koneksi, VPN utama, proxy dan autostart. Pakai kembali `restart`, `label` dan `delete` yang sudah tersedia.
+- [ ] **7A** · Beranda, koneksi, VPN utama termasuk pilihan Public Access, proxy dan autostart. Pakai kembali `restart`, `label` dan `delete` yang sudah tersedia.
 - [ ] **7B** · Import, Private keys, Exclude dan Diagnostics. Uji navigasi, batal, izin, kondisi sibuk dan JSON tanpa dialog dengan data tiruan. Pertahankan CLI mandiri.
 
 ## Tahap 8 · Penyempurnaan opsional

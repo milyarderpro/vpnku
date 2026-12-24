@@ -1,6 +1,8 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · Pemilik melaporkan update berhasil setelah rilis v1.0.0. VPN utama sudah diaktifkan sebelumnya. Jangan ulang aktivasi. Nomor langkah di sini untuk penggunaan VPS. Pengembangan berikutnya ada di [Tahap 5](IMPLEMENTATION_PLAN.md#tahap-5--akses-admin-publik).
+**Status VPS** · Pada 24 Desember 2026, pemilik memasang `f34c9f2` dan mengonfirmasi mode Automatic. VPN utama dan perlindungan aktif. Tidak perlu mengulang aktivasi. Lihat [hasil 5C](IMPLEMENTATION_PLAN.md#5c--balasan-publik-otomatis).
+
+**Pengembangan berikutnya** · [Tahap 6A — Profil dan kunci](IMPLEMENTATION_PLAN.md#tahap-6--profil-dan-kunci).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
