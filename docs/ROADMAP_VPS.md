@@ -1,6 +1,6 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Posisi sekarang · Tahap 10.** VPS memakai `ad1c784`. VPN utama aktif. Jangan mengulang aktivasi. IP Chrome sementara sudah teruji. [Exclude App dengan profil asli](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) masih direncanakan. Kotak lama yang kosong menandai bukti yang belum dicatat lengkap.
+**Status VPS** · Pemilik melaporkan update berhasil setelah rilis v1.0.0. VPN utama sudah diaktifkan sebelumnya. Jangan ulang aktivasi. Nomor langkah di sini untuk penggunaan VPS. Pengembangan berikutnya ada di [Tahap 5](IMPLEMENTATION_PLAN.md#tahap-5--akses-admin-publik).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
@@ -97,7 +97,7 @@ Hanya setelah Tahap 08 lulus. Jangan menyalin rangkaian aktivasi dan konfirmasi 
 Uji di VPS uji pada Tahap 08. Setelah aktivasi, terapkan hanya pengecualian yang dibutuhkan pemilik. **Direct memakai IP asli.**
 
 - [x] Pemilik memeriksa IPv4 publik di XFCE pada `ad1c784`. Chrome Direct sekali jalan memakai IP asli VPS dan Chrome biasa memakai IP VPN utama saat keduanya terbuka. Pemeriksaan ini hanya mencakup IPv4 publik.
-- [ ] Setelah [Tahap 4](IMPLEMENTATION_PLAN.md#tahap-4--exclude-app) terpasang dan Exclude aktif, buka Chrome dari ikon biasa. Jika IP publik sesuai IP asli VPS, cek aplikasi selesai.
+- [x] Pada `8c38108`, pemilik mengonfirmasi Chrome lewat Applications → Internet → Google Chrome memakai IP asli VPS. Ikon desktop lama memakai VPN utama saat itu. Hasil tersebut mendahului sinkronisasi shortcut PR #10 dan tidak membuktikan perilaku ikon pada v1.0.0.
 - [ ] Gunakan [panduan Direct](QUICK_START.md#7-direct-di-vm-uji) untuk aplikasi native yang didukung, satu IP dan satu subnet yang diizinkan.
 - [ ] Periksa `vpn exclude list`. Uji nonaktifkan, aktifkan dan hapus aturan memakai ID yang benar. Periksa pula sesi lama setelah pencabutan.
 - [ ] Pastikan hanya tujuan yang diizinkan memakai jalur asli. Trafik lain tetap melalui VPN utama, DNS terlindungi dan kedua proxy tetap terisolasi.

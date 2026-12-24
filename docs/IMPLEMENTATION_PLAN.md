@@ -2,9 +2,35 @@
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
+**Dasar pengembangan** · Tag [v1.0.0](https://github.com/milyarderpro/vpnku/tree/v1.0.0) berada di `00e516c`. Pemilik melaporkan update VPS berhasil. Gunakan satu PR per tahap dan bukti yang masih berlaku. Jangan mengulang CI tanpa perubahan terkait.
+
+## Tahap 5 · Akses admin publik
+
+**Berikutnya · 5A saja.** [F16](PRD.md#f16--akses-admin-publik-opsional) · SSH dan XRDP publik dilaporkan gagal saat VPN utama aktif. Penyebab di VPS belum dipastikan.
+
+- [ ] **5A · Diagnosis baca-saja.** Bedakan port publik dan port lokal untuk masing-masing layanan. Periksa pemetaan provider, listener, firewall yang berlaku, apakah koneksi mencapai VPS dan jalur balasan. Catat apa yang belum diketahui. Pisahkan masalah provider dari masalah rute atau filter VPN. Jangan menonaktifkan VPN atau membuka port untuk diagnosis.
+- [ ] **5B · Perbaikan sesuai bukti.** Jika penyebab ada di VPN Manager, reproduksi di lab NAT yang ada. Tambahkan izin balasan terbatas sesuai F16, pratinjau, penolakan konflik, pencabutan dan rollback. Jika masalah hanya pada pemetaan provider, dokumentasikan dan hindari perubahan jaringan aplikasi.
+- [ ] **Penerimaan.** Di lab, periksa sesi lama dan baru melalui jalur publik yang diizinkan serta Tailscale saat tunnel aktif, putus dan tersambung kembali. Pastikan trafik umum dan DNS tidak bocor, kedua SOCKS5 tetap independen dan rollback memulihkan kondisi awal. Ulangi boot hanya jika bukti terdampak. Deployment VPS perlu persetujuan terpisah.
+
+## Tahap 6 · Profil dan kunci
+
+- [ ] **6A** · [F17](PRD.md#f17--kunci-dan-lokasi-wireguard). Simpan kunci terpusat, pertahankan profil lama dan dukung impor lengkap atau tanpa key. Uji migrasi, batal, konflik, penghapusan key yang dirujuk dan keluaran bebas rahasia.
+- [ ] **6B** · Ganti lokasi atau key profil tambahan dengan pemulihan. Uji konflik aktivasi bersamaan, reconnect, autostart dan isolasi di lab. Pisahkan bukti WireGuard di lab dari kompatibilitas Surfshark. Pemakaian bergantian dapat berjalan lebih dulu.
+
+## Tahap 7 · Menu Gum
+
+Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional). Satu branch dan satu PR untuk 7A dan 7B.
+
+- [ ] **7A** · Beranda, koneksi, VPN utama, proxy dan autostart. Pakai kembali `restart`, `label` dan `delete` yang sudah tersedia.
+- [ ] **7B** · Import, Private keys, Exclude dan Diagnostics. Uji navigasi, batal, izin, kondisi sibuk dan JSON tanpa dialog dengan data tiruan. Pertahankan CLI mandiri.
+
+## Tahap 8 · Penyempurnaan opsional
+
+Pilih sesuai kebutuhan nyata. Kandidatnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.
+
 ## Tahap 4 · Exclude App
 
-**Aktif · Satu pekerjaan, satu branch, satu PR.** Ikuti [F08](PRD.md#penerimaan-exclude-app). Versi VPS terakhir menurut pemilik adalah `8c38108`. Jangan mengubah VPS saat mengembangkan fitur.
+Riwayat [F08](PRD.md#penerimaan-exclude-app) · PR #9 dan #10 sudah digabung. Pertahankan batas cakupan yang belum terbukti.
 
 - [ ] **4A · Implementasi.** Pilih aplikasi terinstal lewat CLI yang ada, simpan aturan, lalu buka seperti biasa di XFCE dengan profil bawaan. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Gunakan mekanisme umum tanpa daftar merek. Pakai kembali komponen Direct dan pertahankan aturan lama. [Panduan dan batas peluncuran](EXCLUDE_APP.md)
 - [ ] **4B · Verifikasi.** Uji perubahan secara lokal dan di lab yang ada. Buktikan isolasi dua sesi, DNS, kill switch, pencabutan dan pemulihan dengan proses uji. Gunakan satu kandidat akhir untuk CI dan review. Ulangi hanya bila hasil gagal, ada perubahan terkait atau bukti penting belum tersedia.
@@ -17,7 +43,7 @@
 - [ ] Verifikasi Chrome native lewat menu, desktop, panel dan salinan baru di VM, termasuk isolasi, proses lama dan pemulihan. Periksa kompatibilitas aturan saat upgrade.
 - [ ] Cocokkan seluruh hasil CI dengan kandidat terakhir sebelum merge. Cakupan lain dan jeda pemantau masih terbuka dalam F08.
 
-**Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.
+- [x] Cek pemilik pada `8c38108` · Chrome dari menu XFCE memakai IPv4 asli VPS. [Batas bukti desktop](ROADMAP_VPS.md#10-exclude-aplikasi-ip-dan-subnet)
 
 Jangan membuat tahap terpisah per merek atau cara buka. Laporkan batas nyata dan dampaknya. Jangan mempersempit F08 diam-diam. Setelah kriteria terpenuhi, minta persetujuan merge tanpa audit ulang seluruh proyek.
 
@@ -102,12 +128,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [ ] Tuntaskan penerimaan Exclude App umum lewat [Tahap 4](#tahap-4--exclude-app).
 - [ ] Lengkapi catatan [syarat rilis VPS](PRD.md#keputusan-terpisah) yang belum terbukti. Jangan ulang aktivasi atau menguji gangguan di PC kerja maupun VPS aktif.
 
-**Backlog setelah MVP VPS** · Menu Gum, topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
-
-### Backlog · Satu kunci WireGuard untuk beberapa lokasi
-
-- [ ] Setelah MVP, evaluasi penggunaan satu kunci klien Surfshark untuk profil dengan kunci publik server berbeda. Uji koneksi bergantian dan bersamaan, sambung ulang, isolasi trafik dan IP tiap profil. Cegah dua koneksi bersamaan dengan pasangan identitas klien dan server yang sama. Jangan merekam kunci privat dalam log atau hasil uji.
-- Selama kompatibilitas belum terbukti, pertahankan penolakan kunci duplikat. Pekerjaan ini tidak menghambat [pengujian SOCKS5 di VPS](ROADMAP_VPS.md#06-socks5-dan-1browser).
+**Backlog setelah MVP VPS** · Topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
 
 ## Pengujian manual 1Browser oleh pengguna
 

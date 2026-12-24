@@ -1,4 +1,4 @@
-# VPN Manager · MVP
+# VPN Manager · MVP dan pengembangan setelah rilis
 
 **Tujuan** · Rilis MVP untuk VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Di VPS, pengguna memakai beberapa profil 1Browser lewat dua atau lebih proxy SOCKS5 independen, satu VPN utama untuk sistem dan pengecualian aplikasi, IP atau subnet. SSH dan akses desktop yang dipakai harus tetap tersedia.
 
@@ -66,6 +66,28 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 - Instalasi biasa tidak mengaktifkan layanan boot baru atau mengubah jalur jaringan. Kebocoran, kehilangan akses admin, rahasia terlihat atau status siap yang salah menghalangi rilis terkait.
 - Pengembangan dan rilis terpisah. Gunakan bukti lab yang sesuai dan uji selisih terhadap VPS target. Pengujian browser tidak menghambat pengerjaan VPN. Klaim keamanan 1Browser menunggu [uji pengguna](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
 
-**Ditunda setelah MVP VPS** · Menu Gum, topologi di luar VPS target, konektivitas otomatis bridge baru dan fitur Tailscale di luar kebutuhan akses admin.
+## Pengembangan setelah v1.0.0
+
+Kebutuhan berikut adalah target pengembangan. [Plan](IMPLEMENTATION_PLAN.md#tahap-5--akses-admin-publik) mencatat urutan dan bukti. Instalasi atau update tidak mengaktifkan pengecualian baru.
+
+### F16 · Akses admin publik opsional
+
+- Pertahankan akses SSH dan XRDP lewat Tailscale. Pemilik bisa memilih SSH atau XRDP secara terpisah untuk menjaga jalur balasan koneksi publik yang sudah diizinkan. Awalnya keduanya nonaktif.
+- Bedakan alamat publik dan port yang diteruskan provider dari alamat serta port layanan di VPS. Target awal adalah IPv4 melalui NAT pada VPS yang ada. Dukungan gateway publik langsung tetap di luar cakupan.
+- Hanya balasan koneksi masuk yang cocok dengan layanan, antarmuka dan sumber yang disetujui boleh kembali lewat jalur fisik. Jangan membuka port, mengubah NAT provider, mengizinkan seluruh trafik ke IP admin atau melemahkan firewall pengguna. Trafik umum dan DNS tetap terlindungi.
+- Jika pemetaan atau jalur balik tidak pasti, jelaskan penyebabnya sebelum perubahan. Gunakan pratinjau, konfirmasi pemilik dan pemulihan independen F09–F10. Akses publik tidak menggantikan konsol provider.
+
+### F17 · Kunci dan lokasi WireGuard
+
+- Satu profil memiliki satu referensi kunci klien. Beberapa profil boleh menyimpan referensi yang sama. Kelola tambah, daftar, detail, ubah nama, penetapan dan hapus lewat CLI. Simpan sekali dengan izin khusus root. Identitas tampilan berasal dari public key klien. Tolak penghapusan selama masih dirujuk profil atau pemulihan.
+- Impor otomatis memakai kunci valid dari file. Pakai kembali referensi yang cocok. Bila kosong, hilang atau berisi `<insert_your_private_key_here>`, pengguna memilih sumber kunci. Tolak nilai rusak, duplikat kolom atau pilihan yang bertentangan. Jangan mengubah file sumber. [Alur lengkap](GUM.md#import-profile)
+- Tolak koneksi bersamaan dengan pasangan identitas klien dan server yang sama. Untuk satu kunci klien dan identitas server berbeda, izinkan koneksi bersamaan hanya jika kompatibilitas provider terbukti. Periksa saat koneksi manual, autostart, reconnect dan penggantian tanpa memutus profil lain. Gunakan identitas lengkap, bukan label negara.
+- Ganti lokasi profil tambahan dengan mempertahankan ID, port, autostart, kebijakan reconnect dan pilihan kunci. Pertahankan kondisi offline. Pulihkan konfigurasi sebelumnya jika penggantian gagal. Jaga profil lama dan VPN utama saat migrasi. [Aturan kunci](GUM.md#private-keys)
+
+### F13–F14 · Menu Gum opsional
+
+Gunakan [desain Gum](GUM.md) untuk `vpn menu` di SSH dan XFCE. Pakai operasi serta izin CLI yang sama. CLI dan JSON tetap dapat berjalan tanpa Gum dan tanpa dialog. Tampilkan hanya kemampuan yang tersedia. Keputusan berisiko tetap di tangan pemilik.
+
+**Ditunda setelah MVP VPS** · Topologi di luar VPS target, konektivitas otomatis bridge baru dan fitur Tailscale di luar kebutuhan akses admin.
 
 **Di luar MVP** · Penguncian dan persetujuan IP, pemantauan IP berkala, rotasi, pengecualian domain, peluncuran aplikasi lewat profil VPN tambahan, aturan per kontainer, dashboard baru, SDK browser, sinkronisasi, backup umum dan pembaruan otomatis. Salinan pemulihan transaksi tetap wajib.
