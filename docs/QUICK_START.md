@@ -190,6 +190,8 @@ Untuk instalasi baru, `vpn main vpnmain --dry-run` menampilkan Automatic. Jalank
 
 Automatic memerlukan satu rute default IPv4 yang terverifikasi melalui gateway privat dan alamat lokal yang sudah terpasang di uplink. UDP harus membalas dari alamat dan port lokal yang cocok dengan paket masuk. Layanan UDP pada alamat wildcard perlu mempertahankan alamat tujuan paket saat membalas. Perlindungan DNS tetap memblokir pengecualian ke port tujuan DNS yang dilindungi. IPv6 publik, gateway publik langsung, serta penerusan ke kontainer atau host lain berada di luar cakupan.
 
+Jika alamat lokal berubah dalam subnet uplink yang sama, gunakan kembali pratinjau dan apply mode Automatic dari jalur cadangan untuk memuat alamat baru. Perubahan uplink atau subnet membutuhkan pratinjau aktivasi VPN utama yang baru.
+
 ### Akses admin publik IPv4 opsional
 
 Di mode Restricted, gunakan alamat dan port **listener lokal** serta IPv4 sumber yang terlihat di VPS. Gunakan alamat dan port **publik provider** saat membuka sesi dari klien. Pastikan provider sudah memetakan layanan melalui DNAT dengan alamat sumber klien tetap terlihat di VPS.

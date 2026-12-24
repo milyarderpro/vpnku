@@ -15,9 +15,9 @@
 
 ### 5C · Balasan publik otomatis
 
-- [ ] Tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional), pratinjau dan pemulihan dalam transaksi VPN utama, serta penolakan jalur yang belum terverifikasi. [Panduan CLI](QUICK_START.md#public-access-untuk-ipv4)
-- [ ] Lab NAT · TCP dan UDP ke layanan selain SSH dari dua alamat klien. Periksa egress koneksi baru ke IP klien yang sama, firewall pengguna, DNS, kill switch, Direct, SOCKS5 dan rollback saat tunnel aktif, putus, dan tersambung kembali.
-- [ ] VM · Upgrade aktif dengan izin 5B, akses SSH dan XRDP, mesh Tailscale lab, SOCKS5, dan Public Access saat boot serta setelah reconnect.
+- [x] Tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional), pratinjau dan pemulihan dalam transaksi VPN utama, serta penolakan jalur yang belum terverifikasi. Installer membuktikan default Automatic pada pemasangan baru. [Panduan CLI](QUICK_START.md#public-access-untuk-ipv4) · [Unit dan installer](https://github.com/milyarderpro/vpnku/actions/runs/51548951151)
+- [x] Lab NAT · Dua alamat klien berhasil memakai TCP dan UDP di port selain SSH. Penghitung paket membuktikan koneksi baru ke IP klien yang sama lewat tunnel saat aktif dan terblokir saat tunnel putus. Firewall pengguna, DNS, kill switch, Direct, SOCKS5, reconnect dan rollback lulus. [CI kernel](https://github.com/milyarderpro/vpnku/actions/runs/51548951151/job/159315957648)
+- [x] VM · Upgrade aktif dari `5ad0d17` mempertahankan mode Restricted dan kedua izin lama. Setelah Automatic dikonfirmasi, SSH dan XRDP publik, mesh Tailscale lab, SOCKS5, reconnect, dan boot dengan tunnel mati lulus. [CI VM Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51548737026/job/159315230653)
 
 ## Tahap 6 · Profil dan kunci
 
