@@ -58,11 +58,19 @@ def unpack(release):
             if (not path.parts or ".." in path.parts
                     or path.parts[0] not in {"docs", "scripts", "src", "systemd"}):
                 raise ValueError("Invalid path")
-        package.extractall()
-    for name in ("scripts/install.sh", "scripts/uninstall.sh", "scripts/vpn",
-                 "docs/install.sh", "src/vpn_manager/cli.py", "systemd/nsswitch.conf"):
-        if not Path(name).is_file():
+        manifest = "scripts/release-files.txt"
+        required = set(package.read(manifest).decode("utf-8").splitlines())
+        essential = {"scripts/install.sh", "scripts/uninstall.sh", "scripts/vpn",
+                     "scripts/vpn-manager-admin", "scripts/vpn-manager-worker",
+                     "docs/install.sh", "src/vpn_manager/cli.py", "systemd/nsswitch.conf",
+                     "systemd/vpn-manager-recovery-boot.service"}
+        files = [item for item in package.infolist() if not item.is_dir()]
+        expected = required | {manifest}
+        if (not essential <= required or len(files) != len(expected)
+                or {item.filename for item in files} != expected
+                or any(not item.file_size for item in files)):
             raise ValueError("Incomplete package")
+        package.extractall()
     Path("RELEASE").write_text(tag + "\n")
     print(f"VPN Manager {tag} · SHA-256 OK")
 
@@ -88,6 +96,10 @@ for pkg in python3-rich iproute2 wireguard-tools nftables microsocks; do
     fi
 done
 if (( ${#missing[@]} )); then
+    if [[ -e /usr/local/bin/vpn ]]; then
+        echo "Update dihentikan. Periksa dependensi yang kurang: ${missing[*]}" >&2
+        exit 1
+    fi
     sudo apt-get update
     sudo apt-get install --no-remove --no-install-recommends "${missing[@]}" </dev/tty
 fi

@@ -9,12 +9,12 @@ VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi,
 Gunakan akun pemilik dengan akses sudo, Python 3, curl dan systemd. Jalankan tanpa sudo.
 
 ```bash
-curl -fsSL https://milyarderpro.github.io/vpnku/install.sh | bash
+(set -o pipefail; curl -q -fsSL --proto =https https://milyarderpro.github.io/vpnku/install.sh | bash)
 ```
 
 Perintah ini membutuhkan [rilis stabil](https://github.com/milyarderpro/vpnku/releases/latest) dengan paket `vpn-manager.zip`. Sebelum rilis pertama, gunakan [instalasi dari source](docs/QUICK_START.md#1-pasang-di-ubuntu-2404).
 
-Installer memeriksa SHA-256 paket dari GitHub, meminta persetujuan APT jika ada dependensi yang kurang, lalu menjalankan `vpn doctor`. VPN utama tetap perlu diaktifkan sendiri. Gunakan perintah ini hanya jika kamu mempercayai situs dan penerbit paket.
+Installer memeriksa SHA-256 dan kelengkapan paket, memasang dependensi yang kurang melalui APT pada instalasi baru, lalu menjalankan `vpn doctor`. Jika dependensi kurang saat update, proses berhenti sebelum mengubah sistem. VPN utama tetap perlu diaktifkan sendiri. Gunakan perintah ini hanya jika kamu mempercayai situs dan penerbit paket.
 
 ## Mulai pakai
 

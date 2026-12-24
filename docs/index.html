@@ -44,8 +44,8 @@ article{scroll-margin-top:calc(var(--h) + 38px)}
 </blockquote>
 <h2>2. Instal rilis stabil</h2>
 <p>Gunakan akun pemilik tanpa sudo. Pastikan curl dan Python 3 tersedia. Jalankan hanya jika kamu mempercayai situs dan penerbit paket.</p>
-<pre><code>curl -fsSL https://milyarderpro.github.io/vpnku/install.sh | bash</code></pre>
-<p>Installer memeriksa SHA-256 paket ZIP dari GitHub, menawarkan pemasangan dependensi yang kurang dan menjalankan <code>vpn doctor</code>. Jika belum ada rilis stabil, ikuti <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md">instalasi dari source</a>.</p>
+<pre><code>(set -o pipefail; curl -q -fsSL --proto =https https://milyarderpro.github.io/vpnku/install.sh | bash)</code></pre>
+<p>Installer memeriksa SHA-256 dan kelengkapan ZIP, memasang dependensi yang kurang pada instalasi baru dan menjalankan <code>vpn doctor</code>. Jika belum ada rilis stabil, ikuti <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md">instalasi dari source</a>.</p>
 <p>Installer meminta sudo sendiri. Periksa paket yang dilaporkan kurang. Setelah instalasi, jalankan <code>vpn</code> sebagai pemilik tanpa sudo. Koneksi VPN dan autostart belum diaktifkan.</p>
 <p><a href="#file">Siapkan file WireGuard →</a></p>
 </article>
@@ -652,7 +652,7 @@ vpn check --duplicates</code></pre>
 <h2>Tahap sebelumnya</h2>
 <p><a href="https://github.com/milyarderpro/vpnku/pull/8">PR 8</a> menambahkan Chrome native dalam mode sekali pakai. <a href="https://github.com/milyarderpro/vpnku/pull/7">PR 7</a> mencakup jalur VPN utama dan pemulihan di VPS.</p>
 <h2>Tentang dokumentasi</h2>
-<p>Panduan ini tersedia offline untuk commit d1f1d7c. Tautan ke <a href="https://github.com/milyarderpro/vpnku/tree/d1f1d7c">kode sumber</a> dan <a href="https://github.com/milyarderpro/vpnku/blob/d1f1d7c/docs/QUICK_START.md">panduan proyek</a> memerlukan internet. Dokumen ini tidak membaca status server atau menjalankan perintah.</p>
+<p>Panduan ini tersedia offline. Installer satu perintah memerlukan rilis stabil dengan paket ZIP. Tautan ke <a href="https://github.com/milyarderpro/vpnku/tree/main">kode sumber</a> dan <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md">panduan proyek</a> memerlukan internet. Dokumen ini tidak membaca status server atau menjalankan perintah.</p>
 </article>
 <footer></footer></main>
 <template id="cover"><section class="cover"><svg viewBox="0 0 400 300" class="art" aria-hidden="true" fill="none">

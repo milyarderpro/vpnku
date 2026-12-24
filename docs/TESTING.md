@@ -276,7 +276,7 @@ Di VM Ubuntu 24.04 dengan UFW nonaktif, `tests/vm/chrome_probe.py` memeriksa ent
 
 ## Paket rilis stabil
 
-Siapkan ZIP dari commit rilis yang sudah lulus CI. Dari checkout bersih commit tersebut, jalankan perintah berikut.
+Pastikan `scripts/release-files.txt` mencantumkan semua file paket selain daftar itu sendiri. Sesuaikan saat menambah atau menghapus file dan jalankan tes unit. Siapkan ZIP dari commit rilis yang sudah lulus CI. Dari checkout bersih commit tersebut, jalankan perintah berikut.
 
 ```bash
 git archive --format=zip -o vpn-manager.zip HEAD docs/install.sh scripts src systemd

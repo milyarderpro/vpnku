@@ -16,7 +16,10 @@ CURL
 chmod 755 fixture-curl
 chmod 644 release.json vpn-manager.zip
 mount --bind "$PWD/fixture-curl" /usr/bin/curl
-runuser -u ubuntu -- bash < docs/install.sh
+# A fresh host lacks the SOCKS5 package. Supply a real terminal for APT.
+test ! -x /usr/bin/microsocks
+printf 'Y\n' | runuser -u ubuntu -- script -qec 'bash < docs/install.sh' /dev/null
+test -x /usr/bin/microsocks
 grep -qx v1.0.0 /usr/local/lib/vpn-manager/RELEASE
 cp /etc/vpn-manager/settings.json owner-before
 runuser -u ubuntu -- /usr/local/bin/vpn update

@@ -25,12 +25,13 @@ class ReleaseTests(unittest.TestCase):
         self.release = {"tag_name": "v1.0.0", "draft": False, "prerelease": False,
                         "assets": [self.asset]}
 
-    def archive(self, extra=None):
+    def archive(self, extra=None, omit=None):
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w") as package:
-            for name in ("scripts/install.sh", "scripts/uninstall.sh", "scripts/vpn",
-                         "docs/install.sh", "src/vpn_manager/cli.py", "systemd/nsswitch.conf"):
-                package.write(ROOT / name, name)
+            manifest = "scripts/release-files.txt"
+            for name in [manifest, *(ROOT / manifest).read_text().splitlines()]:
+                if name != omit:
+                    package.write(ROOT / name, name)
             if extra:
                 package.writestr(extra, "invalid")
         return output.getvalue()
@@ -59,6 +60,23 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.fetch()
             self.assertFalse(list(self.work.iterdir()))
+
+    def test_incomplete_release_with_matching_digest(self):
+        for name in ("scripts/vpn-manager-worker", "scripts/vpn-manager-admin",
+                     "systemd/vpn-manager-recovery-boot.service", "src/vpn_manager/config.py"):
+            with self.subTest(name=name):
+                self.data = self.archive(omit=name)
+                self.asset["digest"] = self.digest()
+                with self.assertRaises(SystemExit):
+                    self.fetch()
+                self.assertFalse(list(self.work.iterdir()))
+
+    def test_manifest_covers_runtime(self):
+        files = {"docs/install.sh"}
+        for pattern in ("scripts/*", "src/vpn_manager/**/*.py", "systemd/*"):
+            files.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern) if p.is_file())
+        files.remove("scripts/release-files.txt")
+        self.assertEqual(files, set((ROOT / "scripts/release-files.txt").read_text().splitlines()))
 
     def test_unsafe_archive(self):
         self.data = self.archive("scripts/../other")
