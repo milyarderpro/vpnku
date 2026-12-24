@@ -1,8 +1,8 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · VPN Manager `d605dfe` dan Gum 0.17.0 terpasang. Tiga profil online dan mode Automatic tetap aktif. Empat file `.conf` sudah dipindahkan ke `~/VPN-Manager/configs/` dan siap diimpor.
+**Status VPS** · VPN Manager `d605dfe` dan Gum 0.17.0 terpasang. Mode Automatic tetap aktif. Setelah impor, tiga dari empat profil online.
 
-**[Beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) terverifikasi di VPS.** Pemilik sudah membuka [menu interaktif](QUICK_START.md#menu-interaktif). Hasil penggunaan masing-masing submenu belum dilaporkan.
+**[Beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) terverifikasi di VPS.** Pemilik sudah membuka [menu interaktif](QUICK_START.md#menu-interaktif). Pemilih file menampilkan subfolder USA. Impor `sg-sng.conf` memakai private key dari file secara otomatis. Profil `vpn03` tersimpan offline dengan port SOCKS5 1083 dan referensi key tersendiri.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
