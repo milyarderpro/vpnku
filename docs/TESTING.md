@@ -341,6 +341,18 @@ Pada 10 dan 50 profil tiruan, satu pemeriksaan sengaja ditahan. Sebelum perubaha
 
 Empat bacaan jurnal tiruan masing-masing 50 ms memerlukan sekitar 203 ms berurutan dan 58 ms paralel di Cloud. `test_output.py` menguji tumpang tindih tanpa mengandalkan perbandingan waktu. Hasil ini tidak mengukur kecepatan disk VPS, menu lengkap atau kapasitas tunnel nyata.
 
+## Ruff Tahap 8B
+
+Pasang Ruff 0.17.8 di virtualenv pengembangan, lalu jalankan dari root repo.
+
+```bash
+python -m pip install ruff==0.17.8
+ruff check .
+ruff format --check .
+```
+
+Workflow Ruff menjalankan dua pemeriksaan yang sama pada PR dan push ke `main` dengan konfigurasi repo.
+
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 
 - Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.

@@ -1,0 +1,29 @@
+name: Ruff
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ruff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Ruff
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ruff"
+          "$RUNNER_TEMP/ruff/bin/python" -m pip install --disable-pip-version-check ruff==0.17.8
+
+      - name: Check lint
+        run: '"$RUNNER_TEMP/ruff/bin/ruff" check .'
+
+      - name: Check formatting
+        run: '"$RUNNER_TEMP/ruff/bin/ruff" format --check .'
