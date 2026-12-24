@@ -2,7 +2,7 @@
 
 **Status VPS** · VPN Manager `d605dfe` dan Gum 0.17.0 terpasang. Tiga profil online dan mode Automatic tetap aktif. Empat file `.conf` sudah dipindahkan ke `~/VPN-Manager/configs/` dan siap diimpor.
 
-**Langkah VPS berikutnya** · Jalankan [menu interaktif](QUICK_START.md#menu-interaktif) sebagai pemilik untuk memeriksa [beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum).
+**[Beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) terverifikasi di VPS.** Pemilik sudah membuka [menu interaktif](QUICK_START.md#menu-interaktif). Hasil penggunaan masing-masing submenu belum dilaporkan.
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 
