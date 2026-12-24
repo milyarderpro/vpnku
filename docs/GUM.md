@@ -343,7 +343,7 @@ Tampilkan alasan singkat dan langkah berikutnya. Gunakan log tersaring untuk det
 
 | Kondisi | Contoh pesan | Tindakan |
 |---|---|---|
-| Sibuk, kode 4 | VPN busy. | Tunggu perubahan yang sedang berjalan, lalu pilih Refresh. |
+| Sibuk, kode 4 | VPN busy. | Saat membuka detail, membaca log atau memilih Connect pada profil tambahan, menu menunggu kunci awal hingga 3 detik. Jika muncul **Request not started**, pilih Refresh dan periksa status sebelum mencoba lagi. Aplikasi tidak mengulang aktivasi. |
 | Port terpakai | Port 1081 is used by vpn01. | Tawarkan port bebas, input lain atau Cancel. |
 | Konfigurasi tidak valid | Missing server public key. | Pilih file lain atau batal. |
 | Key duplikat | Key already saved as surf01. | Gunakan referensi yang ada. |

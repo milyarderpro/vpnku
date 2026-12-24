@@ -333,6 +333,8 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 
 ## Pemantauan dan log Tahap 8A
 
+Regresi `test_profile_wait.py` memakai kunci berkas sementara. Sebelum perbaikan, detail dan Connect langsung gagal saat kunci bentrok. Dalam uji terpisah di Cloud dengan operasi tiruan, pelepasan setelah 250 ms dan 450 ms menghasilkan satu pembacaan dan satu aktivasi masing-masing. Saat kunci ditahan 3,15 detik, Connect berhenti sekitar 3 detik tanpa memulai aktivasi. Konflik key setelah operasi dimulai tidak memicu percobaan ulang. Pemegang kunci saat insiden VPS belum diketahui.
+
 Pada 10 dan 50 profil tiruan, satu pemeriksaan sengaja ditahan. Sebelum perubahan, 100 dari 100 percobaan mengambil kunci baca gagal di tiap skenario. Setelah perubahan, semuanya berhasil dan pemeriksaan profil lain selesai dengan delapan pekerja simulasi. Regresi ada di `test_automatic.py`. Operasi tulis tetap bisa sibuk. Jika monitor mendeteksi gangguan, pemeriksaan kedua di bawah kunci eksklusif dapat menambah waktu tunggu.
 
 Empat bacaan jurnal tiruan masing-masing 50 ms memerlukan sekitar 203 ms berurutan dan 58 ms paralel di Cloud. `test_output.py` menguji tumpang tindih tanpa mengandalkan perbandingan waktu. Hasil ini tidak mengukur kecepatan disk VPS, menu lengkap atau kapasitas tunnel nyata.

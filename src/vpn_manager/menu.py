@@ -198,6 +198,7 @@ class Menu:
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
             role = "main" if main else "profile"
+            self.ui.draw(title(f"Loading profile · {name}…"))
             config = self.request("menu-data", role, "info", name)
             while not self.dirty:
                 action = self.profile_choice(row, config, main, selected)

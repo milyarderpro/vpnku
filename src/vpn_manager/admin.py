@@ -327,7 +327,14 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
     if not preview:
         config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
-    with config.change_lock(config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview):
+    role = getattr(options, "menu_role", None)
+    wait = (role in {"profile", "main"} and action in {"info", "logs"}) or (
+        role == "profile" and action == "up"
+    )
+    with config.change_lock(
+        config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview,
+        wait_seconds=3 if wait else 0,
+    ):
         if action in CHANGE_ACTIONS:
             report = _change(action, options, store, data, new_key)
             main = report.get("main_vpn")
