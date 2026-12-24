@@ -242,7 +242,7 @@ def restore(snapshot: dict[str, Any]) -> None:
     possible = replace(state.guard, destinations=after.destinations())
     if launch and installed:
         guard = replace(guard, apps=tuple(name for name in guard.apps if name != launch))
-        possible = replace(possible, apps=tuple(sorted(set((*possible.apps, launch)))))
+        possible = replace(possible, apps=tuple(sorted({*possible.apps, launch})))
     elif launch:
         if state.guard.app not in {None, launch}:
             raise VpnError("Unexpected Direct session during recovery.")

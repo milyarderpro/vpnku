@@ -14,6 +14,7 @@ import termios
 import time
 import unittest
 from types import TracebackType
+from typing import Self
 
 ANSI = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|[=>78])")
 
@@ -32,7 +33,7 @@ class GumSession:
         self.transcript = bytearray()
         self.cursor = 0
 
-    def __enter__(self) -> "GumSession":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(

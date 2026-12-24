@@ -2,13 +2,12 @@
 import hashlib
 import io
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOTSTRAP = (ROOT / "docs/install.sh").read_text()
@@ -44,7 +43,8 @@ class ReleaseTests(unittest.TestCase):
         with contextlib.chdir(self.work), patch(
             "subprocess.check_output", side_effect=[json.dumps(self.release), self.data]
         ) as curl:
-            exec(compile(FETCH, "docs/install.sh", "exec"), {})
+            # The local bootstrap script is tested with downloads mocked.
+            exec(compile(FETCH, "docs/install.sh", "exec"), {})  # noqa: S102
         return curl
 
     def test_verified_package(self):
@@ -100,7 +100,8 @@ class ReleaseTests(unittest.TestCase):
                     patch("os.geteuid", return_value=1000), patch("sys.stdin.isatty", return_value=True), \
                     patch("builtins.input", return_value=answer), patch("os.execv", side_effect=SystemExit) as run:
                 with self.assertRaises(SystemExit):
-                    exec(compile(wrapper, "vpn", "exec"), {})
+                    # Run the local wrapper while intercepting installer calls.
+                    exec(compile(wrapper, "vpn", "exec"), {})  # noqa: S102
                 if expected:
                     run.assert_called_once_with("/bin/bash", ["bash", f"/usr/local/lib/vpn-manager/{expected}.sh"])
                 else:

@@ -10,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import DISPLAY_FLAGS, PROFILE_CHANGES, SESSION_KEYS, parse_arguments, parser
+from vpn_manager.arguments import (
+    DISPLAY_FLAGS,
+    PROFILE_CHANGES,
+    SESSION_KEYS,
+    parse_arguments,
+    parser,
+)
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import desktop_apps, xfce_shortcuts
 from vpn_manager.linux.commands import run

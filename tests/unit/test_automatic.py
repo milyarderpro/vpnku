@@ -84,9 +84,12 @@ class AutomaticTests(unittest.TestCase):
         automatic.begin(self.profile, "profile")
 
         def healthy(profile):
-            with config.change_lock(config.LOCK_FILE, shared=True):
-                with self.assertRaises(BusyError), config.change_lock(config.LOCK_FILE):
-                    self.fail("Writer entered during observation")
+            with (
+                config.change_lock(config.LOCK_FILE, shared=True),
+                self.assertRaises(BusyError),
+                config.change_lock(config.LOCK_FILE),
+            ):
+                self.fail("Writer entered during observation")
             return True
 
         self.healthy.side_effect = healthy

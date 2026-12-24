@@ -9,7 +9,13 @@ from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.linux import main_guard, namespace, systemd, wireguard
 from vpn_manager.linux.commands import run
 from vpn_manager.services import proxy
-from vpn_manager.services.profiles import PROFILE_NAME, RESOURCE_PREFIX, Profile, ProfileStore, resource_name
+from vpn_manager.services.profiles import (
+    PROFILE_NAME,
+    RESOURCE_PREFIX,
+    Profile,
+    ProfileStore,
+    resource_name,
+)
 from vpn_manager.wg_config import parse_wireguard
 
 
@@ -211,9 +217,13 @@ def prepare_replacement(store: ProfileStore, candidate: Profile) -> ReplacementS
     proxy_state = None
     if candidate.port is not None:
         proxy_state = systemd.service_state(proxy.proxy_units(candidate.name)[0])
-    if active and requested and proxy_state is not None:
-        if proxy_state not in {"active", "inactive", "failed"}:
-            raise BusyError("The proxy service is changing state. Retry after it settles.")
+    if (
+        active
+        and requested
+        and proxy_state is not None
+        and proxy_state not in {"active", "inactive", "failed"}
+    ):
+        raise BusyError("The proxy service is changing state. Retry after it settles.")
     if active:
         check_key_available(candidate)
     return ReplacementState(state, proxy_state, requested)

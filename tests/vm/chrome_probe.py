@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from vpn_manager import config
@@ -331,7 +332,7 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
             group = (process / "cgroup").read_text().strip().split("::")[-1]
             tasks = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.procs"
-            wait_for(lambda: sandboxed(browser_pid, tasks), f"Missing sandbox via {route}")
+            wait_for(partial(sandboxed, browser_pid, tasks), f"Missing sandbox via {route}")
             lab.verify_proxies()
             assert lab.command("curl", "-fsS", "https://api.ipify.org/").stdout.strip() == "8.8.4.4"
             lab.close(window)

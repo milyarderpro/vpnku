@@ -198,36 +198,38 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
     """Build a hypothetical impact report. All observations are local and read-only."""
     from vpn_manager.services import main_vpn
 
-    with config.change_lock(config.LOCK_FILE, shared=True, create=False):
-        with recovery.preview_guard() as recovery_marker:
-            if recovery_marker:
-                raise BusyError("A recovery journal or test marker exists. Review local recovery.")
-            main_vpn.require_unconfigured()
-            profile = candidate(name, store)
-            profiles = store.list()
-            rules = exclusions.load()
-            host = inspect(profile, preview=True)
-            if host.links is not None and resource_name(profile.name) in host.links:
-                raise VpnError("The selected profile interface name is already in use.")
-            checks = host.checks.copy()
-            reasons = blockers(checks)
-            public_mode = config.public_access_default() or "disabled"
-            prerequisites = {
-                "recovery_boot": systemd.require_main_boot_guard,
-                "dns_stub": require_resolved_stub,
-                "proxy_transport": lambda: verify_proxy_transport(profiles),
-                "private_key": lambda: connections.check_key_available(profile, main=True),
-            }
-            if checks["host_routes"] == "standard":
-                prerequisites["guard"] = lambda: prepare_guard(profile, host)
-            for check, observe in prerequisites.items():
-                try:
-                    observe()
-                except VpnError as error:
-                    checks[check] = "blocked"
-                    reasons.append({"check": check, "state": "blocked", "message": str(error)})
-                else:
-                    checks[check] = "ready"
+    with (
+        config.change_lock(config.LOCK_FILE, shared=True, create=False),
+        recovery.preview_guard() as recovery_marker,
+    ):
+        if recovery_marker:
+            raise BusyError("A recovery journal or test marker exists. Review local recovery.")
+        main_vpn.require_unconfigured()
+        profile = candidate(name, store)
+        profiles = store.list()
+        rules = exclusions.load()
+        host = inspect(profile, preview=True)
+        if host.links is not None and resource_name(profile.name) in host.links:
+            raise VpnError("The selected profile interface name is already in use.")
+        checks = host.checks.copy()
+        reasons = blockers(checks)
+        public_mode = config.public_access_default() or "disabled"
+        prerequisites = {
+            "recovery_boot": systemd.require_main_boot_guard,
+            "dns_stub": require_resolved_stub,
+            "proxy_transport": lambda: verify_proxy_transport(profiles),
+            "private_key": lambda: connections.check_key_available(profile, main=True),
+        }
+        if checks["host_routes"] == "standard":
+            prerequisites["guard"] = lambda: prepare_guard(profile, host)
+        for check, observe in prerequisites.items():
+            try:
+                observe()
+            except VpnError as error:
+                checks[check] = "blocked"
+                reasons.append({"check": check, "state": "blocked", "message": str(error)})
+            else:
+                checks[check] = "ready"
     warning = public_access_warning(public_mode)
     endpoint = profile.wireguard.endpoint_host
     if checks["endpoint"] == "hostname":

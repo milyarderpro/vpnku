@@ -9,7 +9,14 @@ from typing import Any
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import direct, main_guard, main_network, probes, systemd, wireguard
-from vpn_manager.services import automatic, connections, exclusions, main_preview, public_admin, recovery
+from vpn_manager.services import (
+    automatic,
+    connections,
+    exclusions,
+    main_preview,
+    public_admin,
+    recovery,
+)
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,

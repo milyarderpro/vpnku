@@ -11,7 +11,7 @@ from unittest.mock import patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import BusyError
 from vpn_manager.services import automatic, connections, main_vpn, proxy
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard

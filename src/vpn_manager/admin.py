@@ -6,7 +6,11 @@ from typing import Any
 
 from vpn_manager import config
 from vpn_manager.arguments import (
-    APP_REQUEST_LIMIT, PROFILE_CHANGES, SESSION_KEYS, SESSION_LIMIT, parse_arguments,
+    APP_REQUEST_LIMIT,
+    PROFILE_CHANGES,
+    SESSION_KEYS,
+    SESSION_LIMIT,
+    parse_arguments,
 )
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import main_guard, systemd
@@ -79,16 +83,17 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         "info", "rename", "delete",
     }:
         options.expected_key = expected_key
-    elif role == "exclude" and options.command == "exclude" and options.exclude_action in {
+    # Keep menu authorization explicit for each role's command allowlist.
+    elif role == "exclude" and options.command == "exclude" and options.exclude_action in {  # noqa: SIM114
         "add", "enable", "disable", "remove",
     }:
         pass
-    elif role == "report" and (
+    elif role == "report" and (  # noqa: SIM114
         options.command in {"status", "check", "list"}
         or (options.command == "proxy" and options.proxy_action == "list")
     ):
         pass
-    elif role in {"main", "profile"} and options.command in shared:
+    elif role in {"main", "profile"} and options.command in shared:  # noqa: SIM114
         pass
     elif role == "profile" and (options.command in {"delete", "label"} | PROFILE_CHANGES or (
         options.command == "proxy" and options.proxy_action in {"add", "start", "stop"}

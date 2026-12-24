@@ -15,9 +15,9 @@ def exclusions(ui: Terminal, request: Request, change: Request) -> None:
         report = request("exclude", "list")
         rules = {str(rule["id"]): rule for rule in report["exclusions"]}
         ui.draw(title("EXCLUDE"), report["warning"], *(["No rules"] if not rules else []))
-        choices = [(identifier,
+        choices = [(identifier, (
                     f"{identifier}  {KINDS[rule['type']]}  {_target(rule, apps)}  "
-                    f"·  {_status(rule)}") for identifier, rule in rules.items()]
+                    f"·  {_status(rule)}")) for identifier, rule in rules.items()]
         action = ui.choose([*choices, (":app", "+ Add application"), (":ip", "+ Add IP address"),
                             (":subnet", "+ Add subnet"), (":back", "Back")],
                            search=len(choices) > 10)

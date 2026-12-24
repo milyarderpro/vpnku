@@ -14,7 +14,7 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.arguments import parse_arguments
-from vpn_manager.errors import BusyError, InputError, VpnError
+from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.services import automatic, connections, main_vpn
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
@@ -229,9 +229,11 @@ class PrivateKeyTests(unittest.TestCase):
             sources[path] = path.read_bytes()
         self.assertIsNone(self.store.get("first").key_id)
         for dependency in ("write_file", "exchange_directories"):
-            with patch.object(config, dependency, side_effect=VpnError("write failed")):
-                with self.assertRaisesRegex(VpnError, "write failed"):
-                    self.store.migrate()
+            with (
+                patch.object(config, dependency, side_effect=VpnError("write failed")),
+                self.assertRaisesRegex(VpnError, "write failed"),
+            ):
+                self.store.migrate()
             self.assertEqual({path: path.read_bytes() for path in sources}, sources)
             self.assertEqual(self.store.keys.list(), [])
         self.store.migrate()
@@ -285,9 +287,11 @@ class SharedKeyActivationTests(unittest.TestCase):
     def test_main_device_conflicts_with_isolated_profile(self):
         response = f"{main_vpn.main_guard.DEVICE}\t{self.profile.key_id}\n".encode()
         self.command.side_effect = lambda args, **kwargs: CompletedProcess(args, 0, stdout=response)
-        with patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="primary")):
-            with self.assertRaisesRegex(BusyError, "primary"):
-                connections.check_key_available(self.profile)
+        with (
+            patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="primary")),
+            self.assertRaisesRegex(BusyError, "primary"),
+        ):
+            connections.check_key_available(self.profile)
 
     def test_manual_autostart_and_reconnect_leave_other_services_alone(self):
         options = parse_arguments(["restart", "office"])

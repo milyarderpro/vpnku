@@ -4,9 +4,9 @@ import json
 import os
 import subprocess
 import time
+from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Callable
 
 from kernel_isolation import cleanup_child
 
@@ -23,7 +23,8 @@ def start(stack: ExitStack, ssh: Callable[..., str]) -> None:
     if resolver.is_relative_to("/run") and not resolver.exists():
         resolver.parent.mkdir(parents=True, exist_ok=True)
         resolver.write_text("nameserver 127.0.0.1\n")
-    log = stack.enter_context(Path("peer.log").open("w"))
+    # The lab's stack stops both children before closing their log.
+    log = stack.enter_context(Path("peer.log").open("w"))  # noqa: SIM115
     for program in (["./headscale", "-c", "config.yaml", "serve"],
                     ["./tailscaled", "--socket=/run/lab.sock", "--statedir=/run/client",
                      "--no-logs-no-support", "--port=41641"]):

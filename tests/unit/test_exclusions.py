@@ -212,10 +212,10 @@ class DirectTests(unittest.TestCase):
             patch.object(namespace, "namespace_exists", return_value=True),
             patch.object(direct.probes, "verify_direct"),
             patch.object(direct, "run", side_effect=VpnError("launch stopped")),
+            self.assertRaisesRegex(VpnError, "launch stopped"),
         ):
-            with self.assertRaisesRegex(VpnError, "launch stopped"):
-                direct.launch(name, 1000, "lab.desktop", direct.Desktop(()),
-                              command=["/usr/bin/true", "private argument"])
+            direct.launch(name, 1000, "lab.desktop", direct.Desktop(()),
+                          command=["/usr/bin/true", "private argument"])
         self.assertEqual(launch_file.read_bytes(), b"")
         with patch.object(systemd, "service_state", return_value="inactive"):
             direct.stop(name, installed=True)
