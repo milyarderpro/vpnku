@@ -1,8 +1,8 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · Pemilik memasang `fb376ac` dan memverifikasi [migrasi Tahap 6](IMPLEMENTATION_PLAN.md#tahap-6--profil-dan-kunci). Tiga profil online, kedua proxy aktif dan Public Access tetap Automatic. Tidak perlu mengulang aktivasi.
+**Status VPS** · VPN Manager `d605dfe` dan Gum 0.17.0 terpasang. Tiga profil online dan mode Automatic tetap aktif. Empat file `.conf` sudah dipindahkan ke `~/VPN-Manager/configs/` dan siap diimpor.
 
-**Langkah VPS berikutnya** · Perbarui VPN Manager dari `main`, pasang [Gum](QUICK_START.md#menu-interaktif) dan periksa [Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum).
+**Langkah VPS berikutnya** · Jalankan [menu interaktif](QUICK_START.md#menu-interaktif) sebagai pemilik untuk memeriksa [beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum).
 
 Gunakan checklist ini untuk mengikuti pemasangan dan penggunaan di VPS. Nomor 01–11 menunjukkan urutan pekerjaan pengguna. [Plan implementasi](IMPLEMENTATION_PLAN.md) mencatat pengembangan kode dan bukti teknis.
 

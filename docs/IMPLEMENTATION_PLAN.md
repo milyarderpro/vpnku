@@ -44,7 +44,8 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
   - [x] Uji navigasi, batal, izin, kondisi sibuk, input rahasia, pemulihan, JSON v1 tanpa dialog dan kelengkapan paket. Tambahkan bukti Gum di pseudo-terminal dan CI terisolasi.
 
 - [x] **Review dan merge** · [PR #15](https://github.com/milyarderpro/vpnku/pull/15) masuk ke `main` pada `b4e55b1`. [CI](https://github.com/milyarderpro/vpnku/actions/runs/51591814379) untuk `746ac41` lulus uji installer dan kernel. Dari 241 tes unit, 238 lulus dan 3 tes Gum dilewati di CI. Implementer melaporkan seluruh 241 tes lulus secara lokal.
-- [ ] **VPS** · Periksa `vpn list`, `vpn status --host-ip` dan tampilan beranda `vpn menu` setelah pembaruan.
+- [x] **Instalasi VPS** · Pemilik memasang `d605dfe` dan Gum 0.17.0. `vpn list` menampilkan ketiga tunnel Active termasuk VPN utama. `vpn status --host-ip` memverifikasi VPN utama, perlindungan aktif, mode Automatic, tiga profil online, DNS OK dan IP berbeda.
+- [ ] **Beranda VPS** · Periksa tampilan `vpn menu` di terminal pemilik.
 
 ## Tahap 8 · Penyempurnaan opsional
 
