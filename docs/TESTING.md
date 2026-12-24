@@ -295,7 +295,7 @@ Cocokkan port publik ke port internal di panel provider. Jalankan blok ini dari 
 )
 ```
 
-Gunakan waktu percobaan untuk mengenali paket dari klien. SYN yang tidak terlihat pada uplink mengarahkan pemeriksaan ke pemetaan atau filter di hulu. Jika SYN terlihat, cocokkan alamat sumber, tujuan dan port dengan pemetaan, listener serta aturan input. SYN-ACK lewat `vpmmain0` menunjukkan jalur balasan mengikuti VPN. SYN-ACK keluar lewat uplink mengarahkan pemeriksaan ke NAT balik atau filter di hulu. Cukup catat port, arah, antarmuka dan hasil. Samarkan alamat publik di laporan.
+`ip route get` menunjukkan jalur trafik biasa. Gunakan waktu percobaan dan SYN-ACK pada tangkapan untuk menentukan jalur balasan admin. SYN yang tidak terlihat pada uplink mengarahkan pemeriksaan ke pemetaan atau filter di hulu. Jika SYN terlihat, cocokkan alamat sumber, tujuan dan port dengan pemetaan, listener serta aturan input. SYN-ACK lewat `vpmmain0` menunjukkan jalur balasan mengikuti VPN. SYN-ACK keluar lewat uplink mengarahkan pemeriksaan ke NAT balik atau filter di hulu. Cukup catat port, arah, antarmuka dan hasil. Samarkan alamat publik di laporan.
 
 ## F08 · Salinan XFCE
 

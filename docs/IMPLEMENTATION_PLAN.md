@@ -9,8 +9,9 @@
 **F16.** Di VM lab, DNAT meneruskan port publik 38043/43890 ke listener 22/3389. Kedua port dapat dicapai sebelum VPN aktif. Saat VPN aktif, paket masuk tetap sampai dan balasan menuju WireGuard. [Bukti diagnosis lab](https://github.com/milyarderpro/vpnku/actions/runs/51533778982/job/159266098755)
 
 - [x] **5A · Diagnosis lab.** Reproduksi jalur balasan SSH dan XRDP melalui DNAT di VM Ubuntu 24.04. Di produksi, port SSH internal, pemetaan XRDP, serta jalur paket pada VPS masih perlu diperiksa baca-saja. [F16](PRD.md#f16--akses-admin-publik-opsional)
-- [x] **5B · Implementasi.** Pratinjau, izin balasan per layanan, validasi listener dan jalur privat, penolakan konflik Direct, pencabutan serta integrasi timer rollback. [Panduan](QUICK_START.md#akses-admin-publik-ipv4-opsional)
-- [ ] **Penerimaan.** Di lab, periksa sesi lama dan baru melalui jalur publik yang diizinkan serta Tailscale saat tunnel aktif, putus dan tersambung kembali. Pastikan trafik umum dan DNS tidak bocor, kedua SOCKS5 tetap independen dan rollback memulihkan kondisi awal. Ulangi boot hanya jika bukti terdampak. Deployment VPS perlu persetujuan terpisah.
+- [x] **5B · Implementasi.** Pratinjau, izin balasan per layanan, validasi listener dan jalur privat, penolakan konflik Direct, pencabutan serta integrasi timer rollback. Tes kernel membuktikan balasan bertanda melalui DNAT, penolakan sumber lain dan rollback. [Panduan](QUICK_START.md#akses-admin-publik-ipv4-opsional) · [CI kernel](https://github.com/milyarderpro/vpnku/actions/runs/51535909945)
+- [x] **Penerimaan lab.** Pada `f7d2154`, 173 unit test dan integrasi kernel lulus. VM membuktikan sesi lama dan login baru SSH serta XRDP publik saat tunnel aktif, putus dan tersambung kembali. Jalur mesh Tailscale, DNS, isolasi SOCKS5, pencabutan, rollback, upgrade aktif dari v1.0.0, dan penyimpanan izin saat boot juga diperiksa. [VM Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51535909955/job/159273010079) · [Bukti Tailscale sebelumnya](TESTING.md#firewall-ufw-pr-7)
+- [ ] **Verifikasi produksi.** Pemetaan dan jalur balasan yang sebenarnya masih perlu dikonfirmasi. Gunakan [diagnosis baca-saja](TESTING.md#diagnosis-baca-saja-akses-admin-publik). Aktivasi VPS memerlukan persetujuan terpisah.
 
 ## Tahap 6 · Profil dan kunci
 
