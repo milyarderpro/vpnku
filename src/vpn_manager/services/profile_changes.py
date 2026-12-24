@@ -1,17 +1,18 @@
 """Preview and apply replacements for an additional VPN profile."""
 
-import hashlib
+import hmac
 import json
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, fields, replace
 from typing import Any
 
+from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError
 from vpn_manager.linux.wireguard import format_endpoint
 from vpn_manager.services import connections
 from vpn_manager.services.private_keys import PrivateKey
 from vpn_manager.services.profiles import Profile, ProfileStore, validate_label
-from vpn_manager.wg_config import parse_wireguard
+from vpn_manager.wg_config import WireGuardConfig, parse_wireguard
 
 
 def _summary(profile: Profile, key: PrivateKey) -> dict[str, Any]:
@@ -23,6 +24,26 @@ def _summary(profile: Profile, key: PrivateKey) -> dict[str, Any]:
         "client_public_key": key.public_key,
         "label": profile.label,
     }
+
+
+def _effective_settings(settings: WireGuardConfig) -> dict[str, Any]:
+    # The parsed fields determine the connection. The original file text does not.
+    return {field.name: getattr(settings, field.name) for field in fields(settings) if field.compare}
+
+
+def _confirmation_token(
+    report: dict[str, Any], before: WireGuardConfig, after: WireGuardConfig,
+    state: connections.ReplacementState,
+) -> str:
+    # Authenticate the complete state with a separate server-side secret. Only the tag leaves admin.
+    payload = {
+        "summary": report,
+        "before": _effective_settings(before),
+        "after": _effective_settings(after),
+        "services": asdict(state),
+    }
+    data = json.dumps(payload, sort_keys=True).encode()
+    return hmac.digest(config.profile_confirmation_key(), data, "sha256").hex()[:16]
 
 
 def change(
@@ -59,12 +80,12 @@ def change(
         "proxy_requested": state.proxy_requested,
         "proxy_active": state.proxy_active,
     }
-    # Bind confirmation to the displayed change and live service state with public data only.
-    token = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:16]
-    if dry_run:
-        return {**report, "dry_run": True, "confirmation": token}
-    if confirmation is not None and confirmation != token:
-        raise BusyError("The profile or its service state changed. Run the preview again.")
+    if dry_run or confirmation is not None:
+        token = _confirmation_token(report, previous.wireguard, candidate.wireguard, state)
+        if dry_run:
+            return {**report, "dry_run": True, "confirmation": token}
+        if not hmac.compare_digest(confirmation, token):
+            raise BusyError("The profile or its service state changed. Run the preview again.")
     if report["reconnect"] and confirmation is None:
         raise InputError("Preview the change and confirm it before reconnecting.")
     if changed:

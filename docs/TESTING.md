@@ -322,5 +322,5 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 
 ## Tahap 6B
 
-- Tes unit mencakup pilihan key, perubahan online dan offline, pembatalan, konfirmasi kedaluwarsa saat kondisi berubah, verifikasi rollback, dan perlindungan kedua referensi key selama pemulihan.
+- Tes unit mencakup pilihan key, perubahan online dan offline, pembatalan, verifikasi rollback, dan perlindungan kedua referensi key selama pemulihan. Token konfirmasi diuji terhadap perubahan konfigurasi efektif sebelum atau sesudah pratinjau, termasuk DNS dan preshared key, serta perubahan status layanan.
 - Lab kernel pada workflow VPN integration memakai peer WireGuard dan proses SOCKS5 dengan key uji. Periksa perpindahan lokasi, pergantian key pada server yang sama, rollback, dan konflik dengan profil tetangga serta VPN utama. Pemicu layanan disimulasikan untuk menguji autostart dan reconnect di namespace. Hasil lab berlaku untuk WireGuard dengan peer uji dan belum membuktikan koneksi simultan Surfshark.

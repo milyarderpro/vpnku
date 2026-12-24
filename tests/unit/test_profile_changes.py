@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -30,6 +31,7 @@ class ProfileChangeTests(unittest.TestCase):
         self.enterContext(patch.multiple(
             config, RUNTIME_DIR=root, LOCK_FILE=root / "changes.lock", STATE_DIR=root,
         ))
+        config.profile_confirmation_key(create=True)
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(admin, "check_owner"))
         self.enterContext(patch.object(cli.os, "geteuid", return_value=1000))
@@ -155,6 +157,82 @@ class ProfileChangeTests(unittest.TestCase):
         self.assertTrue(proxy.requested("lab"))
         self.assertEqual(self.states[proxy.proxy_units("lab")[0]], "active")
         self.assertEqual(self.store.keys.by_name("lab").public_key, self.original.key_id)
+
+    def test_rejects_token_after_proxy_unit_status_changes_without_stopping_it(self):
+        self.online(proxy_up=False)
+        args = self.location("--keep-key")
+        preview, code = self.run_cli(*args, "--dry-run")
+        self.assertEqual(code, 0, preview)
+        self.states[proxy.proxy_units("lab")[0]] = "failed"
+        result, code = self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])
+        self.assertEqual(code, 4, result)
+        self.services.assert_not_called()
+        self.assertEqual(self.store.get("lab"), self.original)
+
+    def test_confirmation_fails_closed_when_installation_key_is_missing(self):
+        self.online()
+        args = self.location("--keep-key")
+        preview, code = self.run_cli(*args, "--dry-run")
+        self.assertEqual(code, 0, preview)
+        key_file = config.STATE_DIR / "profile-confirmation.key"
+        key_file.unlink()
+        for options in (("--dry-run",), ("--apply", "--confirm", preview["confirmation"])):
+            result, code = self.run_cli(*args, *options)
+            self.assertEqual(code, 1, result)
+            self.assertIn("Profile confirmation key is unavailable", result["message"])
+            self.assertFalse(key_file.exists())
+        self.services.assert_not_called()
+        self.assertEqual(self.store.get("lab"), self.original)
+
+    def test_rejects_token_after_effective_wireguard_settings_change(self):
+        self.online()
+        original_data = wireguard_fixture()
+        psk_before = parse_wireguard(wireguard_fixture(3)).private_key
+        psk_after = parse_wireguard(wireguard_fixture(4)).private_key
+        candidate_data = self.new_data.replace(
+            b"[Peer]\n", f"[Peer]\nPresharedKey = {psk_before}\n".encode(),
+        )
+        args = self.location("--keep-key")
+        cases = (
+            ("candidate DNS", original_data,
+             candidate_data.replace(b"DNS = 10.20.0.1", b"DNS = 10.20.0.3")),
+            ("current DNS", original_data.replace(b"DNS = 10.20.0.1", b"DNS = 10.20.0.3"),
+             candidate_data),
+            ("address", original_data,
+             candidate_data.replace(b"Address = 10.20.0.2/32", b"Address = 10.20.0.5/32")),
+            ("allowed IPs", original_data,
+             candidate_data.replace(b"AllowedIPs = 0.0.0.0/0", b"AllowedIPs = 0.0.0.0/0, 10.51.0.0/24")),
+            ("MTU", original_data.replace(b"[Interface]\n", b"[Interface]\nMTU = 1400\n"),
+             candidate_data),
+            ("keepalive", original_data, candidate_data + b"PersistentKeepalive = 25\n"),
+            ("preshared key", original_data, candidate_data.replace(psk_before.encode(), psk_after.encode())),
+        )
+        for field, current_data, changed_data in cases:
+            with self.subTest(field=field):
+                self.store.save(self.original)
+                self.source.write_bytes(candidate_data)
+                preview, code = self.run_cli(*args, "--dry-run")
+                self.assertEqual(code, 0, preview)
+                current = self.store.save(replace(self.original, wireguard=parse_wireguard(current_data)))
+                self.source.write_bytes(changed_data)
+                result, code = self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])
+                self.assertEqual(code, 4, result)
+                self.assertIn("Run the preview again", result["message"])
+                self.assertEqual(self.store.get("lab"), current)
+                self.services.assert_not_called()
+                for secret in (psk_before, psk_after):
+                    self.assertNotIn(secret, json.dumps(preview) + json.dumps(result))
+
+        self.store.save(self.original)
+        self.source.write_bytes(candidate_data)
+        preview, code = self.run_cli(*args, "--dry-run")
+        self.assertEqual(code, 0, preview)
+        self.source.write_bytes(b"# Updated comment\n" + candidate_data)
+        applied, code = self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])
+        self.assertEqual(code, 0, applied)
+        self.assertNotIn(psk_before, json.dumps(applied))
+        expected = replace(parse_wireguard(candidate_data), private_key=self.original.wireguard.private_key)
+        self.assertEqual(self.store.get("lab").wireguard, expected)
 
     def test_saved_key_selection_and_conflict_before_any_service_change(self):
         other = self.store.add("other", self.new_data, "", None)

@@ -59,6 +59,9 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         cmp "$1/docs/install.sh" "$app/install.sh"
         cmp "$1/scripts/uninstall.sh" "$app/uninstall.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
+        confirmation_key=/var/lib/vpn-manager/profile-confirmation.key
+        test "$(stat -c %a:%u "$confirmation_key")" = 600:0
+        cp -p "$confirmation_key" "$2/confirmation-key"
         SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin public-access show > "$2/public-access.json"
         python3 -c "import json,sys; assert json.load(sys.stdin)[\"public_access\"] == \"automatic\"" < "$2/public-access.json"
         rules=/var/lib/vpn-manager/exclusions.json
@@ -155,6 +158,7 @@ PYTHON
 
         cmp "$2/before" "$2/after"
         cmp "$2/settings" /etc/vpn-manager/settings.json
+        cmp -s "$2/confirmation-key" "$confirmation_key"
         cmp "$2/old-rules" "$rules"
         SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin exclude list | grep -q editor.desktop
         rm "$rules"

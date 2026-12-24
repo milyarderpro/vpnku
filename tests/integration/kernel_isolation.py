@@ -769,6 +769,7 @@ def _assert_direct(store: ProfileStore, ports: list[int], *, connected: bool) ->
 
 def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]) -> None:
     """Drive the service boundaries with real WireGuard links and SOCKS5 subprocesses."""
+    config.profile_confirmation_key(create=True)
     name = "rotate"
     resource = resource_name(name)
     port = free_port()
@@ -857,8 +858,20 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             assert receive_exact(neighbor, len(b"lab-b:before")) == b"lab-b:before"
             authorize(3, old_public, new_public)
             file = scratch / "location-with-key.conf"
-            file.write_bytes(old.replace(previous.wireguard.private_key.encode(), other_key.private_key.encode()))
-            result, code = apply_online("change-location", name, str(file), "--use-file-key")
+            location = old.replace(previous.wireguard.private_key.encode(), other_key.private_key.encode())
+            file.write_bytes(location)
+            args = ("change-location", name, str(file), "--use-file-key")
+            preview, code = command(*args, "--dry-run")
+            assert code == 0 and preview["reconnect"], preview
+            inode = (namespace.NETNS_DIR / resource).stat().st_ino
+            file.write_bytes(location.replace(f"DNS = {PEER_ADDRESS}".encode(), b"DNS = 10.23.0.3"))
+            result, code = command(*args, "--apply", "--confirm", preview["confirmation"])
+            assert code == 4 and "Run the preview again" in result["message"], result
+            assert (namespace.NETNS_DIR / resource).stat().st_ino == inode
+            assert_echo(port, PROFILES[1])
+
+            file.write_bytes(location)
+            result, code = command(*args, "--apply", "--confirm", preview["confirmation"])
             assert code == 0 and result["reconnect"], result
             assert_echo(port, PROFILES[0])
             changed = store.get(name)

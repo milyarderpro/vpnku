@@ -170,15 +170,24 @@ def replace_config(
     candidate = replace(previous, wireguard=parse_wireguard(data), key_id=None)
     state = prepare_replacement(store, candidate)
     # The legacy command retries a requested proxy even if its unit was down.
-    state = replace(state, proxy_active=state.active and state.proxy_requested)
+    if state.active and state.proxy_requested:
+        state = replace(state, proxy_unit="active")
     return replace_profile(store, previous, candidate, state, verify)
 
 
 @dataclass(frozen=True)
 class ReplacementState:
-    active: bool
-    proxy_active: bool
+    tunnel_unit: str
+    proxy_unit: str | None
     proxy_requested: bool
+
+    @property
+    def active(self) -> bool:
+        return self.tunnel_unit == "active"
+
+    @property
+    def proxy_active(self) -> bool:
+        return self.active and self.proxy_requested and self.proxy_unit == "active"
 
 
 def prepare_replacement(store: ProfileStore, candidate: Profile) -> ReplacementState:
@@ -190,14 +199,15 @@ def prepare_replacement(store: ProfileStore, candidate: Profile) -> ReplacementS
         raise VpnError("Layanan profil sedang berubah. Coba lagi setelah status stabil.")
     active = state == "active"
     requested = proxy.requested(candidate.name)
-    proxy_state = "inactive"
-    if active and candidate.port is not None and requested:
+    proxy_state = None
+    if candidate.port is not None:
         proxy_state = systemd.service_state(proxy.proxy_units(candidate.name)[0])
+    if active and requested and proxy_state is not None:
         if proxy_state not in {"active", "inactive", "failed"}:
             raise BusyError("The proxy service is changing state. Retry after it settles.")
     if active:
         check_key_available(candidate)
-    return ReplacementState(active, proxy_state == "active", requested)
+    return ReplacementState(state, proxy_state, requested)
 
 
 def replace_profile(
