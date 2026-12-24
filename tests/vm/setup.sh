@@ -8,7 +8,7 @@ apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
     nftables wireguard-tools openssh-server curl ufw \
     xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils libgtk-3-bin
-if [[ ${1:-active} == inactive ]]; then
+if [[ ${1:-active} == inactive && ${2:-boot} == boot ]]; then
     apt-get install -y --no-install-recommends gnupg
     # Scope APT trust to Google's Chrome repository and verify the primary key.
     curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /root/chrome-signing.pub

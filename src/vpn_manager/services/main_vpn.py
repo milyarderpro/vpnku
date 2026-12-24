@@ -29,6 +29,10 @@ def _path() -> Path:
     return config.STATE_DIR / "main.json"
 
 
+def save(state: MainVPN) -> None:
+    config.write_json(_path(), asdict(state))
+
+
 def current() -> MainVPN | None:
     if not _path().exists():
         return None
@@ -44,6 +48,8 @@ def current() -> MainVPN | None:
             exclusions.policy(main_guard.Guard(
                 tuple(guard["uplinks"]), tuple(tuple(entry) for entry in guard["local"]),
                 guard["tailscale"], guard["ipv6"],
+                public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
+                track_public_admin=guard.get("track_public_admin", False),
             ), exclusions.load()),
         )
     except (KeyError, TypeError, ValueError, InputError):
@@ -130,7 +136,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         def activate(token: str) -> dict[str, Any]:
             automatic.begin(profile, "main")
             state = MainVPN(profile.name, token, endpoint, guard)
-            config.write_json(_path(), asdict(state))
+            save(state)
             main_guard.arm(guard, token)
             _use_profile(state, profile)
             report = _health(state, check_ip=True)

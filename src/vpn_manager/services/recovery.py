@@ -86,6 +86,11 @@ def _read_pending() -> Transaction | None:
 
             exclusions.validate_snapshot(changes["direct"])
             return transaction
+        if set(changes) == {"public_admin"}:
+            from vpn_manager.services import public_admin
+
+            public_admin.validate_snapshot(changes["public_admin"])
+            return transaction
         marker = changes["test_marker"]
         before = marker["before"]
         if (
@@ -127,6 +132,10 @@ def _restore(transaction: Transaction) -> None:
         from vpn_manager.services.exclusions import restore
 
         restore(transaction.changes["direct"])
+    elif "public_admin" in transaction.changes:
+        from vpn_manager.services.public_admin import restore
+
+        restore(transaction.changes["public_admin"])
     elif "main" in transaction.changes:
         from vpn_manager.services.main_vpn import restore
 
@@ -232,6 +241,12 @@ def finish(transaction_id: str, *, confirm: bool) -> dict[str, str]:
                 from vpn_manager.services.exclusions import verify
 
                 verify(transaction.changes["direct"])
+                if time.monotonic_ns() >= transaction.deadline_ns:
+                    raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
+            elif "public_admin" in transaction.changes:
+                from vpn_manager.services.public_admin import verify
+
+                verify(transaction.changes["public_admin"])
                 if time.monotonic_ns() >= transaction.deadline_ns:
                     raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
             elif _marker().exists() == transaction.marker_before:

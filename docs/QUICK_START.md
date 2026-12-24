@@ -166,6 +166,24 @@ perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
 
 VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
 
+### Akses admin publik IPv4 opsional
+
+SSH dan XRDP mulai dalam keadaan **OFF**. Gunakan konsol provider atau Tailscale untuk mengatur izin sesudah perlindungan VPN utama dikonfigurasi. Pastikan provider sudah memetakan layanan melalui DNAT dengan alamat sumber klien tetap terlihat di VPS. Gunakan alamat dan port **listener lokal** serta IPv4 sumber yang terlihat di VPS. Gunakan alamat dan port **publik provider** saat membuka sesi dari klien.
+
+Contoh ini memakai `eth0` dan alamat dokumentasi. Ganti semua nilai dengan hasil pemeriksaan sendiri. Ulangi `--source` untuk menambahkan sumber. Menjalankan `enable` lagi mengganti izin layanan tersebut.
+
+```bash
+vpn public-admin list
+vpn public-admin enable ssh --interface eth0 --local 10.0.2.15 --port 22 --source 198.51.100.7 --dry-run
+vpn public-admin enable ssh --interface eth0 --local 10.0.2.15 --port 22 --source 198.51.100.7 --apply
+vpn public-admin enable xrdp --interface eth0 --local 10.0.2.15 --port 3389 --source 198.51.100.7 --dry-run
+vpn public-admin enable xrdp --interface eth0 --local 10.0.2.15 --port 3389 --source 198.51.100.7 --apply
+```
+
+Selesaikan satu transaksi sebelum melanjutkan ke layanan lain. Dalam 180 detik, coba login baru dari sumber yang disetujui dan periksa sesi Tailscale. Jalankan `vpn confirm ID` bila lolos atau `vpn rollback ID` untuk memulihkan izin sebelumnya. Gunakan `vpn public-admin disable ssh --dry-run`, lalu ganti dengan `--apply` untuk mencabut SSH. Ganti `ssh` dengan `xrdp` untuk mencabut XRDP. Jalankan pencabutan dari Tailscale atau konsol. Perintah `list`, `enable` dan `disable` mendukung `--json`.
+
+Izin hanya merutekan balasan TCP dari listener SSH atau XRDP yang cocok. NAT, listener dan firewall provider tetap dikelola pemilik. Firewall lokal yang memblokir koneksi harus didiagnosis tersendiri. IPv6 publik, gateway publik langsung, pemetaan yang menyembunyikan sumber klien, dan sumber yang bertumpang tindih dengan tujuan Direct berada di luar cakupan. Update mempertahankan pengaturan yang sudah ada. Izin yang sudah dikonfirmasi mengikuti perlindungan utama saat tunnel putus dan saat boot. `vpn recovery release --allow-direct` menghapus izin bersama perlindungan utama.
+
 ## 7. Direct di VM uji
 
 Untuk aturan aplikasi dengan profil bawaan dan menu XFCE, ikuti [panduan Exclude App](EXCLUDE_APP.md). Bagian di bawah menjelaskan tujuan IP/subnet dan Direct dengan profil sementara.

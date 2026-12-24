@@ -355,6 +355,21 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         if "transaction_id" in payload:
             console.print(f"Run vpn confirm {payload['transaction_id']} "
                           f"within {payload['timeout_seconds']}s.")
+    elif action == "public-admin":
+        grants = {item["service"]: item for item in payload["public_admin"]}
+        for service in ("ssh", "xrdp"):
+            if item := grants.get(service):
+                sources = ", ".join(item["sources"])
+                console.print(f"{service.upper()}  {item['address']}:{item['port']} on {item['uplink']}  ←  {sources}")
+            else:
+                console.print(f"{service.upper()}  Off")
+        if warning := payload.get("warning"):
+            console.print(warning, style="yellow")
+        if payload.get("dry_run"):
+            console.print("No changes applied.", style="dim")
+        if "transaction_id" in payload:
+            console.print(f"Run vpn confirm {payload['transaction_id']} "
+                          f"within {payload['timeout_seconds']}s.")
     elif "main_vpn" in payload and action != "status" and "profiles" not in payload:
         _main_status(console, payload["main_vpn"])
         if warning := payload.get("warning"):

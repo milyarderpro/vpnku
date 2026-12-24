@@ -15,7 +15,10 @@ ssh-keygen -q -t ed25519 -N '' -f owner
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=api.ipify.org \
     -addext subjectAltName=DNS:api.ipify.org,DNS:*.ipify.org -keyout key.pem -out certificate.pem 2>openssl.log
 git -C "$repo" archive HEAD docs/install.sh scripts src systemd tests/vm > vpn.tar
-git -C "$repo" archive --format=zip HEAD docs/install.sh scripts src systemd > vpn-manager.zip
+base_ref=HEAD
+if [[ ${LAB_SCENARIO:-boot} == public-admin ]]; then base_ref=v1.0.0; fi
+git -C "$repo" archive --format=zip "$base_ref" docs/install.sh scripts src systemd > vpn-manager.zip
+git -C "$repo" archive --format=zip HEAD docs/install.sh scripts src systemd > candidate.zip
 cat > user-data <<EOF2
 #cloud-config
 ssh_authorized_keys:
@@ -27,14 +30,18 @@ write_files:
   - path: /root/vpn.tar
     encoding: b64
     content: $(base64 -w0 vpn.tar)
+  - path: /root/candidate.zip
+    encoding: b64
+    content: $(base64 -w0 candidate.zip)
   - path: /usr/local/share/ca-certificates/lab.crt
     encoding: b64
     content: $(base64 -w0 certificate.pem)
 runcmd:
   - mkdir -m 755 /opt/vpn-lab
   - mv /root/vpn-manager.zip /opt/vpn-lab/
+  - mv /root/candidate.zip /opt/vpn-lab/
   - tar xf /root/vpn.tar -C /opt/vpn-lab
-  - bash /opt/vpn-lab/tests/vm/setup.sh ${LAB_UFW:-active} && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
+  - bash /opt/vpn-lab/tests/vm/setup.sh ${LAB_UFW:-active} ${LAB_SCENARIO:-boot} && echo LAB_READY > /dev/ttyS0 || echo LAB_FAILED > /dev/ttyS0
   - poweroff
 EOF2
 echo 'instance-id: vpn-lab' > meta-data

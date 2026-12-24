@@ -44,6 +44,21 @@ def parser() -> ArgumentParser:
     mode = preview.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Preview without applying changes")
     mode.add_argument("--apply", action="store_true", help="Activate with automatic rollback")
+    public_admin = commands.add_parser("public-admin", help="Allow bounded public SSH or XRDP replies")
+    public_actions = public_admin.add_subparsers(dest="public_admin_action", required=True)
+    public_actions.add_parser("list", help="Show both services and their saved grants")
+    for action in ("enable", "disable"):
+        service = public_actions.add_parser(action, allow_abbrev=False)
+        service.add_argument("service", choices=("ssh", "xrdp"))
+        if action == "enable":
+            service.add_argument("--interface", required=True, help="Physical IPv4 uplink")
+            service.add_argument("--local", required=True, help="Private IPv4 on the uplink")
+            service.add_argument("--port", type=int, required=True, help="Local TCP listener port")
+            service.add_argument("--source", action="append", required=True,
+                                 help="Approved remote IPv4 or CIDR; repeat for more sources")
+        service_mode = service.add_mutually_exclusive_group(required=True)
+        service_mode.add_argument("--dry-run", action="store_true", help="Preview without changes")
+        service_mode.add_argument("--apply", action="store_true", help="Apply with automatic rollback")
     for name, help_text in PROFILE_COMMANDS.items():
         command = commands.add_parser(name, help=help_text)
         command.add_argument("profile")
