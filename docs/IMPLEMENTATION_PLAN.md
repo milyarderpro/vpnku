@@ -13,10 +13,11 @@
 - [x] **Penerimaan lab.** Pada `f7d2154`, 173 unit test dan integrasi kernel lulus. VM membuktikan sesi lama dan login baru SSH serta XRDP publik saat tunnel aktif, putus dan tersambung kembali. Jalur mesh Tailscale, DNS, isolasi SOCKS5, pencabutan, rollback, upgrade aktif dari v1.0.0, dan penyimpanan izin saat boot juga diperiksa. [VM Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51535909955/job/159273010079) · [Bukti Tailscale sebelumnya](TESTING.md#firewall-ufw-pr-7)
 - [x] **SSH publik di VPS (5B).** Pada `5b80428`, pemilik membuktikan penerusan port 38043 ke 22 dan balasan awal lewat WireGuard. Login publik berhasil setelah izin terbatas diterapkan. Konfirmasi lewat Tailscale berhasil, perlindungan aktif dan tiga profil online. XRDP tetap lewat Tailscale. XRDP publik ditunda.
 
-### 5C · Balasan publik otomatis (rencana)
+### 5C · Balasan publik otomatis
 
-- [ ] Terapkan tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional). Gabungkan pratinjau dan pemulihan Automatic dengan aktivasi VPN utama tanpa transaksi per layanan. Pertahankan pilihan lama saat upgrade. Tolak jalur yang tidak dapat diverifikasi sebelum mengubah jaringan.
-- [ ] Di lab NAT, uji sumber yang berubah dan port layanan selain SSH, termasuk TCP dan UDP. Buktikan hanya balasan yang keluar langsung saat tunnel aktif, putus dan tersambung lagi. Periksa koneksi baru ke IP yang sama, DNS, Tailscale, SOCKS5, Direct, rollback dan upgrade. Gunakan kembali bukti yang masih berlaku.
+- [ ] Tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional), pratinjau dan pemulihan dalam transaksi VPN utama, serta penolakan jalur yang belum terverifikasi. [Panduan CLI](QUICK_START.md#public-access-untuk-ipv4)
+- [ ] Lab NAT · TCP dan UDP ke layanan selain SSH dari dua alamat klien. Periksa egress koneksi baru ke IP klien yang sama, firewall pengguna, DNS, kill switch, Direct, SOCKS5 dan rollback saat tunnel aktif, putus, dan tersambung kembali.
+- [ ] VM · Upgrade aktif dengan izin 5B, akses SSH dan XRDP, mesh Tailscale lab, SOCKS5, dan Public Access saat boot serta setelah reconnect.
 
 ## Tahap 6 · Profil dan kunci
 

@@ -17,6 +17,9 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=api.ipify.org \
 git -C "$repo" archive HEAD docs/install.sh scripts src systemd tests/vm > vpn.tar
 base_ref=HEAD
 if [[ ${LAB_SCENARIO:-boot} == public-admin ]]; then base_ref=v1.0.0; fi
+if [[ ${LAB_SCENARIO:-boot} == automatic-public-access ]]; then
+    base_ref=5ad0d1715927d7ce330b30a92eab003012b7759d
+fi
 git -C "$repo" archive --format=zip "$base_ref" docs/install.sh scripts src systemd > vpn-manager.zip
 git -C "$repo" archive --format=zip HEAD docs/install.sh scripts src systemd > candidate.zip
 cat > user-data <<EOF2

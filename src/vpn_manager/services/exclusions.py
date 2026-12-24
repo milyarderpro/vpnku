@@ -439,7 +439,8 @@ def _change(
     if expanding:
         from vpn_manager.services.public_admin import check_direct
 
-        check_direct(guard.public_admin, guard.destinations)
+        if guard.public_mode == "restricted":
+            check_direct(guard.public_admin, guard.destinations)
         if state.guard.apps and any(
             IPv4Network(net).overlaps(direct.APP_POOL) for net in updated.destinations()
         ):

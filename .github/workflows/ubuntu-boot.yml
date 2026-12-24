@@ -16,7 +16,7 @@ on:
       scenario:
         description: Guest scenario
         type: choice
-        options: [boot, public-admin]
+        options: [boot, public-admin, automatic-public-access]
         default: boot
 
 permissions:
@@ -30,13 +30,13 @@ jobs:
        github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab' ||
         github.head_ref == 'codex/direct-chrome' || github.head_ref == 'codex/exclude-app' ||
         github.head_ref == 'codex/f08-xfce' || github.head_ref == 'codex/simple-install' ||
-        github.head_ref == 'codex/public-admin-access'))
+        github.head_ref == 'codex/public-admin-access' || github.head_ref == 'codex/automatic-public-access'))
     strategy:
       fail-fast: false
       matrix:
-        ufw: ${{ fromJSON((inputs.scenario == 'public-admin' || (github.head_ref || github.ref_name) == 'codex/public-admin-access') && '["inactive"]' || '["active", "inactive"]') }}
+        ufw: ${{ fromJSON((inputs.scenario || ((github.head_ref || github.ref_name) == 'codex/automatic-public-access' && 'automatic-public-access') || ((github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin') || 'boot') == 'boot' && '["active", "inactive"]' || '["inactive"]') }}
     env:
-      LAB_SCENARIO: ${{ (inputs.scenario == 'public-admin' || (github.head_ref || github.ref_name) == 'codex/public-admin-access') && 'public-admin' || 'boot' }}
+      LAB_SCENARIO: ${{ inputs.scenario || ((github.head_ref || github.ref_name) == 'codex/automatic-public-access' && 'automatic-public-access') || ((github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin') || 'boot' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -54,6 +54,9 @@ jobs:
           LAB_UFW: ${{ matrix.ufw }}
         run: |
           if [[ $LAB_SCENARIO == public-admin ]]; then git fetch --depth=1 origin tag v1.0.0; fi
+          if [[ $LAB_SCENARIO == automatic-public-access ]]; then
+            git fetch --depth=1 origin 5ad0d1715927d7ce330b30a92eab003012b7759d
+          fi
           bash tests/vm/provision.sh
       - name: Verify the selected guest scenario
         run: |

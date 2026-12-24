@@ -4,10 +4,11 @@ import json
 import re
 import socket
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv4Network, ip_network
+from ipaddress import IPv4Address, IPv4Network, collapse_addresses, ip_network
 from pathlib import Path
 from typing import Any
 
+from vpn_manager.config import PUBLIC_ACCESS_MODES
 from vpn_manager.errors import VpnError
 from vpn_manager.linux import direct, main_network, wireguard
 from vpn_manager.linux.commands import run
@@ -33,7 +34,8 @@ DNS_ROUTE_RULES = {
     for priority, (number, port) in enumerate(DNS_PORTS, start)
 }
 IP_PROTOCOL_NAMES = {6: "tcp", 17: "udp"}
-DNS_DROPS = ('udp dport { 53, 853, 5353, 5355 } drop', 'tcp dport { 53, 853, 5355 } drop')
+DNS_DESTINATIONS = (("udp", "{ 53, 853, 5353, 5355 }"), ("tcp", "{ 53, 853, 5355 }"))
+DNS_DROPS = tuple(f"{protocol} dport {ports} drop" for protocol, ports in DNS_DESTINATIONS)
 ROUTE_RULES = (
     ("pref", "5100", "fwmark", wireguard.TRANSPORT_MARK, "lookup", "main"),
     ("pref", "32756", "iif", "lo", "lookup", LAN_TABLE),
@@ -53,9 +55,9 @@ PUBLIC_ADMIN_PREF = 5101
 PUBLIC_ADMIN_RULE = ("pref", str(PUBLIC_ADMIN_PREF), "iif", "lo", "fwmark",
                      f"{PUBLIC_ADMIN_MARK}/{PUBLIC_ADMIN_MARK}", "lookup", "main")
 PUBLIC_ADMIN_SERVICES = {"ssh": r"sshd(?:-[a-z]+)?", "xrdp": "xrdp"}
-NON_PUBLIC_V4 = (*(network for network in main_network.LAN_NETWORKS if network.version == 4), *map(IPv4Network, (
-    "0.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "224.0.0.0/3",
-)))
+RESERVED_PUBLIC_SOURCES = ("0.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "224.0.0.0/3")
+NON_PUBLIC_V4 = (*(network for network in main_network.LAN_NETWORKS if network.version == 4),
+                 *map(IPv4Network, RESERVED_PUBLIC_SOURCES))
 HOOKS = {
     "host_output": ("filter", "output", 100, "drop"),
     "host_input": ("filter", "input", 100, "accept"),
@@ -111,10 +113,22 @@ class Guard:
     apps: tuple[str, ...] = ()
     public_admin: tuple[PublicAdmin, ...] = ()
     track_public_admin: bool = False
+    public_access_mode: str | None = None
+    public_bindings: tuple[tuple[str, str], ...] = ()
 
     def app_links(self) -> tuple[tuple[str, str], ...]:
         legacy = ((self.app, direct.PEER),) if self.app else ()
         return (*legacy, *((name, direct.app_addresses(name)[1]) for name in self.apps))
+
+    @property
+    def public_mode(self) -> str:
+        return self.public_access_mode or ("restricted" if self.public_admin else "disabled")
+
+    @property
+    def public_replies(self) -> bool:
+        return self.public_mode == "automatic" or (
+            self.public_mode == "restricted" and bool(self.public_admin)
+        )
 
     def __post_init__(self) -> None:
         if (
@@ -128,14 +142,19 @@ class Guard:
             or not all(IFNAME.fullmatch(device) and main_network.private_lan(network)
                        for device, network in self.local)
             or type(self.track_public_admin) is not bool
-            or (self.public_admin and not self.track_public_admin)
+            or (self.public_access_mode is not None and self.public_access_mode not in PUBLIC_ACCESS_MODES)
+            or bool(self.public_bindings) != (self.public_mode == "automatic")
+            or ((self.public_admin or self.public_bindings) and not self.track_public_admin)
+            or len(set(self.public_bindings)) != len(self.public_bindings)
+            or len({device for device, _ in self.public_bindings}) > 1
             or len({item.service for item in self.public_admin}) != len(self.public_admin)
             or len({(item.uplink, item.address, item.port) for item in self.public_admin})
             != len(self.public_admin)
-            or any(item.uplink not in self.uplinks or not any(
-                device == item.uplink and ":" not in net and IPv4Address(item.address) in IPv4Network(net)
+            or any(uplink not in self.uplinks or not any(
+                device == uplink and ":" not in net and IPv4Address(address) in IPv4Network(net)
                 for device, net in self.local
-            ) for item in self.public_admin)
+            ) for uplink, address in (*self.public_bindings,
+                                     *((item.uplink, item.address) for item in self.public_admin)))
         ):
             raise ValueError("Invalid main VPN guard")
 
@@ -177,7 +196,7 @@ def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> 
     post = []
     tracked = f"ct mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
     marked = f"meta mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
-    for item in guard.public_admin:
+    for item in guard.public_admin if guard.public_mode == "restricted" else ():
         sources = "{ " + ", ".join(item.sources) + " }"
         inbound.append(
             f'iifname "{item.uplink}" ip saddr {sources} ip daddr {item.address} '
@@ -192,6 +211,24 @@ def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> 
         # OUTPUT retains the original hook device after a route-chain reroute.
         # Only POSTROUTING can verify the device on the final destination.
         post.append(f'oifname "{item.uplink}" {reply} {marked} accept')
+    if guard.public_bindings:
+        uplink = guard.public_bindings[0][0]
+        addresses = "{ " + ", ".join(address for _, address in guard.public_bindings) + " }"
+        excluded = sorted(set(RESERVED_PUBLIC_SOURCES) |
+                          {net for _, net in guard.local if ":" not in net})
+        # Adjacent prefixes can overlap. Merge them before emitting an anonymous nft set.
+        sources = "{ " + ", ".join(map(str, collapse_addresses(map(IPv4Network, excluded)))) + " }"
+        inbound.append(
+            f'iifname "{uplink}" ip daddr {addresses} ip saddr != {sources} '
+            'meta l4proto { tcp, udp } ct direction original ct state { new, established } '
+            f'ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept'
+        )
+        for protocol, ports in DNS_DESTINATIONS:
+            reply = (f"ip saddr {addresses} ip daddr != {sources} {protocol} dport != {ports} "
+                     f"ct direction reply ct state established ct status confirmed {tracked}")
+            reroute.append(f"{reply} meta mark set meta mark | {PUBLIC_ADMIN_MARK}")
+            output.append(f"{reply} {marked} accept")
+            post.append(f'oifname "{uplink}" {reply} {marked} accept')
     if guard.track_public_admin:
         # A revoked connection must not move to the tunnel or to a Direct rule.
         inbound.append(f"{tracked} drop")
@@ -711,7 +748,7 @@ def direct_routes(before: Guard, after: Guard) -> None:
 
 def routes_match(guard: Guard) -> bool:
     try:
-        if guard.public_admin and not public_admin_route_present():
+        if guard.public_replies and not public_admin_route_present():
             return False
         if not _selectors(guard) and not guard.track_direct:
             return True
@@ -737,7 +774,7 @@ def arm(
         local_policy(guard)
     _discard_device(token)
     _policy()
-    if guard.public_admin:
+    if guard.public_replies:
         public_admin_route(True)
     direct_routes(guard, guard)
 
@@ -782,7 +819,7 @@ def disconnect(guard: Guard, token: str) -> None:
 
 def release(guard: Guard, token: str) -> None:
     owned = _owned_tables(token)
-    if guard.public_admin:
+    if guard.public_replies:
         public_admin_route(False)
     _delete_devices(token)
     _policy(remove=True)

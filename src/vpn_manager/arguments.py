@@ -1,5 +1,6 @@
 import argparse
 
+from vpn_manager.config import PUBLIC_ACCESS_MODES
 from vpn_manager.errors import InputError
 
 PROFILE_COMMANDS = {
@@ -44,6 +45,14 @@ def parser() -> ArgumentParser:
     mode = preview.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Preview without applying changes")
     mode.add_argument("--apply", action="store_true", help="Activate with automatic rollback")
+    public_access = commands.add_parser("public-access", help="Manage the Public Access mode")
+    access_actions = public_access.add_subparsers(dest="public_access_action", required=True)
+    access_actions.add_parser("show", help="Show the current or saved mode")
+    set_mode = access_actions.add_parser("set", help="Change the Public Access mode", allow_abbrev=False)
+    set_mode.add_argument("mode", choices=PUBLIC_ACCESS_MODES)
+    access_change = set_mode.add_mutually_exclusive_group(required=True)
+    access_change.add_argument("--dry-run", action="store_true", help="Preview without changes")
+    access_change.add_argument("--apply", action="store_true", help="Apply with automatic rollback")
     public_admin = commands.add_parser("public-admin", help="Allow bounded public SSH or XRDP replies")
     public_actions = public_admin.add_subparsers(dest="public_admin_action", required=True)
     public_actions.add_parser("list", help="Show both services and their saved grants")

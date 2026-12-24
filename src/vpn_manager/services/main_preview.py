@@ -5,7 +5,7 @@ from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import inspection, main_guard, main_network, namespace, systemd, wireguard
 from vpn_manager.linux.commands import run
-from vpn_manager.services import connections, exclusions, recovery
+from vpn_manager.services import connections, exclusions, public_admin, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
 BLOCKERS = {
@@ -146,7 +146,18 @@ def prepare_guard(profile: Profile, host: Host) -> main_guard.Guard:
     uplinks = tuple(sorted({device for device in host.uplinks if device}))
     if not uplinks:
         raise VpnError("Main VPN requires a verified physical uplink.")
-    return main_guard.prepare(uplinks, tailscale=host.tailscale, ipv6=profile.wireguard.has_ipv6)
+    guard = main_guard.prepare(uplinks, tailscale=host.tailscale, ipv6=profile.wireguard.has_ipv6)
+    mode = config.public_access_default()
+    if mode == "automatic" and main_guard.public_admin_route_present():
+        raise VpnError("Public Access routing is already configured.")
+    return public_admin.with_mode(guard, mode)
+
+
+def public_access_warning(mode: str) -> str:
+    warning = recovery.EMERGENCY_WARNING
+    if mode == "automatic":
+        warning += " " + public_admin.AUTOMATIC_WARNING + " " + public_admin.WARNING
+    return warning
 
 
 def _impact(
@@ -200,6 +211,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
                 raise VpnError("The selected profile interface name is already in use.")
             checks = host.checks.copy()
             reasons = blockers(checks)
+            public_mode = config.public_access_default() or "disabled"
             prerequisites = {
                 "recovery_boot": systemd.require_main_boot_guard,
                 "dns_stub": require_resolved_stub,
@@ -215,7 +227,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
                     reasons.append({"check": check, "state": "blocked", "message": str(error)})
                 else:
                     checks[check] = "ready"
-    warning = recovery.EMERGENCY_WARNING
+    warning = public_access_warning(public_mode)
     endpoint = profile.wireguard.endpoint_host
     if checks["endpoint"] == "hostname":
         endpoint = None
@@ -235,6 +247,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
             profile, host.checks, host.links, sum(item.port is not None for item in profiles)
         ),
         "checks": checks,
+        "public_access": public_mode,
         "warning": warning,
         "reasons": reasons,
     }, int(bool(reasons))

@@ -278,6 +278,8 @@ def _recovery(console: Console, payload: Report) -> None:
 def _main_status(console: Console, main: Report) -> None:
     console.print(f"{main['profile']}  Main VPN {main['connection']}  ·  "
                   f"Protection {main['protection']}")
+    if mode := main.get("public_access"):
+        console.print(f"Public Access  {mode.capitalize()}")
 
 
 def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
@@ -294,6 +296,8 @@ def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
         "proxy": "Proxy",
     }
     _fields(console, {label: payload["impact"][key] for key, label in labels.items()}, width=15)
+    if mode := payload.get("public_access"):
+        console.print(f"Public Access  {mode.capitalize()}")
     for reason in payload["reasons"]:
         console.print("! " + reason["message"], style="yellow")
     if verbose:
@@ -355,14 +359,19 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         if "transaction_id" in payload:
             console.print(f"Run vpn confirm {payload['transaction_id']} "
                           f"within {payload['timeout_seconds']}s.")
-    elif action == "public-admin":
-        grants = {item["service"]: item for item in payload["public_admin"]}
-        for service in ("ssh", "xrdp"):
-            if item := grants.get(service):
-                sources = ", ".join(item["sources"])
-                console.print(f"{service.upper()}  {item['address']}:{item['port']} on {item['uplink']}  ←  {sources}")
-            else:
-                console.print(f"{service.upper()}  Off")
+    elif action in {"public-admin", "public-access"}:
+        if access_mode := payload.get("public_access"):
+            label = "Saved Public Access" if payload.get("main_configured") is False else "Public Access"
+            console.print(f"{label}  {access_mode.capitalize()}")
+        if "public_admin" in payload:
+            grants = {item["service"]: item for item in payload["public_admin"]}
+            for service in ("ssh", "xrdp"):
+                if item := grants.get(service):
+                    sources = ", ".join(item["sources"])
+                    console.print(f"{service.upper()}  {item['address']}:{item['port']} "
+                                  f"on {item['uplink']}  ←  {sources}")
+                else:
+                    console.print(f"{service.upper()}  Off")
         if warning := payload.get("warning"):
             console.print(warning, style="yellow")
         if payload.get("dry_run"):

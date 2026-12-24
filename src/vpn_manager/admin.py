@@ -285,7 +285,7 @@ def main() -> int:
                 result, code = main_vpn.apply(options.profile, ProfileStore()), 0
         elif action in {"exclude", "run"}:
             result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
-        elif action == "public-admin":
+        elif action in {"public-admin", "public-access"}:
             result, code = public_admin.execute(options), 0
         elif action in RECOVERY_ACTIONS:
             result, code = _recovery_action(options), 0

@@ -121,7 +121,7 @@ install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /
 chmod 0600 /var/lib/vpn-manager/recovery.lock
 if [[ ! -e "$settings_file" ]]; then
     settings="$(mktemp /etc/vpn-manager/.settings.XXXXXX)"
-    printf '{"owner_uid": %s}\n' "$owner_uid" > "$settings"
+    printf '{"owner_uid": %s, "public_access": "automatic"}\n' "$owner_uid" > "$settings"
     mv -T -- "$settings" "$settings_file"
 fi
 

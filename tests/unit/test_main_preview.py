@@ -56,6 +56,7 @@ class MainPreviewTests(unittest.TestCase):
         self.store.add("proxy", wireguard_fixture(2), "", "1081")
         self.enterContext(patch.multiple(
             config, RUNTIME_DIR=self.runtime, LOCK_FILE=self.lock, STATE_DIR=self.state,
+            SETTINGS_FILE=self.workspace / "settings.json",
         ))
         self.enterContext(patch.multiple(
             namespace, NETNS_DIR=self.workspace / "netns",
@@ -166,6 +167,20 @@ class MainPreviewTests(unittest.TestCase):
                 report = self.run_cli(code=1)
                 self.assertEqual(report["preview_state"], "blocked")
                 self.assertEqual(report["reasons"][0]["check"], "direct")
+
+    def test_fresh_automatic_preview_verifies_private_uplink_and_warns(self):
+        config.write_json(config.SETTINGS_FILE, {"owner_uid": 1000, "public_access": "automatic"})
+        self.responses[("ip", "-j", "-d", "-4", "rule", "show")] = RULES
+        addresses = ("ip", "-j", "-4", "address", "show", "dev", "test-eth")
+        self.responses[addresses] = [{"ifname": "test-eth", "addr_info": [
+            {"local": "10.0.2.15", "scope": "global", "family": "inet"},
+            {"local": "10.0.2.16", "scope": "global", "family": "inet"},
+        ]}]
+        report = self.run_cli()
+        self.assertEqual(report["public_access"], "automatic")
+        self.assertIn("TCP and UDP", report["warning"])
+        self.responses[addresses] = []
+        self.assertEqual(self.run_cli(code=1)["reasons"][0]["check"], "guard")
 
     def test_supported_preview_lists_impacts_without_writes_or_active_proxy_checks(self):
         self.responses[LINKS] = [

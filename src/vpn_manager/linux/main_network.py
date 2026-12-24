@@ -348,6 +348,38 @@ def public_admin_path(device: str, address: str, sources: tuple[str, ...]) -> bo
                    for source in allowed)
 
 
+def automatic_public_bindings(
+    uplinks: tuple[str, ...], local: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    routes = rows(["ip", "-j", "-4", "route", "show", "table", "main"])
+    if routes is None:
+        return ()
+    status, device = _default_uplink("-4", routes, set(local))
+    if status != "standard" or device not in uplinks:
+        return ()
+    links = rows(["ip", "-j", "-4", "address", "show", "dev", device])
+    if not links or len(links) != 1 or links[0].get("ifname") != device:
+        return ()
+    try:
+        local_v4 = [(dev, ip_network(net)) for dev, net in local if ":" not in net]
+        # Specific routes for remote sources must not shadow the physical
+        # return path. Connected LAN routes already have their own policy.
+        for route in routes:
+            if route["dst"] == "default":
+                continue
+            destination = ip_network(route["dst"])
+            if not any(destination.subnet_of(net) for _, net in local_v4) and (
+                route.get("dev") != device or not _ordinary_route(route)
+            ):
+                return ()
+        addresses = {ip_address(item["local"]) for item in links[0]["addr_info"]
+                     if item.get("family") == "inet" and item.get("scope") == "global"}
+        return tuple((device, str(address)) for address in sorted(addresses)
+                     if any(dev == device and address in net for dev, net in local_v4))
+    except (KeyError, TypeError, ValueError):
+        return ()
+
+
 def tailscale_state(links: dict[str, str] | None) -> str:
     if links is None:
         return "unknown"

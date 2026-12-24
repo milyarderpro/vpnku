@@ -24,6 +24,7 @@ class MainVPNTests(unittest.TestCase):
         )
         self.enterContext(patch.multiple(
             config, STATE_DIR=root, RUNTIME_DIR=root, LOCK_FILE=root / "changes.lock",
+            SETTINGS_FILE=root / "settings.json",
         ))
         self.journal = root / "recovery.json"
         self.state = root / "main.json"
@@ -92,6 +93,24 @@ class MainVPNTests(unittest.TestCase):
         self.cancel.assert_called_once()
         self.assertFalse(self.state.exists())
         self.assertFalse(self.journal.exists())
+
+    def test_fresh_automatic_uses_the_single_main_activation_transaction(self):
+        config.write_json(config.SETTINGS_FILE, {"owner_uid": 1000, "public_access": "automatic"})
+        self.enterContext(patch.object(main_guard, "prepare", return_value=replace(
+            self.guard, local=(("eth-test", "10.0.2.0/24"),),
+        )))
+        self.enterContext(patch.object(main_guard, "public_admin_route_present", return_value=False))
+        self.enterContext(patch.object(main_guard, "require_uplink_rp_filter"))
+        self.enterContext(patch.object(main_vpn.main_network, "automatic_public_bindings",
+                                       return_value=(("eth-test", "10.0.2.15"),)))
+        token = self.apply()
+        guard = main_vpn.require().guard
+        self.assertEqual(guard.public_mode, "automatic")
+        self.assertEqual(config.read_json(self.journal)["changes"], {"main": True})
+        self.arm.assert_called_once_with(token)
+        recovery.finish(token, confirm=False)
+        self.release.assert_called_once_with(guard, token)
+        self.assertEqual(config.public_access_default(), "automatic")
 
     def test_failed_restore_keeps_state_for_timer_retry(self):
         self.connect.side_effect = VpnError("DNS failed")

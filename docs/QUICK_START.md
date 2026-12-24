@@ -166,9 +166,33 @@ perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
 
 VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
 
+### Public Access untuk IPv4
+
+Pada instalasi baru, **Automatic** ikut dalam pratinjau, aktivasi, dan rollback VPN utama. Dengan mode ini, balasan layanan TCP dan UDP lokal yang sudah dapat dijangkau lewat NAT provider dan diizinkan firewall kembali melalui uplink IPv4 privat. Anda cukup mengaktifkan VPN utama. Trafik baru dari VPS tetap mengikuti kebijakan VPN utama dan aturan Direct yang sudah Anda pilih.
+
+- **Automatic** berlaku untuk layanan yang sudah dapat dijangkau tanpa memasukkan IP, port, atau nama layanan.
+- **Restricted** memakai izin SSH dan XRDP per layanan dari Tahap 5B. Jika Anda berpindah mode saat perlindungan utama dikonfigurasi, izin tersimpan bisa digunakan lagi saat kembali ke Restricted.
+- **Disabled** mematikan pengecualian balasan publik. Akses LAN dan Tailscale tetap mengikuti pengaturan VPN utama.
+
+Upgrade mempertahankan mode yang tersimpan. Instalasi lama dengan izin 5B aktif terbaca sebagai Restricted dan instalasi tanpa izin publik tetap Disabled. Gunakan Tailscale atau konsol provider untuk mengubah mode atau mengaktifkan VPN utama. Jika pratinjau melaporkan jalur balik SSH atau XRDP yang belum terverifikasi, lakukan perubahan dari jalur cadangan setelah sesi publik tersebut ditutup.
+
+```bash
+vpn public-access show
+vpn public-access set automatic --dry-run
+vpn public-access set automatic --apply
+vpn confirm ID       # Setelah akses baru dan perlindungan terverifikasi
+vpn rollback ID      # Alternatif konfirmasi jika pemeriksaan gagal
+```
+
+Ganti `automatic` dengan `restricted` atau `disabled` untuk memilih mode lain. Tanpa VPN utama yang dikonfigurasi, perintah mengubah pilihan untuk aktivasi berikutnya. Dengan perlindungan aktif, perintah mengubah mode saat ini dan pilihan berikutnya. `--apply` memberi ID jika ada perubahan dan waktu pemulihan 180 detik. Gunakan `--json` untuk keluaran JSON v1.
+
+Untuk instalasi baru, `vpn main vpnmain --dry-run` menampilkan Automatic. Jalankan `vpn main vpnmain --apply`, periksa koneksi masuk baru dari luar dan akses Tailscale atau konsol, lalu konfirmasi transaksi aktivasi. Port publik, pemetaan NAT, listener, dan firewall tetap dikelola pemilik. Jika provider atau firewall memblokir layanan, periksa jalur tersebut sebelum mengaktifkan VPN.
+
+Automatic memerlukan satu rute default IPv4 yang terverifikasi melalui gateway privat dan alamat lokal yang sudah terpasang di uplink. UDP harus membalas dari alamat dan port lokal yang cocok dengan paket masuk. Layanan UDP pada alamat wildcard perlu mempertahankan alamat tujuan paket saat membalas. Perlindungan DNS tetap memblokir pengecualian ke port tujuan DNS yang dilindungi. IPv6 publik, gateway publik langsung, serta penerusan ke kontainer atau host lain berada di luar cakupan.
+
 ### Akses admin publik IPv4 opsional
 
-SSH dan XRDP mulai dalam keadaan **OFF**. Gunakan konsol provider atau Tailscale untuk mengatur izin sesudah perlindungan VPN utama dikonfigurasi. Pastikan provider sudah memetakan layanan melalui DNAT dengan alamat sumber klien tetap terlihat di VPS. Gunakan alamat dan port **listener lokal** serta IPv4 sumber yang terlihat di VPS. Gunakan alamat dan port **publik provider** saat membuka sesi dari klien.
+Di mode Restricted, gunakan alamat dan port **listener lokal** serta IPv4 sumber yang terlihat di VPS. Gunakan alamat dan port **publik provider** saat membuka sesi dari klien. Pastikan provider sudah memetakan layanan melalui DNAT dengan alamat sumber klien tetap terlihat di VPS.
 
 Contoh ini memakai `eth0` dan alamat dokumentasi. Ganti semua nilai dengan hasil pemeriksaan sendiri. Ulangi `--source` untuk menambahkan sumber. Menjalankan `enable` lagi mengganti izin layanan tersebut.
 
@@ -182,7 +206,7 @@ vpn public-admin enable xrdp --interface eth0 --local 10.0.2.15 --port 3389 --so
 
 Selesaikan satu transaksi sebelum melanjutkan ke layanan lain. Dalam 180 detik, coba login baru dari sumber yang disetujui dan periksa sesi Tailscale. Jalankan `vpn confirm ID` bila lolos atau `vpn rollback ID` untuk memulihkan izin sebelumnya. Gunakan `vpn public-admin disable ssh --dry-run`, lalu ganti dengan `--apply` untuk mencabut SSH. Ganti `ssh` dengan `xrdp` untuk mencabut XRDP. Jalankan pencabutan dari Tailscale atau konsol. Perintah `list`, `enable` dan `disable` mendukung `--json`.
 
-Izin hanya merutekan balasan TCP dari listener SSH atau XRDP yang cocok. NAT, listener dan firewall provider tetap dikelola pemilik. Firewall lokal yang memblokir koneksi harus didiagnosis tersendiri. IPv6 publik, gateway publik langsung, pemetaan yang menyembunyikan sumber klien, dan sumber yang bertumpang tindih dengan tujuan Direct berada di luar cakupan. Update mempertahankan pengaturan yang sudah ada. Izin yang sudah dikonfirmasi mengikuti perlindungan utama saat tunnel putus dan saat boot. `vpn recovery release --allow-direct` menghapus izin bersama perlindungan utama.
+Izin merutekan balasan TCP dari listener SSH atau XRDP yang cocok. Sumber Restricted yang bertumpang tindih dengan tujuan Direct ditolak. Izin yang sudah dikonfirmasi mengikuti perlindungan utama saat tunnel putus dan saat boot. `vpn recovery release --allow-direct` menghapus izin per layanan bersama perlindungan utama.
 
 ## 7. Direct di VM uji
 

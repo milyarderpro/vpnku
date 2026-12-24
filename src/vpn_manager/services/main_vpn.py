@@ -9,7 +9,7 @@ from typing import Any
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import direct, main_guard, main_network, probes, systemd, wireguard
-from vpn_manager.services import automatic, exclusions, main_preview, recovery
+from vpn_manager.services import automatic, exclusions, main_preview, public_admin, recovery
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,
@@ -50,6 +50,8 @@ def current() -> MainVPN | None:
                 guard["tailscale"], guard["ipv6"],
                 public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
                 track_public_admin=guard.get("track_public_admin", False),
+                public_access_mode=guard.get("public_access_mode"),
+                public_bindings=tuple(tuple(binding) for binding in guard.get("public_bindings", ())),
             ), exclusions.load()),
         )
     except (KeyError, TypeError, ValueError, InputError):
@@ -97,6 +99,7 @@ def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
         "dns_check": dns,
         "public_ip": public_ip,
         "checked_at": datetime.now(UTC).isoformat() if check_ip else None,
+        "public_access": state.guard.public_mode,
     }
 
 
@@ -106,7 +109,9 @@ def status(*, check_ip: bool = True) -> dict[str, Any] | None:
 
 
 def verify(token: str) -> None:
-    if _health(require(token), check_ip=True)["connection"] != "verified":
+    state = require(token)
+    public_admin.verify_path(state.guard)
+    if _health(state, check_ip=True)["connection"] != "verified":
         raise VpnError("Main VPN DNS or public IP is unverified. Check the tunnel or roll back.")
 
 
@@ -142,7 +147,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             report = _health(state, check_ip=True)
             if report["connection"] != "verified":
                 raise VpnError("Main VPN DNS or public IP is unverified. Activation rolled back.")
-            return {"main_vpn": report}
+            return {"main_vpn": report, "warning": main_preview.public_access_warning(guard.public_mode)}
 
         return recovery.start_main(activate)
 
