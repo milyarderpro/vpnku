@@ -55,7 +55,13 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         timeout 10s bash -c "while ip -6 addr show tentative | grep -q tentative; do sleep 0.1; done"
         snapshot > "$2/before"
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        app=/usr/local/lib/vpn-manager
+        cmp "$1/docs/install.sh" "$app/install.sh"
+        cmp "$1/scripts/uninstall.sh" "$app/uninstall.sh"
         cp /etc/vpn-manager/settings.json "$2/settings"
+        rules=/var/lib/vpn-manager/exclusions.json
+        echo "{\"next_id\":3,\"rules\":[{\"id\":1,\"type\":\"app\",\"target\":\"editor.desktop\",\"enabled\":true},{\"id\":2,\"type\":\"app\",\"target\":\"chrome\",\"enabled\":false}]}" > "$rules"
+        cp "$rules" "$2/old-rules"
         printf "fixture\n" > /etc/vpn-manager/profiles/preserved
         printf "%s\n" LoadState=loaded ActiveState=inactive UnitFileState=disabled > /run/nftables.state
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
@@ -113,6 +119,9 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
 
         cmp "$2/before" "$2/after"
         cmp "$2/settings" /etc/vpn-manager/settings.json
+        cmp "$2/old-rules" "$rules"
+        SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin exclude list | grep -q editor.desktop
+        rm "$rules"
         grep -qx fixture /etc/vpn-manager/profiles/preserved
         test "$(stat -c %a /etc/vpn-manager/profiles)" = 700
         test "$(stat -c %a /etc/vpn-manager/settings.json)" = 600
@@ -177,7 +186,9 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         test "$rc" -eq 1
         grep -q "still depends" "$2/uninstall-refusal"
         ! grep -qx "stop $guard" /run/systemctl.log
-        SUDO_UID=1000 /bin/bash "$1/scripts/uninstall.sh"
+        SUDO_UID=1000 /bin/bash "$app/uninstall.sh"
+        test ! -e "$app/install.sh"
+        test ! -e "$app/uninstall.sh"
         test ! -e /usr/local/bin/vpn
         cmp "$2/personal-launcher" "$launchers/personal.desktop"
         test ! -e /etc/sudoers.d/vpn-manager

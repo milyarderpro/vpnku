@@ -329,6 +329,8 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         console.print(f"{name}  Autostart: {boot}  ·  Reconnect: {payload['reconnect']}")
     elif action in {"exclude", "run"}:
         if "applications" in payload:
+            console.print("XFCE menu and matching Desktop/panel copies only. "
+                          "Custom commands may still use the main VPN.")
             table = Table("DESKTOP ID", "APP", "AVAILABILITY", box=box.SIMPLE_HEAD, pad_edge=False)
             for app in payload["applications"]:
                 table.add_row(app["id"], Text(app["name"]), app["unavailable"] or "Available")
@@ -348,7 +350,7 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         else:
             console.print("No Direct rules.")
         if payload.get("desktop_enabled"):
-            console.print("Close any running instance, then open the app from the XFCE menu.")
+            console.print("Close running instances. Use the XFCE menu or matching shortcuts.")
         console.print(payload["warning"], style="yellow")
         if "transaction_id" in payload:
             console.print(f"Run vpn confirm {payload['transaction_id']} "

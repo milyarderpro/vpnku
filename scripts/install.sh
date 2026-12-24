@@ -24,6 +24,13 @@ if ! /usr/bin/python3 -I -c 'import rich' 2>/dev/null; then
     exit 1
 fi
 
+release=source
+if [[ -f "$source_dir/RELEASE" ]]; then
+    release=$(cat "$source_dir/RELEASE")
+    [[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+fi
+test -s "$source_dir/docs/install.sh"
+test -s "$source_dir/scripts/uninstall.sh"
 umask 022
 app_dir=/usr/local/lib/vpn-manager
 settings_file=/etc/vpn-manager/settings.json
@@ -121,6 +128,9 @@ fi
 install -d -m 0755 "$app_dir/vpn_manager" /usr/local/bin /usr/local/libexec
 installed=(/usr/local/bin/vpn /usr/local/libexec/vpn-manager-admin
            /usr/local/libexec/vpn-manager-worker "$app_dir/nsswitch.conf" /etc/sudoers.d/vpn-manager)
+install -m 0644 "$source_dir/docs/install.sh" "$app_dir/install.sh"
+install -m 0644 "$source_dir/scripts/uninstall.sh" "$app_dir/uninstall.sh"
+installed+=("$app_dir/install.sh" "$app_dir/uninstall.sh")
 for package in vpn_manager vpn_manager/linux vpn_manager/services; do
     install -d -m 0755 "$app_dir/$package"
     for module in "$source_dir/src/$package/"*.py; do
@@ -154,7 +164,14 @@ done
 systemctl daemon-reload
 
 mv -T -- "$sudoers" /etc/sudoers.d/vpn-manager
+printf '%s\n' "$release" > "$app_dir/RELEASE"
+installed+=("$app_dir/RELEASE")
 sha256sum "${installed[@]}" > "$manifest"
 mv -T -- "$manifest" /var/lib/vpn-manager/installed.sha256
+
+# Migrate existing menu overrides without touching saved rules or starting Direct.
+if [[ -f /var/lib/vpn-manager/desktop-launchers.json ]]; then
+    timeout 15 runuser -u "$owner_name" -- /usr/local/bin/vpn --refresh-shortcuts 8>&- 9>&-
+fi
 
 echo "VPN Manager terpasang. Jalankan vpn doctor untuk memeriksa dependensi."

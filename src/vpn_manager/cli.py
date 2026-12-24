@@ -10,7 +10,7 @@ from typing import Any
 from vpn_manager import config
 from vpn_manager.arguments import DISPLAY_FLAGS, SESSION_KEYS, parse_arguments, parser
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
-from vpn_manager.linux import desktop_apps
+from vpn_manager.linux import desktop_apps, xfce_shortcuts
 from vpn_manager.linux.commands import run
 from vpn_manager.linux.direct_exec import existing_process
 from vpn_manager.services.doctor import diagnose
@@ -99,6 +99,7 @@ def _desktop_change(options: Any, arguments: list[str]) -> tuple[dict[str, Any],
                 desktop_apps.publish(app)
             else:
                 desktop_apps.withdraw(target)
+            xfce_shortcuts.refresh(None if app else target)
         except (OSError, UnicodeError, VpnError):
             hint = "Run vpn exclude enable again." if app else "Check the user launcher."
             raise VpnError(f"Rule saved. Desktop launcher update failed. {hint}") from None

@@ -56,7 +56,7 @@ except (KeyError, OSError, VpnError) as error:
     message = str(error) if isinstance(error, VpnError) else "Desktop launchers could not be verified."
     print(message, file=sys.stderr)
     raise SystemExit(1) from None
-' "$(dirname -- "$(dirname -- "$script")")/src" "$data_home"
+' "$app" "$data_home"
 
 if [[ -e "$state/main.json" || -e "$runtime/direct.json" || -e "$state/direct-forward.json" ]]; then
     echo "Release main protection explicitly from the local console before uninstalling." >&2

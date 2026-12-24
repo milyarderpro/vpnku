@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, edited]
-    paths: ['.github/workflows/vpn-integration.yml', 'scripts/**', 'src/**', 'systemd/**', 'tests/**']
+    paths: ['.github/workflows/vpn-integration.yml', 'docs/install.sh', 'scripts/**', 'src/**', 'systemd/**', 'tests/**']
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,8 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
        github.base_ref == 'main' && (github.head_ref == 'feat/stage-3-vps-mvp' || github.head_ref == 'codex/vps-ufw-lab' ||
-        github.head_ref == 'codex/direct-chrome' || github.head_ref == 'codex/exclude-app'))
+        github.head_ref == 'codex/direct-chrome' || github.head_ref == 'codex/exclude-app' ||
+        github.head_ref == 'codex/f08-xfce' || github.head_ref == 'codex/simple-install'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

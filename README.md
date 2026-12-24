@@ -1,6 +1,45 @@
 # VPN Manager
 
-VPN Manager mengelola profil WireGuard terpisah di VPS Ubuntu 24.04 dengan XFCE. Tiap profil bisa punya alamat SOCKS5 di `127.0.0.1` dengan port yang bisa dipilih. Aplikasi juga menyediakan VPN utama dengan kill switch dan perlindungan DNS, autostart per profil, sambung ulang terbatas, dan pengecualian Direct untuk aplikasi, IP, dan subnet. Ikuti syarat verifikasi VPS sebelum aktivasi produksi.
+[**Buka panduan pengguna VPN Manager**](https://milyarderpro.github.io/vpnku/)
+
+VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
+
+## Instalasi
+
+Gunakan akun pemilik dengan akses sudo, Python 3, curl dan systemd. Jalankan tanpa sudo.
+
+```bash
+(set -o pipefail; curl -q -fsSL --proto =https https://milyarderpro.github.io/vpnku/install.sh | bash)
+```
+
+Perintah ini membutuhkan [rilis stabil](https://github.com/milyarderpro/vpnku/releases/latest) dengan paket `vpn-manager.zip`. Sebelum rilis pertama, gunakan [instalasi dari source](docs/QUICK_START.md#1-pasang-di-ubuntu-2404).
+
+Installer memeriksa SHA-256 dan kelengkapan paket, memasang dependensi yang kurang melalui APT pada instalasi baru, lalu menjalankan `vpn doctor`. Jika dependensi kurang saat update, proses berhenti sebelum mengubah sistem. VPN utama tetap perlu diaktifkan sendiri. Gunakan perintah ini hanya jika kamu mempercayai situs dan penerbit paket.
+
+## Mulai pakai
+
+Ganti lokasi file dengan konfigurasi WireGuard milikmu. Contoh ini membuat proxy lokal di `socks5://127.0.0.1:1081`.
+
+```bash
+vpn import ~/Downloads/vpn01.conf vpn01 --label "New York" --port 1081 &&
+vpn up vpn01 &&
+vpn status --host-ip
+```
+
+| Kebutuhan | Perintah |
+|---|---|
+| Lihat profil dan proxy | `vpn list` · `vpn proxy list` |
+| Sambungkan atau putuskan proxy | `vpn up vpn01` · `vpn down vpn01` |
+| Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
+| Lihat aturan Exclude | `vpn exclude list` |
+| Perbarui ke rilis stabil | `vpn update` |
+| Copot dan pertahankan profil | `vpn uninstall` |
+
+**VPN utama** menggunakan profil terpisah tanpa port. Siapkan konsol pemulihan sebelum aktivasi. [Ikuti panduan VPN utama](https://milyarderpro.github.io/vpnku/#persiapan) · [Exclude aplikasi](https://milyarderpro.github.io/vpnku/#app) · [Pemulihan](https://milyarderpro.github.io/vpnku/#pulih)
+
+Untuk versi lama tanpa `vpn update`, jalankan perintah instalasi sekali setelah rilis stabil tersedia. [Sebelum uninstall](https://milyarderpro.github.io/vpnku/#uninstall), nonaktifkan aturan aplikasi dan lepas proteksi utama dari konsol. Pencopotan menghentikan proxy dan bisa mengembalikan IP asli.
+
+## Referensi teknis
 
 [Exclude App di XFCE](docs/EXCLUDE_APP.md) menyediakan aturan per aplikasi dari menu dengan profil bawaan. Mode Direct sekali jalan memakai profil sementara.
 
@@ -9,6 +48,8 @@ Ikuti [roadmap pemasangan dan verifikasi VPS](docs/ROADMAP_VPS.md) untuk melanju
 Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
 
 ## Struktur proyek
+
+GitHub Pages menerbitkan folder `docs/` dari branch `main`. Untuk memperbarui panduan interaktif, ubah [docs/index.html](docs/index.html). Perubahan Markdown tidak otomatis mengubah isi panduan interaktif.
 
 ```text
 vpn-manager/

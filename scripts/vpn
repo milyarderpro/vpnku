@@ -1,8 +1,35 @@
 #!/usr/bin/python3 -I
+import os
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, "/usr/local/lib/vpn-manager")
+if sys.argv[1:] in (["--watch-shortcuts"], ["--refresh-shortcuts"]):
+    from vpn_manager import config
+    from vpn_manager.linux import desktop_apps, xfce_shortcuts
+
+    if not os.getuid():
+        raise SystemExit(1)
+    if sys.argv[1] == "--watch-shortcuts":
+        xfce_shortcuts.watch()
+    elif desktop_apps.app_dir().is_dir():
+        with config.change_lock(desktop_apps.app_dir() / ".vpn-manager.lock"):
+            xfce_shortcuts.refresh()
+    raise SystemExit(0)
+
+if sys.argv[1:] in (["update"], ["uninstall"]):
+    if os.geteuid() == 0:
+        raise SystemExit("Run vpn as the owner without sudo.")
+    if sys.argv[1] == "uninstall":
+        if not sys.stdin.isatty() or input(
+            "Stop proxies and uninstall? Profiles will be kept. Type YES: "
+        ) != "YES":
+            raise SystemExit("Uninstall cancelled.")
+        helper = "uninstall"
+    else:
+        helper = "install"
+    os.execv("/bin/bash", ["bash", f"/usr/local/lib/vpn-manager/{helper}.sh"])
+
 from vpn_manager.cli import main
 
 raise SystemExit(main())

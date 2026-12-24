@@ -267,3 +267,21 @@ Gunakan hanya VPS uji terpisah yang disetujui. Gunakan akun dan profil uji. Jang
 6. **Sesudah konfirmasi**, ulangi pemeriksaan sesi lama dan login baru saat tunnel diputus dan disambungkan kembali di lingkungan uji. Pastikan akses umum tetap terblokir selama putus, kedua proxy terisolasi dan Direct bekerja untuk aplikasi yang didukung. Setelah boot uji yang disetujui, periksa login baru untuk kedua jalur. Pengujian 1Browser hanya oleh pengguna.
 
 Catat commit, kondisi, hasil SSH, XRDP, perlindungan dan pemulihan. Centang hanya hasil yang terbukti di [plan](IMPLEMENTATION_PLAN.md). Aktivasi produksi memerlukan persetujuan terpisah.
+
+## F08 · Salinan XFCE
+
+Pada basis 8c38108, uji lokal dengan HOME sementara dan aplikasi uji membuktikan bahwa `gio launch` tetap menjalankan perintah asli salinan Desktop setelah menu dialihkan. Setelah perubahan, 160 tes unit lulus dengan Python 3.12, termasuk tiga tes salinan. Tes ini memerlukan metadata kepemilikan sistem yang benar untuk `/usr/bin/true`.
+
+Di VM Ubuntu 24.04 dengan UFW nonaktif, `tests/vm/chrome_probe.py` memeriksa entri menu melalui `gtk-launch`, dua salinan Desktop melalui `gio launch` dan klik panel XFCE melalui X11. Bandingkan IP fisik simulasi 9.9.9.9 dengan VPN utama 8.8.4.4 serta SOCKS5 8.8.8.8 dan 1.1.1.1. Periksa DNS, namespace, sandbox renderer, pemulihan berkas, penolakan proses lama dan cleanup. Tes installer membandingkan isi aturan aktif dan nonaktif sebelum dan setelah upgrade. Hasil CI harus cocok dengan commit PR.
+
+## Paket rilis stabil
+
+Pastikan `scripts/release-files.txt` mencantumkan semua file paket selain daftar itu sendiri. Sesuaikan saat menambah atau menghapus file dan jalankan tes unit. Siapkan ZIP dari commit rilis yang sudah lulus CI. Dari checkout bersih commit tersebut, jalankan perintah berikut.
+
+```bash
+git archive --format=zip -o vpn-manager.zip HEAD docs/install.sh scripts src systemd
+```
+
+Unggah sebagai aset `vpn-manager.zip` ke draf GitHub Release bertag `vX.Y.Z`. Cocokkan digest SHA-256 GitHub dengan `sha256sum vpn-manager.zip` sebelum publikasi. Jangan mengganti aset rilis yang sudah tayang. Gunakan versi baru. SHA-256 memeriksa kesesuaian unduhan dengan metadata GitHub. Kepercayaan terhadap penerbit dan skrip awal tetap diperlukan.
+
+Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat dan mengganti curl hanya di namespace pengujian selama instalasi dan update. Sesudah rilis pertama, verifikasi URL Pages dan unduhan aset sebenarnya di Ubuntu terisolasi.

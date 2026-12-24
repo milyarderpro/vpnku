@@ -294,7 +294,7 @@ def scenarios(
         observed = packets(tap, chrome_dns=True)
         assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
         print("PASS real Chrome Direct DNS on the physical TAP", flush=True)
-        print(ssh(f"{SCRIPT} direct-installed-apps", timeout=130), flush=True)
+        print(ssh(f"{SCRIPT} direct-installed-apps", timeout=280), flush=True)
         observed = packets(tap, chrome_dns=True)
         assert 0 in observed and len(observed) > 1, "Missing installed-app physical DNS or HTTPS"
         print("PASS installed app DNS and HTTPS on the physical TAP", flush=True)

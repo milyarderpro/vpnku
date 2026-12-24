@@ -4,7 +4,7 @@
 
 ## Tahap 4 · Exclude App
 
-**Aktif · Satu pekerjaan, satu branch, satu PR.** Ikuti [F08](PRD.md#penerimaan-exclude-app). VPS sudah memakai `ad1c784`. Jangan mengubah VPS saat mengembangkan fitur.
+**Aktif · Satu pekerjaan, satu branch, satu PR.** Ikuti [F08](PRD.md#penerimaan-exclude-app). Versi VPS terakhir menurut pemilik adalah `8c38108`. Jangan mengubah VPS saat mengembangkan fitur.
 
 - [ ] **4A · Implementasi.** Pilih aplikasi terinstal lewat CLI yang ada, simpan aturan, lalu buka seperti biasa di XFCE dengan profil bawaan. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Gunakan mekanisme umum tanpa daftar merek. Pakai kembali komponen Direct dan pertahankan aturan lama. [Panduan dan batas peluncuran](EXCLUDE_APP.md)
 - [ ] **4B · Verifikasi.** Uji perubahan secara lokal dan di lab yang ada. Buktikan isolasi dua sesi, DNS, kill switch, pencabutan dan pemulihan dengan proses uji. Gunakan satu kandidat akhir untuk CI dan review. Ulangi hanya bila hasil gagal, ada perubahan terkait atau bukti penting belum tersedia.
@@ -13,7 +13,9 @@
 - [x] Lab jaringan membuktikan dua sesi aktif saat tunnel utama tersambung dan putus, isolasi DNS dan IPv6, pencabutan satu sesi, dan pemulihan. [Bukti CI](https://github.com/milyarderpro/vpnku/actions/runs/51342270744)
 - [x] VM XFCE membuka Chrome dari entri desktop biasa dan menampilkan IP asli lab saat aplikasi Direct lain aktif. Pencabutan dan pembersihan sesi juga berhasil. [Bukti VM](https://github.com/milyarderpro/vpnku/actions/runs/51347062848/job/158632742439)
 - [x] Regresi review PR #9 memeriksa penolakan executable dan argumen yang tidak cocok sebelum perubahan jaringan, serta deteksi launcher tertinggal di lokasi default dan XDG yang tercatat.
-- [ ] Cocokkan seluruh hasil CI dengan kandidat terakhir sebelum merge. Jalur di luar entri menu yang dikelola masih terbuka dalam F08.
+- [x] Tes unit salinan Desktop XDG dan launcher panel dengan nama berbeda, pemulihan argumen dan izin, perubahan pengguna, serta salinan baru lulus. [Catatan tes](TESTING.md#f08--salinan-xfce)
+- [ ] Verifikasi Chrome native lewat menu, desktop, panel dan salinan baru di VM, termasuk isolasi, proses lama dan pemulihan. Periksa kompatibilitas aturan saat upgrade.
+- [ ] Cocokkan seluruh hasil CI dengan kandidat terakhir sebelum merge. Cakupan lain dan jeda pemantau masih terbuka dalam F08.
 
 **Cek pengguna setelah pembaruan disetujui** · Aktifkan Exclude, buka Chrome dari ikon biasa, cek IP. Jika IP asli muncul, cek manual selesai. Tidak ada uji login, pemeriksaan profil atau daftar aplikasi yang harus dicoba.
 
@@ -112,3 +114,9 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 **Hanya pengguna** · AI tidak membuka, menjalankan, mengatur atau menguji 1Browser di PC maupun VPS. Berikan alamat proxy dan hasil CLI. Pengguna menguji browser bila perlu, tanpa menahan pekerjaan teknis lain.
 
 - [ ] Bukti tambahan untuk klaim isolasi browser meliputi DNS, WebRTC, IPv6, UDP/QUIC, sesi saat proxy atau tunnel mati terpisah, restart, ganti lokasi dan akses port dari perangkat lain. Lihat [panduan manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
+
+## Distribusi CLI · F01 dan F15
+
+- [x] Tes unit lokal memeriksa digest, tipe rilis, path arsip, sintaks dan konfirmasi CLI.
+- [ ] Uji paket di VM Ubuntu, update, pencopotan dan regresi jaringan pada CI.
+- [ ] Verifikasi unduhan publik setelah rilis stabil pertama mengikuti [prosedur paket](TESTING.md#paket-rilis-stabil).

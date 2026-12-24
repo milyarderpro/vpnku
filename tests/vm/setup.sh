@@ -6,7 +6,7 @@ test -f /opt/vpn-lab/tests/vm/setup.sh
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
 apt-get install -y --no-install-recommends docker.io conntrack busybox-static iputils-ping python3-rich \
-    nftables wireguard-tools openssh-server curl ufw microsocks \
+    nftables wireguard-tools openssh-server curl ufw \
     xrdp xorgxrdp xserver-xorg-core xfce4-session xfwm4 xfce4-panel dbus-x11 xauth x11-utils libgtk-3-bin
 if [[ ${1:-active} == inactive ]]; then
     apt-get install -y --no-install-recommends gnupg
@@ -23,12 +23,37 @@ if [[ ${1:-active} == inactive ]]; then
     apt-get -o Acquire::Retries=3 update
     apt-get install -y --no-install-recommends google-chrome-stable libnss3-tools xdotool
     google-chrome-stable --version
+    # One real launcher at the left edge of the top panel on the XRDP display.
+    panel=/home/ubuntu/.config/xfce4
+    mkdir -p "$panel/panel/launcher-1" "$panel/xfconf/xfce-perchannel-xml"
+    cp /usr/share/applications/google-chrome.desktop "$panel/panel/launcher-1/123.desktop"
+    cat >"$panel/xfconf/xfce-perchannel-xml/xfce4-panel.xml" <<'PANEL'
+<channel name="xfce4-panel" version="1.0">
+  <property name="configver" type="int" value="2"/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=6;x=0;y=0"/>
+      <property name="length" type="uint" value="100"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="uint" value="36"/>
+      <property name="plugin-ids" type="array"><value type="int" value="1"/></property>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <property name="plugin-1" type="string" value="launcher">
+      <property name="items" type="array"><value type="string" value="123.desktop"/></property>
+    </property>
+  </property>
+</channel>
+PANEL
+    chown -R ubuntu:ubuntu /home/ubuntu/.config
 fi
 adduser xrdp ssl-cert
 sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
-SUDO_UID=$(id -u ubuntu) bash /opt/vpn-lab/scripts/install.sh
+unshare --mount --propagation private bash /opt/vpn-lab/tests/vm/release.sh
 # Exercise the service on boot, reload and stop using only fixture tables.
 cat >/etc/nftables.conf <<'NFT'
 destroy table inet vpn_lab_external
