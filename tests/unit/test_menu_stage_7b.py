@@ -24,6 +24,7 @@ class MenuStage7BTests(unittest.TestCase):
     def setUp(self):
         self.ui = Mock(spec=Terminal)
         self.ui.console = SimpleNamespace(width=80, height=24, print=Mock())
+        self.ui.progress.side_effect = lambda _: contextlib.nullcontext()
         self.ui.countdown.side_effect = lambda _: contextlib.nullcontext()
         self.change = Mock()
         self.data = wireguard_fixture(endpoint="demo.example:51820")

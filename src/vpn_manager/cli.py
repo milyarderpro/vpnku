@@ -259,6 +259,8 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
         data = json.dumps({key: os.environ[key] for key in SESSION_KEYS if key in os.environ}).encode()
     if options.command not in {"logs", "list"}:
         arguments = [arg for arg in arguments if arg != "--json"]
+    if getattr(options, "menu_role", None) == "report":
+        arguments = ["menu-data", "report", *arguments]
     return _call_admin(arguments, data)
 
 

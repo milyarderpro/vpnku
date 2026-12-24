@@ -60,10 +60,36 @@ class MenuTests(unittest.TestCase):
     def setUp(self):
         self.ui = Mock(spec=Terminal)
         self.ui.console = SimpleNamespace(width=80, height=24)
+        self.ui.progress.side_effect = lambda _: contextlib.nullcontext()
         self.ui.countdown.side_effect = lambda _: contextlib.nullcontext()
         self.route = Mock(return_value=(demo_report(), 0))
         self.admin = Mock(side_effect=lambda args, _: (demo_profile(args[-1]), 0))
         self.menu = Menu(self.ui, self.route, self.admin, Mock())
+
+    def test_progress_excludes_import_secrets_and_uses_profile_id_for_connect(self):
+        self.admin.side_effect = None
+        self.admin.return_value = ({}, 0)
+        self.menu.change("menu-data", "import-save", "secret-id", "key-name",
+                         "import", "-", "vpn05", data=b"private-config")
+        self.ui.progress.assert_called_once_with("Importing profile…")
+        self.menu.change("menu-data", "profile", "up", "vpn05")
+        self.ui.progress.assert_called_with("Connecting vpn05…")
+        self.assertEqual(self.admin.call_count, 2)
+
+    def test_import_progress_does_not_show_paths(self):
+        self.menu.read_config("/private/customer.conf")
+        self.ui.progress.assert_called_once_with("Reading configuration…")
+
+    def test_menu_report_routes_keep_cli_flags_and_wait_context(self):
+        menu = Menu(self.ui, cli._route, self.admin, Mock())
+        with patch.object(cli, "_call_admin", return_value=({}, 0)) as call:
+            for args in (["status"], ["status", "--host-ip"], ["check", "--duplicates"],
+                         ["proxy", "list"], ["list", "--json"]):
+                menu.request(*args)
+                call.assert_called_with(["menu-data", "report", *args], None)
+                self.assertEqual(admin._menu_arguments(call.call_args.args[0]).menu_role, "report")
+            cli._route(admin.parse_arguments(["status"]), ["status"])
+            call.assert_called_with(["status"], None)
 
     def test_navigation_preserves_profile_id_and_does_not_probe_again(self):
         self.ui.choose.side_effect = ["vpn01", "down", "details", None, None]

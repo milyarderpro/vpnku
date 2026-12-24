@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vpn_manager import admin, config
-from vpn_manager.errors import BusyError
+from vpn_manager.errors import BusyError, InputError
 
 
 class ProfileWaitTests(unittest.TestCase):
@@ -35,6 +35,17 @@ class ProfileWaitTests(unittest.TestCase):
                     sleep.assert_called_once()
         self.change.assert_called_once()
         self.read.assert_called_once()
+
+    def test_report_waits_for_writer_and_rejects_mutations(self):
+        with ExitStack() as holder:
+            holder.enter_context(config.change_lock(self.path))
+            options = admin._menu_arguments(["menu-data", "report", "status"])
+            with patch("time.sleep", side_effect=lambda delay: holder.close()):
+                self.assertEqual(admin._profile_action("status", options), ({}, 0))
+        self.read.assert_called_once()
+        for args in (["up", "vpn05"], ["proxy", "stop", "vpn05"]):
+            with self.assertRaises(InputError):
+                admin._menu_arguments(["menu-data", "report", *args])
 
     def test_timeout_never_starts_connect(self):
         with (

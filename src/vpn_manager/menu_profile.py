@@ -138,11 +138,14 @@ def choose_file(ui: Terminal) -> Path | None:
         choices = [("parent", "../"), ("downloads", "Browse Downloads"),
                    ("path", "Enter file or folder path")]
         try:
-            paths = sorted(directory.iterdir(), key=lambda path: path.name.casefold())
-            choices.extend(
-                (str(path), ("Folder  " if path.is_dir() else "File    ") + path.name)
-                for path in paths if path.name.isprintable() and (path.is_dir() or path.suffix == ".conf")
-            )
+            with ui.progress("Loading configuration files…"):
+                paths = sorted(directory.iterdir(), key=lambda path: path.name.casefold())
+                for path in paths:
+                    if not path.name.isprintable():
+                        continue
+                    folder = path.is_dir()
+                    if folder or path.suffix == ".conf":
+                        choices.append((str(path), ("Folder  " if folder else "File    ") + path.name))
             note = ""
         except OSError:
             note = "Cannot open this folder. Enter another path."

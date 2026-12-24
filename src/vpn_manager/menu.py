@@ -38,11 +38,41 @@ from vpn_manager.menu_views import (
 )
 from vpn_manager.messages import error_text
 from vpn_manager.output import Report
+from vpn_manager.services.profiles import PROFILE_NAME
 
 ERRORS = {2: InputError, 3: PermissionError, 4: BusyError}
 Route = Callable[[Any, list[str]], tuple[Report, int]]
 Admin = Callable[[list[str], bytes | None], tuple[Report, int]]
 ReadConfig = Callable[[str], bytes]
+
+
+def _progress_label(args: list[str]) -> str:
+    """Only trusted action names and validated profile IDs belong on screen."""
+    command = args[0]
+    if command == "menu-data":
+        command = args[1]
+        if command in {"profile", "main"}:
+            action = args[2]
+            verb = {
+                "info": "Loading", "logs": "Loading logs for", "up": "Connecting",
+                "down": "Disconnecting", "restart": "Restarting",
+            }.get(action)
+            if verb and PROFILE_NAME.fullmatch(args[3]):
+                return f"{verb} {args[3]}…"
+            return "Updating profile…"
+    if command == "status" and "--host-ip" in args:
+        return "Checking public IP…"
+    return {
+        "status": "Checking VPN status…", "check": "Checking VPN health and IPs…",
+        "doctor": "Checking dependencies…", "proxy": "Loading proxies…",
+        "list": "Loading profiles…", "import-preview": "Checking configuration…",
+        "import-save": "Importing profile…", "keys": "Loading private keys…",
+        "key-manage": "Processing private key…", "key-preview": "Checking private key…",
+        "confirm": "Saving settings…", "rollback": "Restoring settings…",
+        "exclude": "Processing exclusions…", "main": "Checking main VPN…",
+        "public-access": "Checking public access…", "access": "Processing public access…",
+        "change-location": "Processing location…", "change-key": "Processing private key…",
+    }.get(command, "Working…")
 
 
 def _version() -> str:
@@ -58,26 +88,33 @@ def _version() -> str:
 class Menu:
     def __init__(self, ui: Terminal, route: Route, admin: Admin, read_config: ReadConfig) -> None:
         self.ui, self.route, self.admin = ui, route, admin
-        self.read_config = read_config
+        self._read_config = read_config
         self.report: Report = {}
         self.checked = ""
         self.dirty = False
         self.version = _version()
         self.error = ""
 
+    def read_config(self, path: str) -> bytes:
+        with self.ui.progress("Reading configuration…"):
+            return self._read_config(path)
+
     def request(
         self, *arguments: str, data: bytes | None = None, result_key: str | None = None,
     ) -> Report:
         args = list(arguments)
-        if args[0] == "menu-data" or data is not None:
-            report, code = self.admin(args, data)
-        else:
-            options = parse_arguments(args)
-            if options.command in PROFILE_CHANGES:
-                options.menu_role = "profile"
-            elif options.command == "exclude":
-                options.menu_role = "exclude"
-            report, code = self.route(options, args)
+        with self.ui.progress(_progress_label(args)):
+            if args[0] == "menu-data" or data is not None:
+                report, code = self.admin(args, data)
+            else:
+                options = parse_arguments(args)
+                if options.command in PROFILE_CHANGES:
+                    options.menu_role = "profile"
+                elif options.command == "exclude":
+                    options.menu_role = "exclude"
+                elif options.command in {"status", "check", "list"} or args == ["proxy", "list"]:
+                    options.menu_role = "report"
+                report, code = self.route(options, args)
         if code == 1 and result_key is not None and result_key in report:
             return report
         if code and not (
@@ -90,7 +127,6 @@ class Menu:
 
     def change(self, *arguments: str, data: bytes | None = None) -> Report:
         self.dirty = True
-        self.ui.draw(title("Applying change…"))
         return self.request(*arguments, data=data)
 
     def online_profiles(self) -> set[str]:
@@ -98,7 +134,6 @@ class Menu:
                 if row.get("is_connected", row["state"] == "healthy")}
 
     def update(self) -> None:
-        self.ui.draw(title("Checking VPN status…"))
         self.dirty = False
         try:
             report = self.request("status")
@@ -198,7 +233,6 @@ class Menu:
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
             role = "main" if main else "profile"
-            self.ui.draw(title(f"Loading profile · {name}…"))
             config = self.request("menu-data", role, "info", name)
             while not self.dirty:
                 action = self.profile_choice(row, config, main, selected)

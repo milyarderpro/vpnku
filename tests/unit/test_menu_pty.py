@@ -66,6 +66,36 @@ class GumSession:
         raise AssertionError(f"Terminal marker missing: {marker!r}")
 
 
+class ProgressTests(unittest.TestCase):
+    def test_progress_is_delayed_and_stops_before_return_or_error(self):
+        with GumSession("""
+import time
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal("unused")
+with ui.progress("FAST"):
+    pass
+print("FIRST_DONE")
+try:
+    with ui.progress("Connecting vpn05…"):
+        time.sleep(1.65)
+        raise KeyboardInterrupt
+except KeyboardInterrupt:
+    print("RESTORED")
+time.sleep(0.2)
+print("DONE")
+""") as session:
+            session.expect(b"FIRST_DONE")
+            self.assertNotIn(b"FAST", session.transcript)
+            session.expect(b"Connecting vpn05")
+            session.expect(b"Waiting for VPN Manager")
+            session.expect(b"RESTORED")
+            session.expect(b"DONE")
+            before, after = session.transcript.split(b"RESTORED")
+            self.assertIn("⠙".encode(), before)
+            self.assertTrue(before.endswith(b"\x1b[?25h"))
+            self.assertNotIn(b"\x1b", after)
+
+
 @unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
 class GumTerminalTests(unittest.TestCase):
     def test_diagnostics_proxy_report_is_visible_and_returns_to_menu(self):

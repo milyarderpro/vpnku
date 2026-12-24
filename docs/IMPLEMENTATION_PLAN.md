@@ -56,6 +56,7 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
 - [x] Baca jurnal layanan secara paralel dengan batas empat pekerja. Pertahankan penyaringan dan urutan waktu.
 - [x] [CI awal 8A](https://github.com/milyarderpro/vpnku/actions/runs/51608378169) lulus. Di VPS `7700f8e`, pemilik merasakan menu lebih ringan tetapi masih mendapat VPN busy saat hendak mengaktifkan vpn05.
 - [x] Uji tunggu kunci maksimal tiga detik sebelum membaca detail atau log dan sebelum Connect profil tambahan di menu. Operasi yang sudah dimulai tidak diulang.
+- [x] Tampilkan indikator setelah 300 ms untuk permintaan menu dan pembacaan konfigurasi. Uji pemulihan kursor, kerahasiaan argumen, kunci baca laporan dan penolakan perubahan lewat jalur laporan.
 - [ ] Verifikasi perbaikan lanjutan di VPS. Ukur respons menu, log, busy saat operasi tulis dan isolasi proxy pada beban nyata di lab.
 
 Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.
