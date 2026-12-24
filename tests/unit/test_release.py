@@ -1,4 +1,5 @@
 """Offline checks. Never invoke sudo, the package manager or a real installer."""
+
 import hashlib
 import io
 import json
@@ -21,8 +22,12 @@ class ReleaseTests(unittest.TestCase):
         self.work = Path(temp.name)
         self.data = self.archive()
         self.asset = {"name": "vpn-manager.zip", "digest": self.digest()}
-        self.release = {"tag_name": "v1.0.0", "draft": False, "prerelease": False,
-                        "assets": [self.asset]}
+        self.release = {
+            "tag_name": "v1.0.0",
+            "draft": False,
+            "prerelease": False,
+            "assets": [self.asset],
+        }
 
     def archive(self, extra=None, omit=None):
         output = io.BytesIO()
@@ -40,9 +45,13 @@ class ReleaseTests(unittest.TestCase):
 
     def fetch(self):
         import contextlib
-        with contextlib.chdir(self.work), patch(
-            "subprocess.check_output", side_effect=[json.dumps(self.release), self.data]
-        ) as curl:
+
+        with (
+            contextlib.chdir(self.work),
+            patch(
+                "subprocess.check_output", side_effect=[json.dumps(self.release), self.data]
+            ) as curl,
+        ):
             # The local bootstrap script is tested with downloads mocked.
             exec(compile(FETCH, "docs/install.sh", "exec"), {})  # noqa: S102
         return curl
@@ -51,8 +60,10 @@ class ReleaseTests(unittest.TestCase):
         curl = self.fetch()
         self.assertEqual((self.work / "RELEASE").read_text(), "v1.0.0\n")
         self.assertEqual((self.work / "docs/install.sh").read_text(), BOOTSTRAP)
-        self.assertEqual(curl.call_args.args[0][-1],
-                         "https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip")
+        self.assertEqual(
+            curl.call_args.args[0][-1],
+            "https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip",
+        )
 
     def test_tampered_or_missing_digest(self):
         for digest in ("sha256:" + "0" * 64, None):
@@ -62,8 +73,12 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(list(self.work.iterdir()))
 
     def test_incomplete_release_with_matching_digest(self):
-        for name in ("scripts/vpn-manager-worker", "scripts/vpn-manager-admin",
-                     "systemd/vpn-manager-recovery-boot.service", "src/vpn_manager/config.py"):
+        for name in (
+            "scripts/vpn-manager-worker",
+            "scripts/vpn-manager-admin",
+            "systemd/vpn-manager-recovery-boot.service",
+            "src/vpn_manager/config.py",
+        ):
             with self.subTest(name=name):
                 self.data = self.archive(omit=name)
                 self.asset["digest"] = self.digest()
@@ -94,16 +109,26 @@ class ReleaseTests(unittest.TestCase):
 
     def test_cli_controls(self):
         wrapper = (ROOT / "scripts/vpn").read_text()
-        for action, answer, expected in (("uninstall", "no", None), ("uninstall", "YES", "uninstall"),
-                                         ("update", "", "install")):
-            with patch("sys.argv", ["vpn", action]), patch("sys.path", []), \
-                    patch("os.geteuid", return_value=1000), patch("sys.stdin.isatty", return_value=True), \
-                    patch("builtins.input", return_value=answer), patch("os.execv", side_effect=SystemExit) as run:
+        for action, answer, expected in (
+            ("uninstall", "no", None),
+            ("uninstall", "YES", "uninstall"),
+            ("update", "", "install"),
+        ):
+            with (
+                patch("sys.argv", ["vpn", action]),
+                patch("sys.path", []),
+                patch("os.geteuid", return_value=1000),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", return_value=answer),
+                patch("os.execv", side_effect=SystemExit) as run,
+            ):
                 with self.assertRaises(SystemExit):
                     # Run the local wrapper while intercepting installer calls.
                     exec(compile(wrapper, "vpn", "exec"), {})  # noqa: S102
                 if expected:
-                    run.assert_called_once_with("/bin/bash", ["bash", f"/usr/local/lib/vpn-manager/{expected}.sh"])
+                    run.assert_called_once_with(
+                        "/bin/bash", ["bash", f"/usr/local/lib/vpn-manager/{expected}.sh"]
+                    )
                 else:
                     run.assert_not_called()
 

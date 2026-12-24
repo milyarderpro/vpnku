@@ -25,22 +25,48 @@ CLIENT = "198.51.100.2"
 OTHER_CLIENT = "198.51.100.3"
 PUBLIC_IP = "198.51.100.1"
 PREFIX = ["ip", "netns", "exec", "public-client"]
-SSH_ARGS = ["ssh", "-i", "owner", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3",
-            "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={LAB}/hosts",
-            "-p", "38043"]
+SSH_ARGS = [
+    "ssh",
+    "-i",
+    "owner",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=3",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    f"UserKnownHostsFile={LAB}/hosts",
+    "-p",
+    "38043",
+]
 
 
 def provider(stack: ExitStack) -> None:
     ip("netns", "add", "public-client")
     stack.callback(ip, "netns", "del", "public-client")
-    ip("link", "add", "provider", "type", "veth", "peer", "name", "client", "netns", "public-client")
+    ip(
+        "link",
+        "add",
+        "provider",
+        "type",
+        "veth",
+        "peer",
+        "name",
+        "client",
+        "netns",
+        "public-client",
+    )
     for address in (CLIENT, OTHER_CLIENT):
         ip("-n", "public-client", "addr", "add", address + "/24", "dev", "client")
     ip("-n", "public-client", "link", "set", "client", "up")
     ip("addr", "add", PUBLIC_IP + "/24", "dev", "provider")
     ip("link", "set", "provider", "up")
     subprocess.run(["sysctl", "-qw", "net.ipv4.ip_forward=1"], check=True)
-    subprocess.run(["nft", "-f", "-"], check=True, input=b"""
+    subprocess.run(
+        ["nft", "-f", "-"],
+        check=True,
+        input=b"""
         table ip provider_lab {
             chain ingress {
                 type nat hook prerouting priority dstnat; policy accept;
@@ -48,16 +74,27 @@ def provider(stack: ExitStack) -> None:
                 iifname "provider" ip daddr 198.51.100.1 tcp dport 43890 dnat to 10.0.2.15:3389
             }
         }
-    """)
+    """,
+    )
 
 
 def public_ssh(*, source: str = CLIENT, reachable: bool = True) -> None:
-    result = subprocess.run([*PREFIX, *SSH_ARGS, "-b", source, f"ubuntu@{PUBLIC_IP}", "true"],
-                            check=False, capture_output=True, text=True, timeout=10)
+    result = subprocess.run(
+        [*PREFIX, *SSH_ARGS, "-b", source, f"ubuntu@{PUBLIC_IP}", "true"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     if reachable:
         if result.returncode:
-            print(ssh("ip -4 rule show; sudo nft list table inet vpn_manager_main || true; "
-                      f"sudo conntrack -L -p tcp --orig-src {CLIENT} || true"), flush=True)
+            print(
+                ssh(
+                    "ip -4 rule show; sudo nft list table inet vpn_manager_main || true; "
+                    f"sudo conntrack -L -p tcp --orig-src {CLIENT} || true"
+                ),
+                flush=True,
+            )
         assert result.returncode == 0, result.stderr
     else:
         assert result.returncode == 255 and "timed out" in result.stderr, result.stderr
@@ -72,8 +109,9 @@ try:
 except TimeoutError:
     sys.exit(2)
 """
-    result = subprocess.run([*PREFIX, "/usr/bin/python3", "-c", probe, PUBLIC_IP, source],
-                            timeout=5, check=False)
+    result = subprocess.run(
+        [*PREFIX, "/usr/bin/python3", "-c", probe, PUBLIC_IP, source], timeout=5, check=False
+    )
     assert result.returncode == (0 if reachable else 2)
 
 
@@ -83,7 +121,9 @@ def baseline(stack: ExitStack) -> None:
     public_rdp()
     assert "via 10.0.2.2" in ssh(f"ip -4 route get {CLIENT} from 10.0.2.15")
     print("PASS provider DNAT and both guest listeners with main VPN off", flush=True)
-    ssh("sudo nft -f -", b"""
+    ssh(
+        "sudo nft -f -",
+        b"""
         add table inet public_admin_evidence
         add counter inet public_admin_evidence public_syn
         add counter inet public_admin_evidence public_vpn_reply
@@ -94,7 +134,8 @@ def baseline(stack: ExitStack) -> None:
         add rule inet public_admin_evidence public_in ip saddr 198.51.100.2 tcp dport { 22, 3389 } counter name public_syn
         add rule inet public_admin_evidence public_out oifname vpmmain0 ip daddr 198.51.100.2 tcp sport { 22, 3389 } counter name public_vpn_reply
         add rule inet public_admin_evidence public_post oifname != vpmmain0 ip daddr 198.51.100.2 ct direction original counter name public_original_egress
-    """)
+    """,
+    )
     applied = json.loads(ssh("vpn main primary --apply --json"))
     mesh_check(existing=True)
     ssh("vpn confirm " + applied["transaction_id"])
@@ -102,10 +143,14 @@ def baseline(stack: ExitStack) -> None:
     public_ssh(reachable=False)
     public_rdp(reachable=False)
     for name in ("public_syn", "public_vpn_reply"):
-        objects = json.loads(ssh(f"sudo nft -j list counter inet public_admin_evidence {name}"))["nftables"]
+        objects = json.loads(ssh(f"sudo nft -j list counter inet public_admin_evidence {name}"))[
+            "nftables"
+        ]
         assert objects[-1]["counter"]["packets"] > 0, objects
-    print("PASS default-off regression: DNAT reaches guest and public replies leave via WireGuard",
-          flush=True)
+    print(
+        "PASS default-off regression: DNAT reaches guest and public replies leave via WireGuard",
+        flush=True,
+    )
 
 
 def activate(command: str) -> str:
@@ -129,9 +174,14 @@ def upgrade(*, with_grants: bool = False) -> None:
         mode = json.loads(ssh("vpn public-access show --json"))
         assert mode["schema_version"] == 1 and mode["public_access"] == "restricted", mode
         assert {grant["service"] for grant in grants} == {"ssh", "xrdp"}, grants
-        print("PASS 5B upgrade preserves Restricted, both grants and the active network", flush=True)
+        print(
+            "PASS 5B upgrade preserves Restricted, both grants and the active network", flush=True
+        )
     else:
-        print("PASS v1.0.0 upgrade keeps both services off and the active network unchanged", flush=True)
+        print(
+            "PASS v1.0.0 upgrade keeps both services off and the active network unchanged",
+            flush=True,
+        )
 
 
 def permitted_logins(stack: ExitStack) -> tuple[list[str], subprocess.Popen]:
@@ -143,8 +193,9 @@ def permitted_logins(stack: ExitStack) -> tuple[list[str], subprocess.Popen]:
     while not (LAB / "public-ssh").exists():
         assert master.poll() is None and time.monotonic() < deadline
         time.sleep(0.1)
-    desktop = start_desktop(stack, desktop_user("rdpold"), "rdpold", address=f"{PUBLIC_IP}:43890",
-                            prefix=tuple(PREFIX))
+    desktop = start_desktop(
+        stack, desktop_user("rdpold"), "rdpold", address=f"{PUBLIC_IP}:43890", prefix=tuple(PREFIX)
+    )
     return [*control, target], desktop
 
 
@@ -156,9 +207,13 @@ def old_rdp(desktop: subprocess.Popen, phase: str) -> None:
         return int(matches[0])
 
     before = acked()
-    ssh("sudo -u rdpold bash -c 'mapfile -t display < ~/lab-desktop; "
-        "DISPLAY=${display[0]} XAUTHORITY=${display[1]} xmessage -timeout 2 -center " + phase + "'")
-    assert desktop.poll() is None and acked() > before, "Old public desktop stopped exchanging TCP data"
+    ssh(
+        "sudo -u rdpold bash -c 'mapfile -t display < ~/lab-desktop; "
+        "DISPLAY=${display[0]} XAUTHORITY=${display[1]} xmessage -timeout 2 -center " + phase + "'"
+    )
+    assert desktop.poll() is None and acked() > before, (
+        "Old public desktop stopped exchanging TCP data"
+    )
 
 
 def check_admin(control: list[str], desktop: subprocess.Popen, phase: str) -> None:
@@ -191,8 +246,10 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket, *, automatic: bool = Fal
     baseline(stack)
     if not automatic:
         upgrade()
-    device = ssh("ip -4 -j route show table main default | python3 -c 'import json,sys; "
-                 "print(json.load(sys.stdin)[0][\"dev\"])'")
+    device = ssh(
+        "ip -4 -j route show table main default | python3 -c 'import json,sys; "
+        'print(json.load(sys.stdin)[0]["dev"])\''
+    )
     grant = f"--interface {device} --local 10.0.2.15 --source {CLIENT}"
     allow_ssh = f"vpn public-admin enable ssh --port 22 {grant}"
     allow_rdp = f"vpn public-admin enable xrdp --port 3389 {grant}"
@@ -263,7 +320,9 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket, *, automatic: bool = Fal
     vm.sendline("sudo systemctl reboot")
     vm.expect("Ubuntu 24.04", timeout=150)
     login(vm)
-    wait_for("systemctl is-active --quiet vpn-manager-recovery-boot.service && ! ip link show vpmmain0")
+    wait_for(
+        "systemctl is-active --quiet vpn-manager-recovery-boot.service && ! ip link show vpmmain0"
+    )
     public_ssh(source=OTHER_CLIENT if automatic else CLIENT)
     fresh_login("boot", address=f"{PUBLIC_IP}:43890", prefix=tuple(PREFIX))
     internet(tap, "boot with tunnel off", blocked=True)

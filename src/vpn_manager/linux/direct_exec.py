@@ -10,9 +10,14 @@ def existing_process(executable: str) -> bool:
     binary = Path(executable).resolve()
     parent = binary.parent
     # Native wrappers may exec a sibling binary in an app installation directory.
-    private_directory = any(parent.is_relative_to(root) and parent != root for root in (
-        Path("/opt"), Path("/usr/lib"), Path("/usr/local/lib"),
-    ))
+    private_directory = any(
+        parent.is_relative_to(root) and parent != root
+        for root in (
+            Path("/opt"),
+            Path("/usr/lib"),
+            Path("/usr/local/lib"),
+        )
+    )
     for pid in Path("/proc").iterdir():
         if not pid.name.isdigit():
             continue

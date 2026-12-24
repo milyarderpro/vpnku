@@ -103,7 +103,8 @@ def inspect(profile: Profile, *, preview: bool = False) -> Host:
 def blockers(checks: dict[str, str]) -> list[dict[str, str]]:
     return [
         {"check": check, "state": state, "message": BLOCKERS[check][state]}
-        for check, state in checks.items() if state in BLOCKERS[check]
+        for check, state in checks.items()
+        if state in BLOCKERS[check]
     ]
 
 
@@ -124,8 +125,11 @@ def require_resolved_stub() -> None:
         resolver = inspection.RESOLVER_FILE.read_text(encoding="ascii")
     except (OSError, UnicodeError):
         resolver = ""
-    servers = [parts[1:] for line in resolver.splitlines()
-               if (parts := line.split()) and parts[0] == "nameserver"]
+    servers = [
+        parts[1:]
+        for line in resolver.splitlines()
+        if (parts := line.split()) and parts[0] == "nameserver"
+    ]
     if servers != [["127.0.0.53"]] or (
         systemd.service_state("systemd-resolved.service") != "active"
     ):
@@ -169,7 +173,8 @@ def _impact(
     elif "bridge" in links.values():
         bridge = "Main tunnel, blocked if down"
     proxy = (
-        f"Keep {proxy_count} SOCKS5 profile(s) isolated" if proxy_count
+        f"Keep {proxy_count} SOCKS5 profile(s) isolated"
+        if proxy_count
         else "No SOCKS5 profiles configured"
     )
     return {
@@ -238,8 +243,9 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
     if destinations := rules.destinations():
         warning += f" {len(destinations)} saved Direct destination(s) will use your real IP."
         try:
-            exclusions.check_profile(rules, profile, endpoint, host.local,
-                                     tuple(dev for dev in host.uplinks if dev))
+            exclusions.check_profile(
+                rules, profile, endpoint, host.local, tuple(dev for dev in host.uplinks if dev)
+            )
         except InputError as error:
             reasons.append({"check": "direct", "state": "conflict", "message": str(error)})
     return {

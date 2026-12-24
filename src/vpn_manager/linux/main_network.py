@@ -11,15 +11,28 @@ from vpn_manager.linux.inspection import read_lines
 
 LEGACY_TABLES = (Path("/proc/net/ip_tables_names"), Path("/proc/net/ip6_tables_names"))
 TAIL_ROUTES = (ip_network("100.64.0.0/10"), ip_network("fd7a:115c:a1e0::/48"))
-TAIL_RULES = {5210: ("table", "main"), 5230: ("table", "default"),
-              5250: ("action", "unreachable"), 5270: ("table", "52")}
+TAIL_RULES = {
+    5210: ("table", "main"),
+    5230: ("table", "default"),
+    5250: ("action", "unreachable"),
+    5270: ("table", "52"),
+}
 ADMIN_PROCESSES = re.compile(r'"(?:sshd(?:-[a-z]+)?|xrdp(?:-sesman)?)"')
 STANDARD_RULES = {("local", 0), ("main", 32766), ("default", 32767)}
 MAIN_FIREWALL_TABLES = ("vpn_manager_main", "vpn_manager_dns")
-LAN_NETWORKS = tuple(map(ip_network, (
-    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
-    "fc00::/7", "fe80::/10",
-)))
+LAN_NETWORKS = tuple(
+    map(
+        ip_network,
+        (
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "fc00::/7",
+            "fe80::/10",
+        ),
+    )
+)
 
 
 def private_lan(network: str) -> bool:
@@ -53,10 +66,14 @@ def _ordinary_route(route: dict[str, Any]) -> bool:
 def connected_lan_route(route: dict[str, Any]) -> tuple[str, str] | None:
     device, network = route.get("dev"), route.get("dst")
     if (
-        route.get("table", "main") == "main" and route.get("type", "unicast") == "unicast"
+        route.get("table", "main") == "main"
+        and route.get("type", "unicast") == "unicast"
         and route.get("protocol") == "kernel"
         and not route.keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
-        and isinstance(device, str) and device and isinstance(network, str) and network != "default"
+        and isinstance(device, str)
+        and device
+        and isinstance(network, str)
+        and network != "default"
     ):
         try:
             if private_lan(network):
@@ -67,7 +84,9 @@ def connected_lan_route(route: dict[str, Any]) -> tuple[str, str] | None:
 
 
 def _default_uplink(
-    family: str, routes: list[dict[str, Any]], approved_lan: set[tuple[str, str]] | None = None,
+    family: str,
+    routes: list[dict[str, Any]],
+    approved_lan: set[tuple[str, str]] | None = None,
 ) -> tuple[str, str | None]:
     defaults = [route for route in routes if route.get("dst") == "default"]
     if len(defaults) > 1:
@@ -83,8 +102,11 @@ def _default_uplink(
     except ValueError:
         return "gateway_unsupported", None
     if (
-        gateway.version != int(family[-1]) or "via" in route or "onlink" in route.get("flags", [])
-        or gateway.is_unspecified or getattr(gateway, "scope_id", None) is not None
+        gateway.version != int(family[-1])
+        or "via" in route
+        or "onlink" in route.get("flags", [])
+        or gateway.is_unspecified
+        or getattr(gateway, "scope_id", None) is not None
     ):
         return "gateway_unsupported", None
     # Boot can validate the gateway only through a saved, connected LAN
@@ -93,15 +115,18 @@ def _default_uplink(
         if not _ordinary_route(candidate):
             continue
         if (
-            (lan := connected_lan_route(candidate)) and lan[0] == device
-            and (approved_lan is None or lan in approved_lan) and gateway in ip_network(lan[1])
+            (lan := connected_lan_route(candidate))
+            and lan[0] == device
+            and (approved_lan is None or lan in approved_lan)
+            and gateway in ip_network(lan[1])
         ):
             return "standard", device
     return "gateway_unsupported", None
 
 
 def upgrade_gateways_supported(
-    uplinks: tuple[str, ...], local: tuple[tuple[str, str], ...],
+    uplinks: tuple[str, ...],
+    local: tuple[tuple[str, str], ...],
 ) -> bool:
     """Check live main-table defaults against the LAN prefixes saved for boot."""
     approved_lan = set(local)
@@ -148,7 +173,9 @@ def routing(
             return "unknown", None
         entry = (table, priority)
         if (
-            entry not in STANDARD_RULES or entry in standard or rule.get("src") != "all"
+            entry not in STANDARD_RULES
+            or entry in standard
+            or rule.get("src") != "all"
             or rule.keys() - {"table", "priority", "src", "protocol"}
         ):
             return "conflict", None
@@ -248,9 +275,14 @@ def nft_objects(arguments: list[str]) -> list[dict[str, Any]] | None:
 
 def nftables_service_state() -> str:
     """Reject a startable unit that can replace the global ruleset."""
-    lines = read_lines([
-        "systemctl", "show", "--property=LoadState,ActiveState,UnitFileState", "nftables.service",
-    ])
+    lines = read_lines(
+        [
+            "systemctl",
+            "show",
+            "--property=LoadState,ActiveState,UnitFileState",
+            "nftables.service",
+        ]
+    )
     fields = dict(line.split("=", 1) for line in (lines or ()) if "=" in line)
     load, active = fields.get("LoadState"), fields.get("ActiveState")
     if not load or not active:
@@ -325,8 +357,12 @@ def admin_listener(process: str, address: str, port: int) -> bool:
             return False
         for line in lines:
             fields = line.split(maxsplit=5)
-            if len(fields) == 6 and fields[3] in {f"{host}:{port}" for host in hosts} and (
-                names.search(fields[5]) and (family == "-4" or "v6only:0" in fields[5].split())
+            if (
+                len(fields) == 6
+                and fields[3] in {f"{host}:{port}" for host in hosts}
+                and (
+                    names.search(fields[5]) and (family == "-4" or "v6only:0" in fields[5].split())
+                )
             ):
                 return True
     return False
@@ -337,19 +373,25 @@ def public_admin_path(device: str, address: str, sources: tuple[str, ...]) -> bo
     links = rows(["ip", "-j", "-4", "address", "show", "dev", device])
     if routes is None or _default_uplink("-4", routes) != ("standard", device) or not links:
         return False
-    if not any(item.get("local") == address and item.get("scope") == "global"
-               for item in links[0].get("addr_info", ())):
+    if not any(
+        item.get("local") == address and item.get("scope") == "global"
+        for item in links[0].get("addr_info", ())
+    ):
         return False
     allowed = tuple(map(ip_network, sources))
     # The marked reply uses the main table. Reject any more specific route
     # that would shadow the verified physical default for any allowed source.
-    return not any(ip_network(route["dst"]).overlaps(source)
-                   for route in routes if route.get("dst") not in (None, "default")
-                   for source in allowed)
+    return not any(
+        ip_network(route["dst"]).overlaps(source)
+        for route in routes
+        if route.get("dst") not in (None, "default")
+        for source in allowed
+    )
 
 
 def automatic_public_bindings(
-    uplinks: tuple[str, ...], local: tuple[tuple[str, str], ...],
+    uplinks: tuple[str, ...],
+    local: tuple[tuple[str, str], ...],
 ) -> tuple[tuple[str, str], ...]:
     routes = rows(["ip", "-j", "-4", "route", "show", "table", "main"])
     if routes is None:
@@ -372,10 +414,16 @@ def automatic_public_bindings(
                 route.get("dev") != device or not _ordinary_route(route)
             ):
                 return ()
-        addresses = {ip_address(item["local"]) for item in links[0]["addr_info"]
-                     if item.get("family") == "inet" and item.get("scope") == "global"}
-        return tuple((device, str(address)) for address in sorted(addresses)
-                     if any(dev == device and address in net for dev, net in local_v4))
+        addresses = {
+            ip_address(item["local"])
+            for item in links[0]["addr_info"]
+            if item.get("family") == "inet" and item.get("scope") == "global"
+        }
+        return tuple(
+            (device, str(address))
+            for address in sorted(addresses)
+            if any(dev == device and address in net for dev, net in local_v4)
+        )
     except (KeyError, TypeError, ValueError):
         return ()
 
@@ -387,9 +435,16 @@ def tailscale_state(links: dict[str, str] | None) -> str:
         return "mesh"
     if any(name.startswith("tailscale") for name in links):
         return "detected"
-    lines = read_lines([
-        "systemctl", "list-units", "--all", "--plain", "--no-legend", "tailscaled.service",
-    ])
+    lines = read_lines(
+        [
+            "systemctl",
+            "list-units",
+            "--all",
+            "--plain",
+            "--no-legend",
+            "tailscaled.service",
+        ]
+    )
     if lines is None or len(lines) > 1:
         return "unknown"
     if not lines:

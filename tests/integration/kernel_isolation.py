@@ -40,7 +40,12 @@ ECHO_PORT = 17070
 IP_CHECK_ADDRESS = "93.184.215.14"
 HOST_DNS_ADDRESS = "192.0.2.53"
 MAIN_PROFILE = "primary"
-TEST_PUBLIC_IPS = {"lab-a": "8.8.8.8", "lab-b": "1.1.1.1", "host": "9.9.9.9", MAIN_PROFILE: "8.8.4.4"}
+TEST_PUBLIC_IPS = {
+    "lab-a": "8.8.8.8",
+    "lab-b": "1.1.1.1",
+    "host": "9.9.9.9",
+    MAIN_PROFILE: "8.8.4.4",
+}
 DNS_NAME = b"echo.vpn-manager.test"
 PROFILES = ("lab-a", "lab-b")
 TRANSPORT_IPS = ("192.0.2.10", "192.0.2.11", "192.0.2.12")
@@ -50,8 +55,8 @@ class Resolver(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         query, connection = self.request
         end = query.index(b"\0", 12) + 1
-        question = query[12:end + 4]
-        kind = struct.unpack("!H", query[end:end + 2])[0]
+        question = query[12 : end + 4]
+        kind = struct.unpack("!H", query[end : end + 2])[0]
         answer = b""
         if kind == 1:
             answer = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 0, 4)
@@ -91,7 +96,9 @@ class PublicIP(http.server.BaseHTTPRequestHandler):
             title = f"VPN lab {self.server.marker} {body.decode().strip()}"
             body = f"<title>{title}</title><p>{title}</p>".encode()
         self.send_response(200)
-        self.send_header("Content-Type", "text/html" if self.path == "/chrome-lab" else "text/plain")
+        self.send_header(
+            "Content-Type", "text/html" if self.path == "/chrome-lab" else "text/plain"
+        )
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -115,8 +122,10 @@ def serve_peer(marker: str, scratch: Path) -> None:
         for server in (echo, public_echo):
             server.daemon_threads = True
             server.marker = marker.encode()
-        threads = [threading.Thread(target=server.serve_forever, daemon=True)
-                   for server in (resolver, api, public_echo)]
+        threads = [
+            threading.Thread(target=server.serve_forever, daemon=True)
+            for server in (resolver, api, public_echo)
+        ]
         for thread in threads:
             thread.start()
         try:
@@ -182,7 +191,10 @@ def ip(*arguments: str) -> bytes:
 
 
 def make_client(
-    index: int, *, underlay: str | None = None, create_profile_link: bool = True,
+    index: int,
+    *,
+    underlay: str | None = None,
+    create_profile_link: bool = True,
     transport_ip: str | None = None,
 ) -> bytes:
     peer = f"test-peer-{index}"
@@ -195,12 +207,15 @@ def make_client(
     ip(*prefix, "link", "add", "name", device, "type", "wireguard")
     ip(*prefix, "link", "set", "dev", device, "netns", peer)
     config_data = (
-        b"[Interface]\nPrivateKey = " + keys[0]
+        b"[Interface]\nPrivateKey = "
+        + keys[0]
         + f"\nListenPort = {endpoint_port}\n[Peer]\nPublicKey = ".encode()
-        + public[1] + f"\nAllowedIPs = {TUNNEL_ADDRESS}/32\n".encode()
+        + public[1]
+        + f"\nAllowedIPs = {TUNNEL_ADDRESS}/32\n".encode()
     )
-    commands.run(["ip", "netns", "exec", peer, "wg", "setconf", device, "/dev/stdin"],
-                 data=config_data)
+    commands.run(
+        ["ip", "netns", "exec", peer, "wg", "setconf", device, "/dev/stdin"], data=config_data
+    )
     ip("-n", peer, "link", "set", "lo", "up")
     ip("-n", peer, "address", "add", f"{IP_CHECK_ADDRESS}/32", "dev", "lo")
     ip("-n", peer, "address", "add", f"{PEER_ADDRESS}/32", "dev", device)
@@ -208,9 +223,11 @@ def make_client(
     ip("-n", peer, "route", "add", f"{TUNNEL_ADDRESS}/32", "dev", device)
     endpoint = f"{transport_ip or TRANSPORT_IPS[index]}:{endpoint_port}"
     client_config = (
-        b"[Interface]\nPrivateKey = " + keys[1]
+        b"[Interface]\nPrivateKey = "
+        + keys[1]
         + f"\nAddress = {TUNNEL_ADDRESS}/32\nDNS = {PEER_ADDRESS}\n[Peer]\nPublicKey = ".encode()
-        + public[0] + f"\nAllowedIPs = 0.0.0.0/0\nEndpoint = {endpoint}\n".encode()
+        + public[0]
+        + f"\nAllowedIPs = 0.0.0.0/0\nEndpoint = {endpoint}\n".encode()
     )
     if index < len(PROFILES) and create_profile_link:
         resource = resource_name(PROFILES[index])
@@ -235,14 +252,17 @@ def receive_exact(connection: socket.socket, count: int) -> bytes:
     return bytes(data)
 
 
-def connect(port: int, *, request: int = 1, ipv6: bool = False, literal: bool = False) -> socket.socket:
+def connect(
+    port: int, *, request: int = 1, ipv6: bool = False, literal: bool = False
+) -> socket.socket:
     connection = socket.create_connection((socks.LOOPBACK, port), timeout=2)
     try:
         connection.sendall(socks.SOCKS_GREETING)
         assert receive_exact(connection, 2) == socks.SOCKS_ACCEPTED
         address = (
             b"\x04" + socket.inet_pton(socket.AF_INET6, "2001:db8::10")
-            if ipv6 else b"\x03" + bytes([len(DNS_NAME)]) + DNS_NAME
+            if ipv6
+            else b"\x03" + bytes([len(DNS_NAME)]) + DNS_NAME
         )
         if literal:
             address = b"\x01" + socket.inet_aton(IP_CHECK_ADDRESS)
@@ -287,18 +307,25 @@ def assert_old_session_closed(client: socket.socket, *, must_close: bool = False
 
 
 def network_snapshot() -> tuple[bytes, ...]:
-    return (ip("-4", "route", "show", "table", "all"), ip("-6", "route", "show", "table", "all"),
-            ip("-4", "rule", "show"), ip("-6", "rule", "show"),
-            Path("/etc/resolv.conf").read_bytes(),
-            commands.run(["nft", "list", "ruleset"]).stdout)
+    return (
+        ip("-4", "route", "show", "table", "all"),
+        ip("-6", "route", "show", "table", "all"),
+        ip("-4", "rule", "show"),
+        ip("-6", "rule", "show"),
+        Path("/etc/resolv.conf").read_bytes(),
+        commands.run(["nft", "list", "ruleset"]).stdout,
+    )
 
 
 def run_cli(store: ProfileStore, *args: str, service_state=None) -> tuple[dict, int]:
     def via_admin(arguments: list[str], data: bytes | None) -> tuple[dict, int]:
         reply = io.StringIO()
         stdin = type("Stdin", (), {"buffer": io.BytesIO(data or b"")})()
-        with (contextlib.redirect_stdout(reply), patch.object(sys, "stdin", stdin),
-              patch.object(sys, "argv", ["admin", *arguments])):
+        with (
+            contextlib.redirect_stdout(reply),
+            patch.object(sys, "stdin", stdin),
+            patch.object(sys, "argv", ["admin", *arguments]),
+        ):
             code = admin.main()
         return json.loads(reply.getvalue()), code
 
@@ -360,7 +387,8 @@ def run_test(scratch: Path) -> None:
             assert report["tunnel_public_ip"] == report["proxy_public_ip"] == expected
         report, code = run_cli(store, "status", "--host-ip")
         assert code == 0 and report["host_ip_check"]["public_ip"] == TEST_PUBLIC_IPS["host"], (
-            report["host_ip_check"], code
+            report["host_ip_check"],
+            code,
         )
         assert report["host_network_status"] == "unverified"
         occupied = start_child("host", PROFILES[0], str(ports[0]), str(socks.RELAY_DIRECTORY))
@@ -371,8 +399,17 @@ def run_test(scratch: Path) -> None:
             resource = resource_name(profile)
             assert_echo(port, profile)
             resolved = commands.run(
-                ["ip", "netns", "exec", resource, "getent", "-s", "dns", "ahostsv4",
-                 DNS_NAME.decode()]
+                [
+                    "ip",
+                    "netns",
+                    "exec",
+                    resource,
+                    "getent",
+                    "-s",
+                    "dns",
+                    "ahostsv4",
+                    DNS_NAME.decode(),
+                ]
             ).stdout.split()[0]
             assert resolved == PEER_ADDRESS.encode()
             assert_unavailable(partial(socket.create_connection, (TRANSPORT_IPS[index], port), 1))
@@ -422,15 +459,18 @@ def run_test(scratch: Path) -> None:
             assert not socks.relay_socket(profile).exists()
             assert_unavailable(partial(connect, port))
             assert_echo(ports[other], PROFILES[other])
-            inners[index] = start_child("inner", profile, str(socks.RELAY_DIRECTORY), device=resource)
+            inners[index] = start_child(
+                "inner", profile, str(socks.RELAY_DIRECTORY), device=resource
+            )
             cleanup.callback(cleanup_child, inners[index])
             wait_for_proxy(port, hosts[index])
             assert_echo(port, profile)
         assert before == network_snapshot(), "Rute, DNS atau firewall ruang luar berubah"
     assert before == network_snapshot(), "Keadaan jaringan berubah setelah pembersihan"
-    print("Lulus: dua tunnel kernel, DNS, IP HTTPS dan kesiapan CLI, "
-          "shutdown SIGTERM, putus terpisah, IPv6, UDP, serta loopback.")
-
+    print(
+        "Lulus: dua tunnel kernel, DNS, IP HTTPS dan kesiapan CLI, "
+        "shutdown SIGTERM, putus terpisah, IPv6, UDP, serta loopback."
+    )
 
 
 def _wired_lab() -> None:
@@ -462,7 +502,18 @@ def _wired_lab() -> None:
     commands.run(["sysctl", "-qw", "net.ipv4.ip_forward=1"])
     commands.run(["sysctl", "-qw", "net.ipv4.conf.all.rp_filter=2"])
     ip("netns", "add", "test-tail")
-    ip("link", "add", "tailscale0", "type", "veth", "peer", "name", "tail-peer", "netns", "test-tail")
+    ip(
+        "link",
+        "add",
+        "tailscale0",
+        "type",
+        "veth",
+        "peer",
+        "name",
+        "tail-peer",
+        "netns",
+        "test-tail",
+    )
     ip("link", "set", "tailscale0", "up")
     ip("address", "add", "100.64.10.1/32", "dev", "tailscale0", "noprefixroute")
     ip("route", "add", "100.64.10.2/32", "dev", "tailscale0", "table", "52")
@@ -475,7 +526,9 @@ def _wired_lab() -> None:
         ip(family, "rule", "add", "pref", "5230", *tail_mark, "lookup", "default")
         ip(family, "rule", "add", "pref", "5250", *tail_mark, "unreachable")
         ip(family, "rule", "add", "pref", "5270", "lookup", "52")
-    commands.run(["nft", "-f", "-"], data=b"""
+    commands.run(
+        ["nft", "-f", "-"],
+        data=b"""
 table ip docker_lab {
     chain filtering {
         type filter hook forward priority filter; policy accept;
@@ -486,16 +539,31 @@ table ip docker_lab {
         ip saddr 172.28.0.0/24 oifname != "docker0" masquerade
     }
 }
-""")
+""",
+    )
     Path("/etc/resolv.conf").write_text(f"nameserver {HOST_DNS_ADDRESS}\n", encoding="ascii")
 
 
 def _bridge_public_ip() -> str | None:
-    reply = commands.run([
-        "ip", "netns", "exec", "test-container", "curl", "-q", "-fsS", "--noproxy", "*",
-        "--max-time", "2", "--resolve", f"api.ipify.org:443:{IP_CHECK_ADDRESS}",
-        "https://api.ipify.org/",
-    ], check=False)
+    reply = commands.run(
+        [
+            "ip",
+            "netns",
+            "exec",
+            "test-container",
+            "curl",
+            "-q",
+            "-fsS",
+            "--noproxy",
+            "*",
+            "--max-time",
+            "2",
+            "--resolve",
+            f"api.ipify.org:443:{IP_CHECK_ADDRESS}",
+            "https://api.ipify.org/",
+        ],
+        check=False,
+    )
     return reply.stdout.decode().strip() if reply.returncode == 0 else None
 
 
@@ -538,11 +606,15 @@ def _public_admin_probe(store: ProfileStore) -> None:
         thread.start()
 
         def reachable(address: str) -> bool:
-            probe = ("import socket, sys; "
-                     "s = socket.create_connection((sys.argv[1], 38043), 1, (sys.argv[2], 0)); "
-                     "s.sendall(b'probe'); assert s.recv(64) == b'admin:probe'")
-            result = commands.run(["ip", "netns", "exec", "underlay", "python3", "-c", probe,
-                                   public_ip, address], check=False)
+            probe = (
+                "import socket, sys; "
+                "s = socket.create_connection((sys.argv[1], 38043), 1, (sys.argv[2], 0)); "
+                "s.sendall(b'probe'); assert s.recv(64) == b'admin:probe'"
+            )
+            result = commands.run(
+                ["ip", "netns", "exec", "underlay", "python3", "-c", probe, public_ip, address],
+                check=False,
+            )
             if result.returncode:
                 assert b"TimeoutError" in result.stderr, result.stderr.decode()
             return result.returncode == 0
@@ -550,9 +622,21 @@ def _public_admin_probe(store: ProfileStore) -> None:
         try:
             assert not reachable(source)
             with patch.object(main_network, "admin_listener", return_value=True):
-                report, code = run_cli(store, "public-admin", "enable", "ssh", "--apply", "--port",
-                                       str(port), "--local", "10.0.2.1", "--interface", "eth-lab",
-                                       "--source", source)
+                report, code = run_cli(
+                    store,
+                    "public-admin",
+                    "enable",
+                    "ssh",
+                    "--apply",
+                    "--port",
+                    str(port),
+                    "--local",
+                    "10.0.2.1",
+                    "--interface",
+                    "eth-lab",
+                    "--source",
+                    source,
+                )
             assert code == 0, report
             assert reachable(source), "Approved reply did not return through the physical route"
             assert not reachable(other), "Unapproved source reached the guest listener"
@@ -561,8 +645,9 @@ def _public_admin_probe(store: ProfileStore) -> None:
         finally:
             server.shutdown()
             thread.join(timeout=3)
-            commands.run(["ip", "netns", "exec", "underlay", "nft", "delete", "table", "ip",
-                          "admin_nat_lab"])
+            commands.run(
+                ["ip", "netns", "exec", "underlay", "nft", "delete", "table", "ip", "admin_nat_lab"]
+            )
             for address in (public_ip, source, other):
                 ip("-n", "underlay", "addr", "del", address + "/32", "dev", "lo")
     print("PASS connection-marked admin replies through DNAT, source refusal and rollback.")
@@ -581,13 +666,17 @@ class PublicAccessLab:
         tcp = stack.enter_context(socketserver.ThreadingTCPServer((self.guest, 0), Echo))
         tcp.marker = b"public"
         self.port = tcp.server_address[1]
-        udp = stack.enter_context(socketserver.ThreadingUDPServer((self.guest, self.port), PublicDatagram))
+        udp = stack.enter_context(
+            socketserver.ThreadingUDPServer((self.guest, self.port), PublicDatagram)
+        )
         for server in (tcp, udp):
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             stack.callback(worker.join, 3)
             stack.callback(server.shutdown)
-        self.nft("underlay", f"""
+        self.nft(
+            "underlay",
+            f"""
             table ip public_access_lab {{
                 chain nat_out {{
                     type nat hook output priority dstnat; policy accept;
@@ -595,9 +684,12 @@ class PublicAccessLab:
                     ip daddr {self.address} udp dport {self.public_port} dnat to {self.guest}:{self.port}
                 }}
             }}
-        """)
+        """,
+        )
         for device in ("underlay", "test-peer-2"):
-            self.nft(device, f"""
+            self.nft(
+                device,
+                f"""
                 table ip public_access_count {{
                     counter tcp_probe {{}}
                     counter udp_probe {{}}
@@ -607,7 +699,8 @@ class PublicAccessLab:
                         ip daddr {self.clients[0]} udp dport {self.outbound_port} counter name udp_probe
                     }}
                 }}
-            """)
+            """,
+            )
 
     @staticmethod
     def nft(device: str, script: str) -> None:
@@ -630,32 +723,66 @@ with socket.socket(socket.AF_INET, kind) as connection:
 """
         for client in clients:
             for protocol in ("tcp", "udp"):
-                result = commands.run(["ip", "netns", "exec", "underlay", "python3", "-c", probe,
-                                       self.address, str(self.public_port), client, protocol], check=False)
+                result = commands.run(
+                    [
+                        "ip",
+                        "netns",
+                        "exec",
+                        "underlay",
+                        "python3",
+                        "-c",
+                        probe,
+                        self.address,
+                        str(self.public_port),
+                        client,
+                        protocol,
+                    ],
+                    check=False,
+                )
                 assert result.returncode == (0 if enabled else 2), (client, protocol, result)
 
     def outbound(self, *, expected_path: str | None) -> None:
         def counts() -> dict[str, tuple[int, ...]]:
             actual = {}
             for device in ("underlay", "test-peer-2"):
-                output = ip("netns", "exec", device, "nft", "-j", "list", "table", "ip", "public_access_count")
-                actual[device] = tuple(item["counter"]["packets"] for item in json.loads(output)["nftables"]
-                                       if "counter" in item)
+                output = ip(
+                    "netns",
+                    "exec",
+                    device,
+                    "nft",
+                    "-j",
+                    "list",
+                    "table",
+                    "ip",
+                    "public_access_count",
+                )
+                actual[device] = tuple(
+                    item["counter"]["packets"]
+                    for item in json.loads(output)["nftables"]
+                    if "counter" in item
+                )
             return actual
 
         before = counts()
         target = (self.clients[0], self.outbound_port)
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection, contextlib.suppress(OSError):
+        with (
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection,
+            contextlib.suppress(OSError),
+        ):
             connection.sendto(b"new outbound", target)
         with contextlib.suppress(OSError), socket.create_connection(target, timeout=0.65):
             pass
         after = counts()
         for device, initial in before.items():
-            assert all((new > old if expected_path == device else new == old)
-                       for old, new in zip(initial, after[device], strict=True)), (before, after, expected_path)
+            assert all(
+                (new > old if expected_path == device else new == old)
+                for old, new in zip(initial, after[device], strict=True)
+            ), (before, after, expected_path)
 
     def respects_firewall(self) -> None:
-        commands.run(["nft", "-f", "-"], data=f"""
+        commands.run(
+            ["nft", "-f", "-"],
+            data=f"""
             table inet user_public_lab {{
                 chain incoming {{
                     type filter hook input priority 110; policy accept;
@@ -663,7 +790,8 @@ with socket.socket(socket.AF_INET, kind) as connection:
                     ip saddr {self.clients[1]} udp dport {self.port} drop
                 }}
             }}
-        """.encode())
+        """.encode(),
+        )
         try:
             self.replies(enabled=False, clients=(self.clients[1],))
             self.replies(enabled=True, clients=(self.clients[0],))
@@ -674,8 +802,15 @@ with socket.socket(socket.AF_INET, kind) as connection:
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
-    with (patch.object(direct, "prepare", return_value=(name, 1000, HOST_DNS_ADDRESS, "eth0", direct.Desktop(()))),
-          patch.object(direct, "launch"), patch.object(systemd, "change_services")):
+    with (
+        patch.object(
+            direct,
+            "prepare",
+            return_value=(name, 1000, HOST_DNS_ADDRESS, "eth0", direct.Desktop(())),
+        ),
+        patch.object(direct, "launch"),
+        patch.object(systemd, "change_services"),
+    ):
         report, code = run_cli(store, "exclude", "add", "app", "firefox")
         assert code == 0, report
         identifier = str(report["exclusions"][-1]["id"])
@@ -718,10 +853,14 @@ def _assert_installed_apps(store: ProfileStore) -> None:
         for name in (first, second):
             (namespace.NETNS_CONFIG_DIR / name).symlink_to(config.RUNTIME_DIR / (name + ".dns"))
             assert probes.lookup_probe_host(name) == IP_CHECK_ADDRESS
-            assert probes.public_ip(namespace=name, address=IP_CHECK_ADDRESS) == TEST_PUBLIC_IPS["host"]
+            assert (
+                probes.public_ip(namespace=name, address=IP_CHECK_ADDRESS)
+                == TEST_PUBLIC_IPS["host"]
+            )
         peer = direct.app_addresses(second)[1]
         isolated = commands.run(
-            ["ip", "netns", "exec", first, "ping", "-c", "1", "-W", "1", peer], check=False,
+            ["ip", "netns", "exec", first, "ping", "-c", "1", "-W", "1", peer],
+            check=False,
         )
         assert isolated.returncode == 1, "Direct apps can reach each other"
         ipv6 = commands.run(
@@ -733,7 +872,9 @@ def _assert_installed_apps(store: ProfileStore) -> None:
         exclusions.execute(parse_arguments(["exclude", "disable", ids[0]]), store)
         assert not namespace.resources_present(first)
         assert tuple(direct.installed_apps()) == (second,)
-        assert probes.public_ip(namespace=second, address=IP_CHECK_ADDRESS) == TEST_PUBLIC_IPS["host"]
+        assert (
+            probes.public_ip(namespace=second, address=IP_CHECK_ADDRESS) == TEST_PUBLIC_IPS["host"]
+        )
         for identifier in ids:
             exclusions.execute(parse_arguments(["exclude", "remove", identifier]), store)
         assert not direct.installed_apps() and not namespace.resources_present(second)
@@ -792,7 +933,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 else:
                     namespace.remove_namespace(resource)
             elif unit == host_unit and action == "start":
-                children.append(start_child("inner", name, str(socks.RELAY_DIRECTORY), device=resource))
+                children.append(
+                    start_child("inner", name, str(socks.RELAY_DIRECTORY), device=resource)
+                )
                 children.append(start_child("host", name, str(port), str(socks.RELAY_DIRECTORY)))
                 wait_for_proxy(port, children[-1])
             elif unit in (host_unit, inner_unit) and action == "stop":
@@ -804,7 +947,11 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         if unit == network_unit:
             return "active" if namespace.namespace_exists(resource) else "inactive"
         if unit in (host_unit, inner_unit):
-            return "active" if children and all(child.poll() is None for child in children) else "inactive"
+            return (
+                "active"
+                if children and all(child.poll() is None for child in children)
+                else "inactive"
+            )
         return "active"
 
     command = partial(run_cli, store, service_state=state)
@@ -812,14 +959,34 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
     new = make_client(4, underlay="underlay", transport_ip=TRANSPORT_IPS[1])
     previous = store.add(name, old, "Lab location", str(port))
     other_key = parse_wireguard(new)
-    new_public = commands.run(["wg", "pubkey"], data=(other_key.private_key + "\n").encode()).stdout.decode().strip()
+    new_public = (
+        commands.run(["wg", "pubkey"], data=(other_key.private_key + "\n").encode())
+        .stdout.decode()
+        .strip()
+    )
     old_public = previous.key_id
     primary_link = main_guard.index(main_vpn.require().token)
     before = network_snapshot()
 
     def authorize(index, remove, allow):
-        commands.run(["ip", "netns", "exec", f"test-peer-{index}", "wg", "set", f"test-wg-{index}",
-                      "peer", remove, "remove", "peer", allow, "allowed-ips", f"{TUNNEL_ADDRESS}/32"])
+        commands.run(
+            [
+                "ip",
+                "netns",
+                "exec",
+                f"test-peer-{index}",
+                "wg",
+                "set",
+                f"test-wg-{index}",
+                "peer",
+                remove,
+                "remove",
+                "peer",
+                allow,
+                "allowed-ips",
+                f"{TUNNEL_ADDRESS}/32",
+            ]
+        )
 
     def apply_online(*args):
         preview, code = command(*args, "--dry-run")
@@ -830,7 +997,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         cleanup.callback(store.delete, previous)
         cleanup.callback(namespace.remove_namespace, resource)
         cleanup.callback(stop_proxy)
-        cleanup.enter_context(patch.object(cli, "_read_import", side_effect=lambda path: Path(path).read_bytes()))
+        cleanup.enter_context(
+            patch.object(cli, "_read_import", side_effect=lambda path: Path(path).read_bytes())
+        )
         cleanup.enter_context(patch.object(systemd, "change_services", side_effect=services))
         cleanup.enter_context(patch.object(systemd, "service_state", side_effect=state))
         cleanup.enter_context(patch.object(systemd, "configure_timer"))
@@ -844,7 +1013,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         template = scratch / "location-template.conf"
         template.write_text(other_key.without_private_key(), encoding="ascii")
         result, code = command("change-location", name, str(template), "--apply")
-        assert code == 0 and not result["reconnect"] and not namespace.namespace_exists(resource), result
+        assert code == 0 and not result["reconnect"] and not namespace.namespace_exists(resource), (
+            result
+        )
         assert store.get(name).key_id == old_public
         assert template.read_text() == other_key.without_private_key()
         assert command("autostart", name, "on")[1] == 0
@@ -858,7 +1029,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             assert receive_exact(neighbor, len(b"lab-b:before")) == b"lab-b:before"
             authorize(3, old_public, new_public)
             file = scratch / "location-with-key.conf"
-            location = old.replace(previous.wireguard.private_key.encode(), other_key.private_key.encode())
+            location = old.replace(
+                previous.wireguard.private_key.encode(), other_key.private_key.encode()
+            )
             file.write_bytes(location)
             args = ("change-location", name, str(file), "--use-file-key")
             preview, code = command(*args, "--dry-run")
@@ -875,18 +1048,28 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             assert code == 0 and result["reconnect"], result
             assert_echo(port, PROFILES[0])
             changed = store.get(name)
-            assert changed.key_id == new_public and changed.port == port and changed.label == previous.label
+            assert (
+                changed.key_id == new_public
+                and changed.port == port
+                and changed.label == previous.label
+            )
 
             inode = (namespace.NETNS_DIR / resource).stat().st_ino
             for key_name in (MAIN_PROFILE, PROFILES[1]):
-                reply, code = command("change-key", name, key_name, "--apply", "--confirm", "0" * 16)
+                reply, code = command(
+                    "change-key", name, key_name, "--apply", "--confirm", "0" * 16
+                )
                 assert code == 4 and key_name in reply["message"], reply
                 assert (namespace.NETNS_DIR / resource).stat().st_ino == inode
 
             verify = admin._verify_replacement
-            with patch.object(admin, "_verify_replacement", side_effect=lambda profile, required: (
-                profile.key_id == new_public and verify(profile, required)
-            )):
+            with patch.object(
+                admin,
+                "_verify_replacement",
+                side_effect=lambda profile, required: (
+                    profile.key_id == new_public and verify(profile, required)
+                ),
+            ):
                 result, code = apply_online("change-key", name, "rotate")
             assert code == 1 and "Koneksi lama terverifikasi" in result["message"], result
             assert store.get(name) == changed and proxy.requested(name)
@@ -896,11 +1079,16 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             result, code = apply_online("change-key", name, "rotate")
             assert code == 0 and result["reconnect"], result
             restored = store.get(name)
-            assert restored.key_id == old_public and restored.wireguard.endpoint_host == changed.wireguard.endpoint_host
+            assert (
+                restored.key_id == old_public
+                and restored.wireguard.endpoint_host == changed.wireguard.endpoint_host
+            )
             assert restored.wireguard.peer_key == changed.wireguard.peer_key
             assert automatic._state(name) == retry and proxy.requested(name)
             setting, code = command("autostart", name, "status")
-            assert code == 0 and setting["autostart_armed"] and setting["autostart"] == "profile", setting
+            assert code == 0 and setting["autostart_armed"] and setting["autostart"] == "profile", (
+                setting
+            )
             automatic._reconnect(restored)
             assert_echo(port, PROFILES[0])
 
@@ -911,7 +1099,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         assert network_snapshot() == before
         assert command("down", name)[1] == 0
         assert command("autostart", name, "off")[1] == 0
-    print("PASS Location/key replacement, rollback, SOCKS5, autostart, reconnect and neighboring tunnels.")
+    print(
+        "PASS Location/key replacement, rollback, SOCKS5, autostart, reconnect and neighboring tunnels."
+    )
 
 
 def run_main_test(scratch: Path) -> None:
@@ -944,27 +1134,39 @@ def run_main_test(scratch: Path) -> None:
         if args[0] == "ip":
             result = helper(args, check=False, **kwargs)
             if result.returncode:
-                print(f"Lab routing command {args!r}: {result.stderr.decode(errors='replace')}",
-                      file=sys.stderr)
+                print(
+                    f"Lab routing command {args!r}: {result.stderr.decode(errors='replace')}",
+                    file=sys.stderr,
+                )
                 raise VpnError("Lab routing command failed")
         else:
             result = helper(args, **kwargs)
         if args == ["ip", "link", "delete", "dev", main_guard.DEVICE]:
-            Path("/etc/resolv.conf").write_text(f"nameserver {HOST_DNS_ADDRESS}\n", encoding="ascii")
+            Path("/etc/resolv.conf").write_text(
+                f"nameserver {HOST_DNS_ADDRESS}\n", encoding="ascii"
+            )
         return result
 
     with contextlib.ExitStack() as stack:
         for target, stub in (
-            (systemd, "arm_recovery_timer"), (systemd, "cancel_recovery_timer"),
-            (systemd, "require_main_boot_guard"), (systemd, "queue_main_lan"),
+            (systemd, "arm_recovery_timer"),
+            (systemd, "cancel_recovery_timer"),
+            (systemd, "require_main_boot_guard"),
+            (systemd, "queue_main_lan"),
             (systemd, "change_services"),
         ):
             stack.enter_context(patch.object(target, stub))
         stack.enter_context(patch.object(main_network, "LEGACY_TABLES", (scratch / "legacy",)))
-        stack.enter_context(patch.object(main_network, "host_links", side_effect=simulated_tailscale))
-        stack.enter_context(patch.object(
-            main_network, "nftables_service_state", return_value="compatible",
-        ))
+        stack.enter_context(
+            patch.object(main_network, "host_links", side_effect=simulated_tailscale)
+        )
+        stack.enter_context(
+            patch.object(
+                main_network,
+                "nftables_service_state",
+                return_value="compatible",
+            )
+        )
         stack.enter_context(patch.object(main_vpn.main_preview, "require_resolved_stub"))
         stack.enter_context(patch.object(main_guard, "run", side_effect=simulated_resolved))
         stack.enter_context(patch.object(probes, "run", side_effect=simulated_dns_query))
@@ -984,8 +1186,9 @@ def run_main_test(scratch: Path) -> None:
                 relay = socks.RELAY_DIRECTORY / profile
                 relay.mkdir(mode=0o700, exist_ok=True)
                 stack.callback(namespace.remove_namespace, resource_name(profile))
-                inner = start_child("inner", profile, str(socks.RELAY_DIRECTORY),
-                                    device=resource_name(profile))
+                inner = start_child(
+                    "inner", profile, str(socks.RELAY_DIRECTORY), device=resource_name(profile)
+                )
                 host = start_child("host", profile, str(port), str(socks.RELAY_DIRECTORY))
                 stack.callback(cleanup_child, inner)
                 stack.callback(cleanup_child, host)
@@ -1016,7 +1219,11 @@ def run_main_test(scratch: Path) -> None:
         _assert_path("host", ports)
         isolated = store.get(PROFILES[0])
         conflicting_main = store.add(
-            "shared", isolated.wireguard.source.encode(), "", None, stored_key=isolated.name,
+            "shared",
+            isolated.wireguard.source.encode(),
+            "",
+            None,
+            stored_key=isolated.name,
         )
         report, code = run_cli(store, "main", conflicting_main.name, "--apply")
         assert code == 4 and isolated.name in report["message"], report
@@ -1032,8 +1239,9 @@ def run_main_test(scratch: Path) -> None:
             assert report["main_vpn"]["protection"] == "active"
             assert report["main_vpn"]["public_access"] == "automatic"
             primary = store.get(MAIN_PROFILE)
-            shared = store.add("shared", primary.wireguard.source.encode(), "", None,
-                               stored_key=MAIN_PROFILE)
+            shared = store.add(
+                "shared", primary.wireguard.source.encode(), "", None, stored_key=MAIN_PROFILE
+            )
             try:
                 connections.setup_network(shared)
             except BusyError as error:
@@ -1052,10 +1260,24 @@ def run_main_test(scratch: Path) -> None:
             assert report["host_ip_check"]["public_ip"] == TEST_PUBLIC_IPS[MAIN_PROFILE]
             # Tighten a bridge rule without changing the count, then roll back normally.
             entries = main_network.nft_objects(["list", "table", "inet", main_guard.TABLE])
-            handle = next(item["rule"]["handle"] for item in entries
-                          if item.get("rule", {}).get("chain") == "bridge_forward")
-            commands.run(["nft", "replace", "rule", "inet", main_guard.TABLE,
-                          "bridge_forward", "handle", str(handle), "drop"])
+            handle = next(
+                item["rule"]["handle"]
+                for item in entries
+                if item.get("rule", {}).get("chain") == "bridge_forward"
+            )
+            commands.run(
+                [
+                    "nft",
+                    "replace",
+                    "rule",
+                    "inet",
+                    main_guard.TABLE,
+                    "bridge_forward",
+                    "handle",
+                    str(handle),
+                    "drop",
+                ]
+            )
             report, code = run_cli(store, "ready", MAIN_PROFILE)
             assert code == 1 and not report["ready"] and not report["route_protected"], report
         assert recovery.restore_pending(txn)
@@ -1119,9 +1341,16 @@ def run_main_test(scratch: Path) -> None:
         assert code == 0 and report["main_vpn"]["protection"] == "released", report
         _assert_path("host", ports)
         assert network_snapshot() == before, "Release left changed routing, DNS or firewall"
-    print("Passed: host, bridge, IPv6 guard, hostname, mesh routing, two SOCKS5 proxies and recovery.")
-    print("PASS Automatic TCP/UDP DNAT, both clients, user firewall, outbound direction, reconnect and rollback.")
-    print("PASS Shared client key blocked between the main VPN and isolated profiles in both directions.")
+    print(
+        "Passed: host, bridge, IPv6 guard, hostname, mesh routing, two SOCKS5 proxies and recovery."
+    )
+    print(
+        "PASS Automatic TCP/UDP DNAT, both clients, user firewall, outbound direction, reconnect and rollback."
+    )
+    print(
+        "PASS Shared client key blocked between the main VPN and isolated profiles in both directions."
+    )
+
 
 def main() -> None:
     role, *arguments = sys.argv[1:]

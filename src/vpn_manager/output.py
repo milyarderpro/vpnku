@@ -277,8 +277,9 @@ def _recovery(console: Console, payload: Report) -> None:
 
 
 def _main_status(console: Console, main: Report) -> None:
-    console.print(f"{main['profile']}  Main VPN {main['connection']}  ·  "
-                  f"Protection {main['protection']}")
+    console.print(
+        f"{main['profile']}  Main VPN {main['connection']}  ·  Protection {main['protection']}"
+    )
     if mode := main.get("public_access"):
         console.print(f"Public Access  {mode.capitalize()}")
 
@@ -303,10 +304,13 @@ def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
         console.print("! " + reason["message"], style="yellow")
     if verbose:
         console.print("Local checks", style="bold")
-        _fields(console, {
-            key.replace("_", " ").capitalize(): state.replace("_", " ")
-            for key, state in payload["checks"].items()
-        })
+        _fields(
+            console,
+            {
+                key.replace("_", " ").capitalize(): state.replace("_", " ")
+                for key, state in payload["checks"].items()
+            },
+        )
     if warning := payload.get("warning"):
         console.print(warning, style="yellow")
     console.print("No changes applied.", style="dim")
@@ -327,10 +331,16 @@ def _profile_change(console: Console, payload: Report) -> None:
         old, new = before[field] or "—", after[field] or "—"
         console.print(f"{label}  {old}" if old == new else f"{label}  {old} → {new}")
     if before["server_public_key"] != after["server_public_key"]:
-        console.print(f"Server key  {before['server_public_key'][:12]} → {after['server_public_key'][:12]}")
+        console.print(
+            f"Server key  {before['server_public_key'][:12]} → {after['server_public_key'][:12]}"
+        )
     if port := payload["proxy_port"]:
         console.print(f"SOCKS5  socks5://127.0.0.1:{port}")
-    console.print("The active profile will reconnect." if payload["reconnect"] else "The profile will stay offline.")
+    console.print(
+        "The active profile will reconnect."
+        if payload["reconnect"]
+        else "The profile will stay offline."
+    )
     if payload["reconnect"]:
         console.print(f"Confirmation  {payload['confirmation']}")
 
@@ -360,13 +370,15 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
             else:
                 table = Table("NAME", "PUBLIC KEY ID", "PROFILES", box=box.SIMPLE_HEAD)
                 for key in payload["keys"]:
-                    table.add_row(key["name"], key["public_key"][:12],
-                                  ", ".join(key["profiles"]) or "—")
+                    table.add_row(
+                        key["name"], key["public_key"][:12], ", ".join(key["profiles"]) or "—"
+                    )
                 console.print(table)
         else:
             key = payload["key"]
-            state = {True: "Saved", False: "Already saved"}.get(payload.get("created"),
-                                                                payload.get("message"))
+            state = {True: "Saved", False: "Already saved"}.get(
+                payload.get("created"), payload.get("message")
+            )
             console.print(f"{key['name']}  ·  {key['public_key'][:12]}")
             if state:
                 console.print(state)
@@ -377,8 +389,10 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         console.print(f"{name}  Autostart: {boot}  ·  Reconnect: {payload['reconnect']}")
     elif action in {"exclude", "run"}:
         if "applications" in payload:
-            console.print("XFCE menu and matching Desktop/panel copies only. "
-                          "Custom commands may still use the main VPN.")
+            console.print(
+                "XFCE menu and matching Desktop/panel copies only. "
+                "Custom commands may still use the main VPN."
+            )
             table = Table("DESKTOP ID", "APP", "AVAILABILITY", box=box.SIMPLE_HEAD, pad_edge=False)
             for app in payload["applications"]:
                 table.add_row(app["id"], Text(app["name"]), app["unavailable"] or "Available")
@@ -390,22 +404,33 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
             table = Table("ID", "TYPE", "TARGET", "STATUS", box=box.SIMPLE_HEAD, pad_edge=False)
             for rule in payload["exclusions"]:
                 kind = rule["type"]
-                table.add_row(f"{rule['id']:02}", "IP" if kind == "ip" else kind.capitalize(),
-                              rule["target"], "Enabled" if rule["enabled"] else "Disabled")
+                table.add_row(
+                    f"{rule['id']:02}",
+                    "IP" if kind == "ip" else kind.capitalize(),
+                    rule["target"],
+                    "Enabled" if rule["enabled"] else "Disabled",
+                )
             console.print(table)
             if verbose:
-                console.print("Open desktop rules from the XFCE menu. Legacy rules use vpn exclude launch ID.")
+                console.print(
+                    "Open desktop rules from the XFCE menu. Legacy rules use vpn exclude launch ID."
+                )
         else:
             console.print("No Direct rules.")
         if payload.get("desktop_enabled"):
             console.print("Close running instances. Use the XFCE menu or matching shortcuts.")
         console.print(payload["warning"], style="yellow")
         if "transaction_id" in payload:
-            console.print(f"Run vpn confirm {payload['transaction_id']} "
-                          f"within {payload['timeout_seconds']}s.")
+            console.print(
+                f"Run vpn confirm {payload['transaction_id']} within {payload['timeout_seconds']}s."
+            )
     elif action in {"public-admin", "public-access"}:
         if access_mode := payload.get("public_access"):
-            label = "Saved Public Access" if payload.get("main_configured") is False else "Public Access"
+            label = (
+                "Saved Public Access"
+                if payload.get("main_configured") is False
+                else "Public Access"
+            )
             console.print(f"{label}  {access_mode.capitalize()}")
             if action == "public-admin" and access_mode == "automatic":
                 console.print("All eligible TCP/UDP services")
@@ -415,8 +440,10 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
             for service in ("ssh", "xrdp"):
                 if item := grants.get(service):
                     sources = ", ".join(item["sources"])
-                    console.print(f"{service.upper()}  {item['address']}:{item['port']} "
-                                  f"on {item['uplink']}  ←  {sources}")
+                    console.print(
+                        f"{service.upper()}  {item['address']}:{item['port']} "
+                        f"on {item['uplink']}  ←  {sources}"
+                    )
                 else:
                     console.print(f"{service.upper()}  Off")
         if warning := payload.get("warning"):
@@ -424,8 +451,9 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         if payload.get("dry_run"):
             console.print("No changes applied.", style="dim")
         if "transaction_id" in payload:
-            console.print(f"Run vpn confirm {payload['transaction_id']} "
-                          f"within {payload['timeout_seconds']}s.")
+            console.print(
+                f"Run vpn confirm {payload['transaction_id']} within {payload['timeout_seconds']}s."
+            )
     elif "main_vpn" in payload and action != "status" and "profiles" not in payload:
         _main_status(console, payload["main_vpn"])
         if warning := payload.get("warning"):

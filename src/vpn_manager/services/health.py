@@ -58,10 +58,19 @@ def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str,
     protected = namespace.namespace_exists(name) and probes.route_guard_present(name)
     listening = bool(port and proxy_state == "active" and socks.socks_responds(port))
     report.update(
-        proxy=proxy.url(profile), proxy_unit=proxy_state, proxy_listening=listening,
-        dns_check="unknown", proxy_dns_check="unknown", tunnel_public_ip=None,
-        proxy_public_ip=None, public_ip=None, last_handshake=None, verified_at=None,
-        route_protected=protected, duplicates=[], uniqueness="unchecked",
+        proxy=proxy.url(profile),
+        proxy_unit=proxy_state,
+        proxy_listening=listening,
+        dns_check="unknown",
+        proxy_dns_check="unknown",
+        tunnel_public_ip=None,
+        proxy_public_ip=None,
+        public_ip=None,
+        last_handshake=None,
+        verified_at=None,
+        route_protected=protected,
+        duplicates=[],
+        uniqueness="unchecked",
     )
     if protected and report["tunnel_link"] == "up":
         _collect_ip(name, report)
@@ -72,7 +81,9 @@ def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str,
         report["public_ip"] = report["tunnel_public_ip"]
         report["verified_at"] = datetime.now(UTC).isoformat()
     report.update(
-        state=state, reasons=reasons, ready=not reasons,
+        state=state,
+        reasons=reasons,
+        ready=not reasons,
         is_connected=bool(report["tunnel_public_ip"]),
         checked_at=datetime.now(UTC).isoformat(),
     )
@@ -132,8 +143,11 @@ def annotate_duplicates(reports: list[dict[str, Any]], *, unique: bool = False) 
             continue
         address = report["public_ip"]
         report["duplicates"] = [
-            peer["profile"] for peer in active if address is not None
-            and peer["profile"] != report["profile"] and peer["public_ip"] == address
+            peer["profile"]
+            for peer in active
+            if address is not None
+            and peer["profile"] != report["profile"]
+            and peer["public_ip"] == address
         ]
         if report["duplicates"]:
             report["uniqueness"] = "duplicate"

@@ -10,21 +10,30 @@ from vpn_manager.linux import desktop_apps, xfce_shortcuts
 class ShortcutTests(unittest.TestCase):
     def setUp(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.dict(os.environ, {
-            "HOME": str(home), "XDG_DATA_HOME": str(home / "data"),
-            "XDG_CONFIG_HOME": str(home / "config"),
-        }))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "HOME": str(home),
+                    "XDG_DATA_HOME": str(home / "data"),
+                    "XDG_CONFIG_HOME": str(home / "config"),
+                },
+            )
+        )
         self.desktop = home / "Meja"
         self.panel = home / "config/xfce4/panel/launcher-12"
         self.desktop.mkdir()
         self.panel.mkdir(parents=True)
         (home / "config/user-dirs.dirs").write_text('XDG_DESKTOP_DIR="$HOME/Meja"\n')
         self.source = home / "editor.desktop"
-        self.text = ('[Desktop Entry]\r\nName=Editor\r\nType=Application\r\n'
-                     'Icon=user-icon\r\nExec=/usr/bin/true "fixed arg" %U\r\n')
+        self.text = (
+            "[Desktop Entry]\r\nName=Editor\r\nType=Application\r\n"
+            'Icon=user-icon\r\nExec=/usr/bin/true "fixed arg" %U\r\n'
+        )
         self.source.write_text(self.text)
-        self.app = desktop_apps.Entry(self.source.name, self.source, self.text,
-                                      {"Exec": '/usr/bin/true "fixed arg" %U'})
+        self.app = desktop_apps.Entry(
+            self.source.name, self.source, self.text, {"Exec": '/usr/bin/true "fixed arg" %U'}
+        )
         desktop_apps.publish(self.app)
 
     def test_existing_and_late_copies_preserve_edits_and_mode(self):
@@ -33,8 +42,9 @@ class ShortcutTests(unittest.TestCase):
         first.write_text(self.text)
         first.chmod(0o751)
         xfce_shortcuts.sync()
-        self.assertIn(b'exclude open editor.desktop -- /usr/bin/true "fixed arg" %U',
-                      first.read_bytes())
+        self.assertIn(
+            b'exclude open editor.desktop -- /usr/bin/true "fixed arg" %U', first.read_bytes()
+        )
         self.assertEqual(first.stat().st_mode & 0o777, 0o751)
         first.write_bytes(first.read_bytes().replace(b"user-icon", b"new-icon"))
         late.write_text(self.text)

@@ -19,8 +19,10 @@ MODE_IMPACT = {
 def public_access(ui: Terminal, request: Request, change: Request) -> None:
     current = request("public-access", "show")
     mode = current["public_access"]
-    choices = [(value, f"{value.capitalize()} (current)" if value == mode else value.capitalize())
-               for value in PUBLIC_ACCESS_MODES]
+    choices = [
+        (value, f"{value.capitalize()} (current)" if value == mode else value.capitalize())
+        for value in PUBLIC_ACCESS_MODES
+    ]
     ui.draw(title("PUBLIC ACCESS"), fields({"Current mode": mode.capitalize()}))
     candidate = ui.choose([*choices, ("back", "Back")], selected=mode)
     if candidate is None or candidate in {mode, "back"}:
@@ -29,11 +31,18 @@ def public_access(ui: Terminal, request: Request, change: Request) -> None:
     scope = "main" if current["main_configured"] else "default"
     command = ["menu-data", "access", mode, scope, "public-access", "set", candidate]
     preview = request(*command, "--dry-run")
-    if not ui.confirm("PUBLIC ACCESS PREVIEW", "Apply temporarily",
-                      fields({"From": mode.capitalize(), "To": candidate.capitalize()}),
-                      ("Applies to the main VPN." if preview["main_configured"] else
-                       "Saved for the next main VPN activation."),
-                      MODE_IMPACT[candidate], preview.get("warning", "")):
+    if not ui.confirm(
+        "PUBLIC ACCESS PREVIEW",
+        "Apply temporarily",
+        fields({"From": mode.capitalize(), "To": candidate.capitalize()}),
+        (
+            "Applies to the main VPN."
+            if preview["main_configured"]
+            else "Saved for the next main VPN activation."
+        ),
+        MODE_IMPACT[candidate],
+        preview.get("warning", ""),
+    ):
         return
     result = change(*command, "--apply")
     if result.get("transaction_state") == "pending":
@@ -43,7 +52,11 @@ def public_access(ui: Terminal, request: Request, change: Request) -> None:
 
 
 def decide(
-    ui: Terminal, request: Request, transaction: Report, *, subject: str = "Public Access",
+    ui: Terminal,
+    request: Request,
+    transaction: Report,
+    *,
+    subject: str = "Public Access",
     instructions: str = "Test a new login before saving. Keep Tailscale or the provider console open.",
 ) -> None:
     heading = subject.upper()
@@ -55,8 +68,11 @@ def decide(
     while remaining_seconds(deadline):
         ui.draw("", title(heading), instructions, Text(one_line(notice), style="yellow"))
         with ui.countdown(deadline):
-            action = ui.choose([("restore", "Restore"), ("save", "Save")],
-                               hint="Esc Leave to timer", timeout_seconds=remaining_seconds(deadline))
+            action = ui.choose(
+                [("restore", "Restore"), ("save", "Save")],
+                hint="Esc Leave to timer",
+                timeout_seconds=remaining_seconds(deadline),
+            )
         if action is None or not remaining_seconds(deadline):
             break
         try:
@@ -67,5 +83,7 @@ def decide(
         status = "saved" if result["transaction_state"] == "confirmed" else "restored"
         ui.message(f"{subject} {status}")
         return
-    ui.message("Automatic recovery is scheduled",
-               "The existing system timer will restore the previous settings if the transaction is pending.")
+    ui.message(
+        "Automatic recovery is scheduled",
+        "The existing system timer will restore the previous settings if the transaction is pending.",
+    )

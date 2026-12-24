@@ -59,8 +59,9 @@ def diagnose() -> dict[str, Any]:
         release = platform.freedesktop_os_release()
     except OSError:
         release = {}
-    missing = sorted({package for program, package in REQUIRED_PROGRAMS.items()
-                      if not executable(program)})
+    missing = sorted(
+        {package for program, package in REQUIRED_PROGRAMS.items() if not executable(program)}
+    )
     namespace = Path("/proc/self/ns/net").exists() and Path("/proc/sys/user").exists()
     wireguard = Path("/sys/module/wireguard").exists() or bool(
         read_lines(["modinfo", "-F", "name", "wireguard"])

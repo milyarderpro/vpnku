@@ -33,8 +33,17 @@ from vpn_manager.wg_config import MAX_CONFIG_BYTES, validate_private_key, valida
 
 READ_ACTIONS = {"list", "info", "status", "logs", "ip", "check", "ready", "proxy-list"}
 CHANGE_ACTIONS = {
-    "import", "label", "replace", "delete", "up", "down", "restart",
-    "proxy-add", "proxy-start", "proxy-stop", "autostart",
+    "import",
+    "label",
+    "replace",
+    "delete",
+    "up",
+    "down",
+    "restart",
+    "proxy-add",
+    "proxy-start",
+    "proxy-stop",
+    "autostart",
 } | PROFILE_CHANGES
 
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
@@ -71,7 +80,11 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
     else:
         options = parse_arguments(command)
     shared = {"info", "logs", "up", "down", "restart", "autostart"}
-    if role == "access" and options.command == "public-access" and options.public_access_action == "set":
+    if (
+        role == "access"
+        and options.command == "public-access"
+        and options.public_access_action == "set"
+    ):
         options.expected_mode = expected_mode
         options.expected_main = expected_main
     elif role in {"import-preview", "import-save"} and options.command == "import":
@@ -79,14 +92,29 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         options.expected_name = expected_name
     elif role == "key-preview" and options.command == "keys" and options.key_action == "add":
         pass
-    elif role == "key-manage" and options.command == "keys" and options.key_action in {
-        "info", "rename", "delete",
-    }:
+    elif (
+        role == "key-manage"
+        and options.command == "keys"
+        and options.key_action
+        in {
+            "info",
+            "rename",
+            "delete",
+        }
+    ):
         options.expected_key = expected_key
     # Keep menu authorization explicit for each role's command allowlist.
-    elif role == "exclude" and options.command == "exclude" and options.exclude_action in {  # noqa: SIM114
-        "add", "enable", "disable", "remove",
-    }:
+    elif (  # noqa: SIM114
+        role == "exclude"
+        and options.command == "exclude"
+        and options.exclude_action
+        in {
+            "add",
+            "enable",
+            "disable",
+            "remove",
+        }
+    ):
         pass
     elif role == "report" and (  # noqa: SIM114
         options.command in {"status", "check", "list"}
@@ -95,9 +123,10 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         pass
     elif role in {"main", "profile"} and options.command in shared:  # noqa: SIM114
         pass
-    elif role == "profile" and (options.command in {"delete", "label"} | PROFILE_CHANGES or (
-        options.command == "proxy" and options.proxy_action in {"add", "start", "stop"}
-    )):
+    elif role == "profile" and (
+        options.command in {"delete", "label"} | PROFILE_CHANGES
+        or (options.command == "proxy" and options.proxy_action in {"add", "start", "stop"})
+    ):
         pass
     else:
         raise InputError("Invalid menu request.")
@@ -131,18 +160,26 @@ def _read_action(
                     link = main_guard.index(main.token)
                     item["tunnel_unit"] = "active" if link is not None else "inactive"
                 else:
-                    item["tunnel_unit"] = systemd.service_state(connections.network_unit(item["profile"]))
+                    item["tunnel_unit"] = systemd.service_state(
+                        connections.network_unit(item["profile"])
+                    )
         return {"profiles": profiles}, 0
     if action == "proxy-list":
         profiles = [
-            {**profile.public(), "proxy": proxy.url(profile),
-             "proxy_unit": systemd.service_state(proxy.proxy_units(profile.name)[0])}
-            for profile in store.list() if profile.port is not None
+            {
+                **profile.public(),
+                "proxy": proxy.url(profile),
+                "proxy_unit": systemd.service_state(proxy.proxy_units(profile.name)[0]),
+            }
+            for profile in store.list()
+            if profile.port is not None
         ]
         return {"profiles": profiles}, 0
     if action in {"status", "check"}:
         main = main_vpn.status()
-        profiles = [profile for profile in store.list() if not main or profile.name != main["profile"]]
+        profiles = [
+            profile for profile in store.list() if not main or profile.name != main["profile"]
+        ]
         reports = health.measure_all(profiles)
         requested = action == "status" and options.host_ip
         # The profile scan can outlive the rollback deadline. Only serialize
@@ -161,11 +198,15 @@ def _read_action(
         check = host["host_ip_check"]
         result = {**host, "profiles": reports}
         if main:
-            result.update(main_vpn=main, host_network="main_vpn",
-                          host_network_status=main["protection"])
+            result.update(
+                main_vpn=main, host_network="main_vpn", host_network_status=main["protection"]
+            )
             if requested:
-                if (not check["public_ip"] or not main["public_ip"]
-                        or main["connection"] != "verified"):
+                if (
+                    not check["public_ip"]
+                    or not main["public_ip"]
+                    or main["connection"] != "verified"
+                ):
                     check["state"] = "failed"
                 elif check["public_ip"] != main["public_ip"]:
                     check["state"] = "mismatch"
@@ -181,22 +222,36 @@ def _read_action(
         if action == "info":
             settings = profile.wireguard
             return {
-                **profile.public(), **automatic.configure(profile, "status", ""),
+                **profile.public(),
+                **automatic.configure(profile, "status", ""),
                 "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
                 "key_name": store.keys.get(profile.key_id).name if profile.key_id else None,
             }, 0
     if action == "logs":
         automatic_unit = f"vpn-manager-auto@{profile.name}.service"
         if menu_role == "main":
-            return {**profile.public(), "entries": systemd.timeline(
-                (systemd.RECOVERY_BOOT_UNIT, "vpn-manager-recovery-lan.service", automatic_unit),
-                sources=("Boot", "LAN", "Automatic"),
-            )}, 0
-        units = (connections.network_unit(profile.name), *proxy.proxy_units(profile.name), automatic_unit)
+            return {
+                **profile.public(),
+                "entries": systemd.timeline(
+                    (
+                        systemd.RECOVERY_BOOT_UNIT,
+                        "vpn-manager-recovery-lan.service",
+                        automatic_unit,
+                    ),
+                    sources=("Boot", "LAN", "Automatic"),
+                ),
+            }, 0
+        units = (
+            connections.network_unit(profile.name),
+            *proxy.proxy_units(profile.name),
+            automatic_unit,
+        )
         if not options.json:
             return {**profile.public(), "entries": systemd.timeline(units)}, 0
-        return {**profile.public(),
-                "events": [event for unit in units for event in systemd.read_journal(unit)]}, 0
+        return {
+            **profile.public(),
+            "events": [event for unit in units for event in systemd.read_journal(unit)],
+        }, 0
     main = main_vpn.status(check_ip=False)
     if action == "ready" and options.unique:
         result, _ = _read_action("check", options, store)
@@ -213,15 +268,28 @@ def _main_health(profile: Profile, status: dict[str, Any]) -> dict[str, Any]:
     verified = status["protection"] == "active" and status["connection"] == "verified"
     state = "healthy" if verified else ("unknown" if status["link_up"] else "blocked")
     return {
-        **profile.public(), "state": state, "public_ip": status["public_ip"], "ready": verified,
-        "desired_up": status["link_up"], "tunnel_link": "up" if status["link_up"] else "down",
-        "tunnel_unit": None, "proxy_unit": None, "proxy_dns_check": "unknown",
-        "route_protected": status["protection"] == "active", "dns_check": status["dns_check"],
-        "proxy": None, "proxy_listening": False, "proxy_public_ip": None,
-        "tunnel_public_ip": status["public_ip"], "last_handshake": None,
-        "is_connected": verified, "checked_at": status["checked_at"],
-        "verified_at": status["checked_at"] if verified else None, "uniqueness": "unchecked",
-        "duplicates": [], "reasons": [] if verified else ["main_vpn_" + state],
+        **profile.public(),
+        "state": state,
+        "public_ip": status["public_ip"],
+        "ready": verified,
+        "desired_up": status["link_up"],
+        "tunnel_link": "up" if status["link_up"] else "down",
+        "tunnel_unit": None,
+        "proxy_unit": None,
+        "proxy_dns_check": "unknown",
+        "route_protected": status["protection"] == "active",
+        "dns_check": status["dns_check"],
+        "proxy": None,
+        "proxy_listening": False,
+        "proxy_public_ip": None,
+        "tunnel_public_ip": status["public_ip"],
+        "last_handshake": None,
+        "is_connected": verified,
+        "checked_at": status["checked_at"],
+        "verified_at": status["checked_at"] if verified else None,
+        "uniqueness": "unchecked",
+        "duplicates": [],
+        "reasons": [] if verified else ["main_vpn_" + state],
     }
 
 
@@ -230,7 +298,11 @@ def _verify_replacement(profile: Profile, has_proxy: bool) -> bool:
 
 
 def _change(
-    action: str, options: argparse.Namespace, store: ProfileStore, data: bytes, new_key: str = "",
+    action: str,
+    options: argparse.Namespace,
+    store: ProfileStore,
+    data: bytes,
+    new_key: str = "",
 ) -> dict[str, Any]:
     if action == "import":
         kwargs = {"stored_key": options.key, "new_key_name": options.new_key, "new_key": new_key}
@@ -242,7 +314,9 @@ def _change(
         if role == "import-preview":
             settings = profile.wireguard
             return {
-                **profile.public(), "key_name": key.name, "client_public_key": key.public_key,
+                **profile.public(),
+                "key_name": key.name,
+                "client_public_key": key.public_key,
                 "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
             }
         if (key.public_key, key.name) != (options.expected_key, options.expected_name):
@@ -282,9 +356,14 @@ def _change(
     if action in PROFILE_CHANGES:
         location = action == "change-location"
         return profile_changes.change(
-            store, profile, _verify_replacement, data=data if location else None,
-            saved_key=options.key, key_source=options.key_source if location else None,
-            label=options.label if location else None, dry_run=options.dry_run,
+            store,
+            profile,
+            _verify_replacement,
+            data=data if location else None,
+            saved_key=options.key,
+            key_source=options.key_source if location else None,
+            label=options.label if location else None,
+            dry_run=options.dry_run,
             confirmation=options.confirm,
         )
     if action == "delete":
@@ -332,8 +411,9 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
         if action == "import" and options.new_key is not None:
             new_key = _read_key()
         data = sys.stdin.buffer.read(MAX_CONFIG_BYTES + 1)
-    preview = ((action in PROFILE_CHANGES and options.dry_run)
-               or getattr(options, "menu_role", None) == "import-preview")
+    preview = (action in PROFILE_CHANGES and options.dry_run) or getattr(
+        options, "menu_role", None
+    ) == "import-preview"
     if not preview:
         config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
@@ -344,14 +424,17 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
         or (role == "profile" and action == "up")
     )
     with config.change_lock(
-        config.LOCK_FILE, shared=preview or action in READ_ACTIONS, create=not preview,
+        config.LOCK_FILE,
+        shared=preview or action in READ_ACTIONS,
+        create=not preview,
         wait_seconds=3 if wait else 0,
     ):
         if action in CHANGE_ACTIONS:
             report = _change(action, options, store, data, new_key)
             main = report.get("main_vpn")
-            return report, int(bool(main and action in {"up", "restart"}
-                                    and main["connection"] != "verified"))
+            return report, int(
+                bool(main and action in {"up", "restart"} and main["connection"] != "verified")
+            )
         return _read_action(action, options, store)
 
 
@@ -374,12 +457,16 @@ def _key_action(options: argparse.Namespace, store: ProfileStore) -> dict[str, A
     expected_key = getattr(options, "expected_key", None)
     if not preview:
         config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
-    with config.change_lock(config.LOCK_FILE, shared=preview or action in {"list", "info"},
-                            create=not preview):
+    with config.change_lock(
+        config.LOCK_FILE, shared=preview or action in {"list", "info"}, create=not preview
+    ):
         references = store.key_references()
         if action == "list":
-            return {"keys": [key.public(references.get(key.public_key, []))
-                             for key in store.keys.list()]}
+            return {
+                "keys": [
+                    key.public(references.get(key.public_key, [])) for key in store.keys.list()
+                ]
+            }
         if action == "add":
             key, created = store.keys.prepare(value, options.name)
             if created and not preview:
@@ -410,18 +497,27 @@ def _app_request() -> dict[str, Any]:
     data = sys.stdin.buffer.read(APP_REQUEST_LIMIT + 1)
     try:
         request = json.loads(data)
-        if (len(data) > APP_REQUEST_LIMIT or not isinstance(request, dict)
-                or set(request) != {"command", "session", "environment"}):
+        if (
+            len(data) > APP_REQUEST_LIMIT
+            or not isinstance(request, dict)
+            or set(request) != {"command", "session", "environment"}
+        ):
             raise ValueError
         argv = request["command"]
-        if (not isinstance(argv, list) or not argv or len(argv) > 256
-                or any(not isinstance(arg, str) or "\0" in arg for arg in argv)):
+        if (
+            not isinstance(argv, list)
+            or not argv
+            or len(argv) > 256
+            or any(not isinstance(arg, str) or "\0" in arg for arg in argv)
+        ):
             raise ValueError
         for name, allowed in (("session", SESSION_KEYS), ("environment", desktop_apps.APP_ENV)):
             values = request[name]
             if not isinstance(values, dict) or any(
-                key not in allowed or not isinstance(value, str)
-                or len(value) > SESSION_LIMIT or not value.isprintable()
+                key not in allowed
+                or not isinstance(value, str)
+                or len(value) > SESSION_LIMIT
+                or not value.isprintable()
                 for key, value in values.items()
             ):
                 raise ValueError
@@ -449,9 +545,13 @@ def _session(options: argparse.Namespace) -> dict[str, Any]:
     data = sys.stdin.buffer.read(SESSION_LIMIT + 1)
     try:
         environment = json.loads(data or b"{}")
-        if len(data) > SESSION_LIMIT or not isinstance(environment, dict) or any(
-            key not in SESSION_KEYS or not isinstance(value, str) or not value.isprintable()
-            for key, value in environment.items()
+        if (
+            len(data) > SESSION_LIMIT
+            or not isinstance(environment, dict)
+            or any(
+                key not in SESSION_KEYS or not isinstance(value, str) or not value.isprintable()
+                for key, value in environment.items()
+            )
         ):
             raise ValueError
     except (UnicodeError, ValueError):
@@ -465,7 +565,11 @@ def main() -> int:
         arguments = sys.argv[1:]
         if "-h" in arguments or "--help" in arguments:
             raise InputError("Lihat bantuan melalui vpn --help.")
-        options = _menu_arguments(arguments) if arguments[:1] == ["menu-data"] else parse_arguments(arguments)
+        options = (
+            _menu_arguments(arguments)
+            if arguments[:1] == ["menu-data"]
+            else parse_arguments(arguments)
+        )
         action = options.command
         if action == "proxy":
             action = f"proxy-{options.proxy_action}"
@@ -480,7 +584,8 @@ def main() -> int:
             result, code = exclusions.execute(options, ProfileStore(), _session(options)), 0
         elif action in {"public-admin", "public-access"}:
             result = public_admin.execute(
-                options, expected_mode=getattr(options, "expected_mode", None),
+                options,
+                expected_mode=getattr(options, "expected_mode", None),
                 expected_main=getattr(options, "expected_main", None),
             )
             code = 0

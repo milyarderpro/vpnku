@@ -46,8 +46,11 @@ class KeyStore:
 
     def _check_directory(self) -> None:
         details = self.directory.lstat()
-        if (not stat.S_ISDIR(details.st_mode) or stat.S_IMODE(details.st_mode) != 0o700
-                or details.st_uid != geteuid()):
+        if (
+            not stat.S_ISDIR(details.st_mode)
+            or stat.S_IMODE(details.st_mode) != 0o700
+            or details.st_uid != geteuid()
+        ):
             raise VpnError("Private key directory permissions are invalid.")
 
     def get(self, public_key: str) -> PrivateKey:
@@ -55,8 +58,11 @@ class KeyStore:
         try:
             self._check_directory()
             details = path.lstat()
-            if (not stat.S_ISREG(details.st_mode) or stat.S_IMODE(details.st_mode) != 0o600
-                    or details.st_uid != geteuid()):
+            if (
+                not stat.S_ISREG(details.st_mode)
+                or stat.S_IMODE(details.st_mode) != 0o600
+                or details.st_uid != geteuid()
+            ):
                 raise VpnError("Private key file permissions are invalid.")
             with path.open(encoding="ascii") as stream:
                 name, value = stream.read(80).splitlines()
@@ -71,7 +77,8 @@ class KeyStore:
             return []
         keys = [
             self.get(path.stem.translate(FILENAME_TO_PUBLIC) + "=")
-            for path in self.directory.iterdir() if FILENAME.fullmatch(path.name)
+            for path in self.directory.iterdir()
+            if FILENAME.fullmatch(path.name)
         ]
         return sorted(keys, key=lambda key: key.name)
 
@@ -82,7 +89,9 @@ class KeyStore:
                 return key
         raise InputError("Private key name not found. Run vpn keys list.")
 
-    def prepare(self, value: str, name: str, *, automatic_name: bool = False) -> tuple[PrivateKey, bool]:
+    def prepare(
+        self, value: str, name: str, *, automatic_name: bool = False
+    ) -> tuple[PrivateKey, bool]:
         validate_name(name)
         public_key = client_public_key(value)
         keys = self.list()

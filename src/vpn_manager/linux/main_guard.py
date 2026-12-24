@@ -42,8 +42,10 @@ ROUTE_RULES = (
     ("pref", "32757", "iif", DEVICE, "lookup", BRIDGE_TABLE),
     ("pref", "32761", "lookup", ROUTE_TABLE),
     ("pref", "32762", "unreachable"),
-    *(("pref", str(priority), "iif", "lo", "ipproto", str(number), "dport", str(port), *action)
-      for priority, (number, port, action) in DNS_ROUTE_RULES.items()),
+    *(
+        ("pref", str(priority), "iif", "lo", "ipproto", str(number), "dport", str(port), *action)
+        for priority, (number, port, action) in DNS_ROUTE_RULES.items()
+    ),
 )
 LEGACY_RULE = ("pref", "32760", "lookup", "main", "suppress_prefixlength", "0")
 IFNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
@@ -52,12 +54,22 @@ RP_FILTER_DIR = Path("/proc/sys/net/ipv4/conf")
 TAIL_NETWORKS = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
 PUBLIC_ADMIN_MARK = "0x8000000"
 PUBLIC_ADMIN_PREF = 5101
-PUBLIC_ADMIN_RULE = ("pref", str(PUBLIC_ADMIN_PREF), "iif", "lo", "fwmark",
-                     f"{PUBLIC_ADMIN_MARK}/{PUBLIC_ADMIN_MARK}", "lookup", "main")
+PUBLIC_ADMIN_RULE = (
+    "pref",
+    str(PUBLIC_ADMIN_PREF),
+    "iif",
+    "lo",
+    "fwmark",
+    f"{PUBLIC_ADMIN_MARK}/{PUBLIC_ADMIN_MARK}",
+    "lookup",
+    "main",
+)
 PUBLIC_ADMIN_SERVICES = {"ssh": r"sshd(?:-[a-z]+)?", "xrdp": "xrdp"}
 RESERVED_PUBLIC_SOURCES = ("0.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "224.0.0.0/3")
-NON_PUBLIC_V4 = (*(network for network in main_network.LAN_NETWORKS if network.version == 4),
-                 *map(IPv4Network, RESERVED_PUBLIC_SOURCES))
+NON_PUBLIC_V4 = (
+    *(network for network in main_network.LAN_NETWORKS if network.version == 4),
+    *map(IPv4Network, RESERVED_PUBLIC_SOURCES),
+)
 HOOKS = {
     "host_output": ("filter", "output", 100, "drop"),
     "host_input": ("filter", "input", 100, "accept"),
@@ -78,15 +90,23 @@ class PublicAdmin:
     sources: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        if (self.service not in PUBLIC_ADMIN_SERVICES or not IFNAME.fullmatch(self.uplink)
-                or str(IPv4Address(self.address)) != self.address
-                or not 1 <= len(self.sources) <= 16 or len(set(self.sources)) != len(self.sources)
-                or type(self.port) is not int or not 1 <= self.port <= 65535):
+        if (
+            self.service not in PUBLIC_ADMIN_SERVICES
+            or not IFNAME.fullmatch(self.uplink)
+            or str(IPv4Address(self.address)) != self.address
+            or not 1 <= len(self.sources) <= 16
+            or len(set(self.sources)) != len(self.sources)
+            or type(self.port) is not int
+            or not 1 <= self.port <= 65535
+        ):
             raise ValueError("Invalid public admin grant")
         for source in self.sources:
             network = IPv4Network(source)
-            if (str(network) != source or network.prefixlen < 8
-                    or any(network.overlaps(reserved) for reserved in NON_PUBLIC_V4)):
+            if (
+                str(network) != source
+                or network.prefixlen < 8
+                or any(network.overlaps(reserved) for reserved in NON_PUBLIC_V4)
+            ):
                 raise ValueError("Invalid public admin source")
 
 
@@ -135,14 +155,25 @@ class Guard:
             (self.app is not None and not direct.NAME.fullmatch(self.app))
             or self.app in self.apps
             or any(not direct.APP_NAME.fullmatch(name) for name in self.apps)
-            or any(ip_network(net).version != 4 or str(ip_network(net)) != net
-                   or ip_network(net).prefixlen < 8 for net in self.destinations)
-            or not self.uplinks or not all(IFNAME.fullmatch(name) for name in self.uplinks)
-            or type(self.tailscale) is not bool or type(self.ipv6) is not bool
-            or not all(IFNAME.fullmatch(device) and main_network.private_lan(network)
-                       for device, network in self.local)
+            or any(
+                ip_network(net).version != 4
+                or str(ip_network(net)) != net
+                or ip_network(net).prefixlen < 8
+                for net in self.destinations
+            )
+            or not self.uplinks
+            or not all(IFNAME.fullmatch(name) for name in self.uplinks)
+            or type(self.tailscale) is not bool
+            or type(self.ipv6) is not bool
+            or not all(
+                IFNAME.fullmatch(device) and main_network.private_lan(network)
+                for device, network in self.local
+            )
             or type(self.track_public_admin) is not bool
-            or (self.public_access_mode is not None and self.public_access_mode not in PUBLIC_ACCESS_MODES)
+            or (
+                self.public_access_mode is not None
+                and self.public_access_mode not in PUBLIC_ACCESS_MODES
+            )
             or bool(self.public_bindings) != (self.public_mode == "automatic")
             or ((self.public_admin or self.public_bindings) and not self.track_public_admin)
             or len(set(self.public_bindings)) != len(self.public_bindings)
@@ -150,11 +181,17 @@ class Guard:
             or len({item.service for item in self.public_admin}) != len(self.public_admin)
             or len({(item.uplink, item.address, item.port) for item in self.public_admin})
             != len(self.public_admin)
-            or any(uplink not in self.uplinks or not any(
-                device == uplink and ":" not in net and IPv4Address(address) in IPv4Network(net)
-                for device, net in self.local
-            ) for uplink, address in (*self.public_bindings,
-                                     *((item.uplink, item.address) for item in self.public_admin)))
+            or any(
+                uplink not in self.uplinks
+                or not any(
+                    device == uplink and ":" not in net and IPv4Address(address) in IPv4Network(net)
+                    for device, net in self.local
+                )
+                for uplink, address in (
+                    *self.public_bindings,
+                    *((item.uplink, item.address) for item in self.public_admin),
+                )
+            )
         ):
             raise ValueError("Invalid main VPN guard")
 
@@ -183,15 +220,19 @@ def prepare(uplinks: tuple[str, ...], *, tailscale: bool, ipv6: bool) -> Guard:
 
 def require_uplink_rp_filter(device: str) -> None:
     try:
-        reverse_filter = max(int((RP_FILTER_DIR / scope / "rp_filter")
-                                 .read_text(encoding="ascii")) for scope in ("all", device))
+        reverse_filter = max(
+            int((RP_FILTER_DIR / scope / "rp_filter").read_text(encoding="ascii"))
+            for scope in ("all", device)
+        )
     except (OSError, ValueError):
         raise VpnError("Uplink reverse-path filtering could not be checked.") from None
     if reverse_filter == 1:
         raise VpnError("Strict uplink reverse-path filtering is unsupported.")
 
 
-def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> dict[str, list[str]]:
+def _public_admin_rules(
+    guard: Guard, output: list[str], inbound: list[str]
+) -> dict[str, list[str]]:
     reroute = []
     post = []
     tracked = f"ct mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
@@ -200,12 +241,14 @@ def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> 
         sources = "{ " + ", ".join(item.sources) + " }"
         inbound.append(
             f'iifname "{item.uplink}" ip saddr {sources} ip daddr {item.address} '
-            f'tcp dport {item.port} ct direction original ct state {{ new, established }} '
-            f'ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept'
+            f"tcp dport {item.port} ct direction original ct state {{ new, established }} "
+            f"ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept"
         )
-        reply = (f"ip saddr {item.address} ip daddr {sources} tcp sport {item.port} "
-                 "tcp dport != { 53, 853, 5355 } "
-                 f"ct direction reply ct state established {tracked}")
+        reply = (
+            f"ip saddr {item.address} ip daddr {sources} tcp sport {item.port} "
+            "tcp dport != { 53, 853, 5355 } "
+            f"ct direction reply ct state established {tracked}"
+        )
         reroute.append(f"{reply} meta mark set meta mark | {PUBLIC_ADMIN_MARK}")
         output.append(f"{reply} {marked} accept")
         # OUTPUT retains the original hook device after a route-chain reroute.
@@ -214,18 +257,21 @@ def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> 
     if guard.public_bindings:
         uplink = guard.public_bindings[0][0]
         addresses = "{ " + ", ".join(address for _, address in guard.public_bindings) + " }"
-        excluded = sorted(set(RESERVED_PUBLIC_SOURCES) |
-                          {net for _, net in guard.local if ":" not in net})
+        excluded = sorted(
+            set(RESERVED_PUBLIC_SOURCES) | {net for _, net in guard.local if ":" not in net}
+        )
         # Adjacent prefixes can overlap. Merge them before emitting an anonymous nft set.
         sources = "{ " + ", ".join(map(str, collapse_addresses(map(IPv4Network, excluded)))) + " }"
         inbound.append(
             f'iifname "{uplink}" ip daddr {addresses} ip saddr != {sources} '
-            'meta l4proto { tcp, udp } ct direction original ct state { new, established } '
-            f'ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept'
+            "meta l4proto { tcp, udp } ct direction original ct state { new, established } "
+            f"ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept"
         )
         for protocol, ports in DNS_DESTINATIONS:
-            reply = (f"ip saddr {addresses} ip daddr != {sources} {protocol} dport != {ports} "
-                     f"ct direction reply ct state established ct status confirmed {tracked}")
+            reply = (
+                f"ip saddr {addresses} ip daddr != {sources} {protocol} dport != {ports} "
+                f"ct direction reply ct state established ct status confirmed {tracked}"
+            )
             reroute.append(f"{reply} meta mark set meta mark | {PUBLIC_ADMIN_MARK}")
             output.append(f"{reply} {marked} accept")
             post.append(f'oifname "{uplink}" {reply} {marked} accept')
@@ -250,7 +296,10 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     # error. Check the actual output device in an independent table so losing
     # the main table still cannot send system DNS over the underlay.
     dns_output = ['oifname "lo" accept', f"{transport} accept"]
-    inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
+    inbound = [
+        'iifname "lo" accept',
+        "ct direction reply ct mark & 0x40000000 == 0x40000000 accept",
+    ]
     public_admin = _public_admin_rules(guard, output, inbound)
     forward = []
     nat = []
@@ -259,38 +308,50 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         # expose host services, or allow a fallback to a bridge or the VPN.
         peer = f'iifname "{name}" ip saddr {address} oifname {devices}'
         inbound.insert(0, f'iifname "{name}" drop')
-        forward.extend((
-            f"{peer} accept",
-            (f'iifname {devices} oifname "{name}" ip daddr {address} '
-            'ct direction reply ct state established,related accept'),
-            f'iifname "{name}" drop',
-            f'oifname "{name}" drop',
-        ))
+        forward.extend(
+            (
+                f"{peer} accept",
+                (
+                    f'iifname {devices} oifname "{name}" ip daddr {address} '
+                    "ct direction reply ct state established,related accept"
+                ),
+                f'iifname "{name}" drop',
+                f'oifname "{name}" drop',
+            )
+        )
         nat.append(f"{peer} masquerade")
     if guard.destinations:
         targets = "{ " + ", ".join(guard.destinations) + " }"
         # Never allow host DNS on a physical exception. A transport socket
         # already passed its own check above.
         path = f"oifname {devices} ip daddr {targets}"
-        output.extend((
-            f"{path} udp dport {{ 53, 853, 5353, 5355 }} drop",
-            f"{path} tcp dport {{ 53, 853, 5355 }} drop",
-        ))
+        output.extend(
+            (
+                f"{path} udp dport {{ 53, 853, 5353, 5355 }} drop",
+                f"{path} tcp dport {{ 53, 853, 5355 }} drop",
+            )
+        )
         # Connected LAN traffic (including SSH replies) belongs to the local
         # policy. Do not tag it as Direct or drop an existing unmarked session.
         for device in guard.uplinks:
             remote = f'oifname "{device}" ip daddr {targets}'
             for dev, net in guard.local:
-                if dev == device and ":" not in net and any(
-                    ip_network(net).overlaps(ip_network(dst)) for dst in guard.destinations
+                if (
+                    dev == device
+                    and ":" not in net
+                    and any(ip_network(net).overlaps(ip_network(dst)) for dst in guard.destinations)
                 ):
                     remote += f" ip daddr != {net}"
-            output.extend((
-                f"{remote} ct state established ct mark & 0x20000000 == 0 drop",
-                f"{remote} ct direction original ct mark set ct mark | 0x20000000 accept",
-            ))
-        inbound.append(f"iifname {devices} ip saddr {targets} ct direction reply "
-                       "ct mark & 0x20000000 == 0x20000000 accept")
+            output.extend(
+                (
+                    f"{remote} ct state established ct mark & 0x20000000 == 0 drop",
+                    f"{remote} ct direction original ct mark set ct mark | 0x20000000 accept",
+                )
+            )
+        inbound.append(
+            f"iifname {devices} ip saddr {targets} ct direction reply "
+            "ct mark & 0x20000000 == 0x20000000 accept"
+        )
     if guard.track_direct:
         # Revoked sessions must not migrate to the tunnel, even on cached routes.
         output.append("ct mark & 0x20000000 == 0x20000000 drop")
@@ -300,10 +361,12 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         output.append(f"{family}oif {index} accept")
         dns_output.append(f"{family}oif {index} accept")
         inbound.append(f"{family}iif {index} accept")
-        forward.extend((
-            f'{family}meta iifkind "bridge" oif {index} accept',
-            f'{family}iif {index} meta oifkind "bridge" ct state established,related accept',
-        ))
+        forward.extend(
+            (
+                f'{family}meta iifkind "bridge" oif {index} accept',
+                f'{family}iif {index} meta oifkind "bridge" ct state established,related accept',
+            )
+        )
         nat.append(f'{family}meta iifkind "bridge" oif {index} masquerade')
     # Physical and mesh exceptions must never carry generic DNS queries.
     output.extend(DNS_DROPS)
@@ -313,28 +376,44 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
             output.append(f'oifname "tailscale0" {proto} daddr {net} accept')
             inbound.append(f'iifname "tailscale0" {proto} saddr {net} accept')
         transport = f"oifname {devices} meta skuid 0 meta mark & 0xff0000 == 0x80000"
-        output.extend(f"{transport} {kind} ct mark set ct mark | 0x40000000 accept"
-                      for kind in ("meta l4proto udp", "tcp dport 443"))
+        output.extend(
+            f"{transport} {kind} ct mark set ct mark | 0x40000000 accept"
+            for kind in ("meta l4proto udp", "tcp dport 443")
+        )
     for device, net in guard.local:
         proto = "ip6" if ":" in net else "ip"
         output.append(f'oifname "{device}" {proto} daddr {net} accept')
         inbound.append(f'iifname "{device}" {proto} saddr {net} accept')
         # Same-bridge traffic may also traverse the IP hooks with br_netfilter.
-        forward.append(f'iifname "{device}" oifname "{device}" meta iifkind "bridge" '
-                       f'{proto} daddr {net} accept')
-    output.extend((
-        f"oifname {devices} ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept",
-        f"oifname {devices} ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept",
-        (f"oifname {devices} ip6 hoplimit 255 icmpv6 type "
-         "{ nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept"),
-    ))
-    inbound.extend((
-        f"iifname {devices} udp sport 67 udp dport 68 accept",
-        f"iifname {devices} udp sport 547 udp dport 546 accept",
-        f"iifname {devices} ct direction reply drop",
-    ))
-    return {"host_output": output, "host_input": inbound, "bridge_forward": forward,
-            "bridge_post": nat, "dns_output": dns_output, **public_admin}
+        forward.append(
+            f'iifname "{device}" oifname "{device}" meta iifkind "bridge" '
+            f"{proto} daddr {net} accept"
+        )
+    output.extend(
+        (
+            f"oifname {devices} ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept",
+            f"oifname {devices} ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept",
+            (
+                f"oifname {devices} ip6 hoplimit 255 icmpv6 type "
+                "{ nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept"
+            ),
+        )
+    )
+    inbound.extend(
+        (
+            f"iifname {devices} udp sport 67 udp dport 68 accept",
+            f"iifname {devices} udp sport 547 udp dport 546 accept",
+            f"iifname {devices} ct direction reply drop",
+        )
+    )
+    return {
+        "host_output": output,
+        "host_input": inbound,
+        "bridge_forward": forward,
+        "bridge_post": nat,
+        "dns_output": dns_output,
+        **public_admin,
+    }
 
 
 def _ownership(token: str) -> str:
@@ -355,8 +434,11 @@ def _owned_tables(token: str) -> list[str]:
     objects = main_network.nft_objects(["list", "tables"])
     if objects is None:
         raise VpnError("Main VPN firewall ownership could not be checked.")
-    present = {item["table"].get("name") for item in objects
-               if item.get("table", {}).get("family") == "inet"}
+    present = {
+        item["table"].get("name")
+        for item in objects
+        if item.get("table", {}).get("family") == "inet"
+    }
     owned = []
     for name in (TABLE, DNS_TABLE):
         if name not in present:
@@ -374,8 +456,10 @@ def _create_tables(guard: Guard, token: str, index: int | None) -> list[str]:
     for chain, rules in _rules(guard, index).items():
         name = DNS_TABLE if chain == "dns_output" else TABLE
         kind, hook, priority, policy = HOOKS[chain]
-        commands.append(f"add chain inet {name} {chain} "
-                        f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}")
+        commands.append(
+            f"add chain inet {name} {chain} "
+            f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}"
+        )
         commands.extend(f"add rule inet {name} {chain} {rule}" for rule in rules)
     return commands
 
@@ -419,7 +503,7 @@ def _policy_objects(objects: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for entry in objects:
         if not isinstance(entry, dict) or len(entry) != 1:
             raise ValueError("Invalid nft object")
-        (kind, body), = entry.items()
+        ((kind, body),) = entry.items()
         if kind == "metainfo":
             continue
         if kind not in {"table", "chain", "rule"} or not isinstance(body, dict):
@@ -430,9 +514,7 @@ def _policy_objects(objects: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 isinstance(expr, dict) and len(expr) == 1 for expr in body["expr"]
             ):
                 raise ValueError("Invalid rule expressions")
-            fields["expr"] = [
-                _canonical(expr) for expr in body["expr"] if set(expr) != {"counter"}
-            ]
+            fields["expr"] = [_canonical(expr) for expr in body["expr"] if set(expr) != {"counter"}]
             if not fields["expr"]:
                 raise ValueError("Missing rule expressions")
         policy.append({kind: fields})
@@ -449,7 +531,8 @@ def _live_policy(objects: list[dict[str, Any]], index: int | None) -> list[dict[
         for expr in entry.get("rule", {}).get("expr", []):
             match = expr.get("match")
             if not isinstance(match, dict) or match.get("left") not in (
-                {"meta": {"key": "iif"}}, {"meta": {"key": "oif"}},
+                {"meta": {"key": "iif"}},
+                {"meta": {"key": "oif"}},
             ):
                 continue
             if match["right"] != DEVICE or socket.if_nametoindex(DEVICE) != index:
@@ -510,18 +593,28 @@ def _owned_rule(row: dict[str, Any], rule: tuple[str, ...]) -> bool:
     priority = int(rule[1])
     if row.get("priority") != priority or row.get("src") != "all":
         return False
-    fields = {key: value for key, value in row.items()
-              if key not in {"priority", "src", "protocol"}}
+    fields = {
+        key: value for key, value in row.items() if key not in {"priority", "src", "protocol"}
+    }
     protocol = row.get("protocol", "unspec")
     if priority == 32762:
         return fields == {"action": "unreachable"} and protocol == ROUTE_PROTOCOL
     if priority in DNS_ROUTE_RULES:
         number, port, action = DNS_ROUTE_RULES[priority]
         ipproto = str(fields.pop("ipproto", "")).removeprefix("ipproto-")
-        verdict = {"action": "unreachable"} if action == ("unreachable",) else {"table": ROUTE_TABLE}
-        return protocol == ROUTE_PROTOCOL and ipproto in (IP_PROTOCOL_NAMES[number], str(number)) and fields == {
-            "iif": "lo", "dport": port, **verdict,
-        }
+        verdict = (
+            {"action": "unreachable"} if action == ("unreachable",) else {"table": ROUTE_TABLE}
+        )
+        return (
+            protocol == ROUTE_PROTOCOL
+            and ipproto in (IP_PROTOCOL_NAMES[number], str(number))
+            and fields
+            == {
+                "iif": "lo",
+                "dport": port,
+                **verdict,
+            }
+        )
     if fields.get("iif_detached", True) is None:
         del fields["iif_detached"]
     expected = {
@@ -548,7 +641,11 @@ def _policy(*, remove: bool = False) -> None:
             if candidates and (len(candidates) != 1 or len(owned) != 1):
                 raise VpnError("Main VPN routing priority is occupied.")
             if removing:
-                args = ["protocol", ROUTE_PROTOCOL] if owned[0].get("protocol") == ROUTE_PROTOCOL else []
+                args = (
+                    ["protocol", ROUTE_PROTOCOL]
+                    if owned[0].get("protocol") == ROUTE_PROTOCOL
+                    else []
+                )
                 run(["ip", family, "rule", "del", *rule, *args])
             elif not owned:
                 run(["ip", family, "rule", "add", *rule, "protocol", ROUTE_PROTOCOL])
@@ -559,8 +656,15 @@ def public_admin_route_present() -> bool:
     if rows is None:
         raise VpnError("Public admin routing could not be inspected.")
     candidates = [row for row in rows if row.get("priority") == PUBLIC_ADMIN_PREF]
-    expected = {"priority": PUBLIC_ADMIN_PREF, "src": "all", "iif": "lo", "table": "main",
-                "protocol": ROUTE_PROTOCOL, "fwmark": PUBLIC_ADMIN_MARK, "fwmask": PUBLIC_ADMIN_MARK}
+    expected = {
+        "priority": PUBLIC_ADMIN_PREF,
+        "src": "all",
+        "iif": "lo",
+        "table": "main",
+        "protocol": ROUTE_PROTOCOL,
+        "fwmark": PUBLIC_ADMIN_MARK,
+        "fwmask": PUBLIC_ADMIN_MARK,
+    }
     if candidates and candidates != [expected]:
         raise VpnError("Public admin routing priority is occupied.")
     return bool(candidates)
@@ -578,8 +682,11 @@ def _boot_gateways(guard: Guard, *, remove: bool = False) -> None:
     # and suppress broader routes so a missing prefix cannot use a default.
     priority = "32758"
     for family in FAMILIES:
-        known = {(dev, net) for dev, net in guard.local
-                 if dev in guard.uplinks and ip_network(net).version == int(family[-1])}
+        known = {
+            (dev, net)
+            for dev, net in guard.local
+            if dev in guard.uplinks and ip_network(net).version == int(family[-1])
+        }
         rows = main_network.rows(["ip", "-j", "-d", family, "rule", "show"])
         if rows is None:
             raise VpnError("Cannot inspect main VPN boot gateway rules.")
@@ -594,20 +701,52 @@ def _boot_gateways(guard: Guard, *, remove: bool = False) -> None:
                 raise VpnError("Main VPN boot gateway priority is occupied.") from None
             pair = row.get("oif"), network
             if (
-                pair not in known or row.get("src") != "all" or row.get("iif") != "lo"
-                or row.get("table") != "main" or row.get("protocol") != ROUTE_PROTOCOL
+                pair not in known
+                or row.get("src") != "all"
+                or row.get("iif") != "lo"
+                or row.get("table") != "main"
+                or row.get("protocol") != ROUTE_PROTOCOL
                 or row.get("suppress_prefixlen") != ip_network(network).prefixlen - 1
-                or row.keys() - {"src", "iif", "priority", "table", "protocol", "oif",
-                                 "oif_detached", "dst", "dstlen", "suppress_prefixlen"}
+                or row.keys()
+                - {
+                    "src",
+                    "iif",
+                    "priority",
+                    "table",
+                    "protocol",
+                    "oif",
+                    "oif_detached",
+                    "dst",
+                    "dstlen",
+                    "suppress_prefixlen",
+                }
                 or pair in installed
             ):
                 raise VpnError("Main VPN boot gateway priority is occupied.")
             installed.add(pair)
         for device, network in sorted(installed if remove else known - installed):
-            run(["ip", family, "rule", "del" if remove else "add", "pref", priority,
-                 "iif", "lo", "oif", device, "to", network, "lookup", "main",
-                 "suppress_prefixlength", str(ip_network(network).prefixlen - 1),
-                 "protocol", ROUTE_PROTOCOL])
+            run(
+                [
+                    "ip",
+                    family,
+                    "rule",
+                    "del" if remove else "add",
+                    "pref",
+                    priority,
+                    "iif",
+                    "lo",
+                    "oif",
+                    device,
+                    "to",
+                    network,
+                    "lookup",
+                    "main",
+                    "suppress_prefixlength",
+                    str(ip_network(network).prefixlen - 1),
+                    "protocol",
+                    ROUTE_PROTOCOL,
+                ]
+            )
 
 
 def _route_rows(family: str, table: str) -> list[dict[str, Any]]:
@@ -618,7 +757,10 @@ def _route_rows(family: str, table: str) -> list[dict[str, Any]]:
 
 
 def _link_routes(
-    family: str, table: str, known: set[tuple[str, str]], desired: set[tuple[str, str]],
+    family: str,
+    table: str,
+    known: set[tuple[str, str]],
+    desired: set[tuple[str, str]],
 ) -> None:
     installed = set()
     for row in _route_rows(family, table):
@@ -627,7 +769,8 @@ def _link_routes(
         except (KeyError, TypeError, ValueError):
             raise VpnError("Main VPN local route table is occupied.") from None
         if (
-            pair not in known or row.get("protocol") != ROUTE_PROTOCOL
+            pair not in known
+            or row.get("protocol") != ROUTE_PROTOCOL
             or row.get("type", "unicast") != "unicast"
             or row.get("metric") != APP_ROUTE_METRIC
             or row.keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
@@ -636,8 +779,25 @@ def _link_routes(
         installed.add(pair)
     for action, changes in (("del", installed - desired), ("add", desired - installed)):
         for network, device in sorted(changes):
-            run(["ip", family, "route", action, network, "dev", device, "scope", "link",
-                 "table", table, "proto", ROUTE_PROTOCOL, "metric", str(APP_ROUTE_METRIC)])
+            run(
+                [
+                    "ip",
+                    family,
+                    "route",
+                    action,
+                    network,
+                    "dev",
+                    device,
+                    "scope",
+                    "link",
+                    "table",
+                    table,
+                    "proto",
+                    ROUTE_PROTOCOL,
+                    "metric",
+                    str(APP_ROUTE_METRIC),
+                ]
+            )
 
 
 def _local_policy(before: Guard, after: Guard, *, remove: bool = False) -> None:
@@ -646,7 +806,9 @@ def _local_policy(before: Guard, after: Guard, *, remove: bool = False) -> None:
     if links is None:
         raise VpnError("Cannot inspect main VPN local interfaces.")
     for family in FAMILIES:
-        known = {(net, dev) for dev, net in before.local if ip_network(net).version == int(family[-1])}
+        known = {
+            (net, dev) for dev, net in before.local if ip_network(net).version == int(family[-1])
+        }
         lan = set(known)
         if family == "-4":
             known.update((peer + "/32", name) for name, peer in before.app_links())
@@ -678,14 +840,31 @@ def _discard_device(token: str, *, remove: bool = False) -> None:
     run(["ip", "link", "set", "dev", device, "addrgenmode", "none", "up"])
     for family in FAMILIES:
         existing = [
-            row for row in _route_rows(family, ROUTE_TABLE)
+            row
+            for row in _route_rows(family, ROUTE_TABLE)
             if row.get("dst") == "default" and row.get("metric") == DISCARD_METRIC
         ]
         if not existing:
-            run(["ip", family, "route", "add", "default", "dev", device, "table", ROUTE_TABLE,
-                 "proto", ROUTE_PROTOCOL, "metric", str(DISCARD_METRIC)])
+            run(
+                [
+                    "ip",
+                    family,
+                    "route",
+                    "add",
+                    "default",
+                    "dev",
+                    device,
+                    "table",
+                    ROUTE_TABLE,
+                    "proto",
+                    ROUTE_PROTOCOL,
+                    "metric",
+                    str(DISCARD_METRIC),
+                ]
+            )
         elif len(existing) != 1 or (
-            existing[0].get("dev") != device or existing[0].get("protocol") != ROUTE_PROTOCOL
+            existing[0].get("dev") != device
+            or existing[0].get("protocol") != ROUTE_PROTOCOL
             or existing[0].keys() & {"gateway", "via", "multipath", "nexthops", "nhid", "encap"}
         ):
             raise VpnError("Main VPN discard route is occupied.")
@@ -708,9 +887,13 @@ def _installed() -> dict[tuple[str, str, str], str]:
         if row.get("priority") != 32759:
             continue
         protocol = str(row.get("protocol"))
-        if (row.get("src") != "all" or row.get("table") not in ("main", LAN_TABLE)
-                or protocol not in (ROUTE_PROTOCOL, "242") or "iif" not in row
-                or row.keys() - {"src", "priority", "table", "protocol", "iif", "dst", "dstlen"}):
+        if (
+            row.get("src") != "all"
+            or row.get("table") not in ("main", LAN_TABLE)
+            or protocol not in (ROUTE_PROTOCOL, "242")
+            or "iif" not in row
+            or row.keys() - {"src", "priority", "table", "protocol", "iif", "dst", "dstlen"}
+        ):
             raise VpnError("Direct routing priority is occupied.")
         target = "all"
         if "dst" in row:
@@ -737,11 +920,30 @@ def direct_routes(before: Guard, after: Guard) -> None:
     desired = _selectors(after)
     if before.app_links() != after.app_links():
         _local_policy(before, after)
-    for action, changes in (("del", installed.keys() - desired), ("add", desired - installed.keys())):
+    for action, changes in (
+        ("del", installed.keys() - desired),
+        ("add", desired - installed.keys()),
+    ):
         for device, target, table in sorted(changes):
             protocol = installed[(device, target, table)] if action == "del" else ROUTE_PROTOCOL
-            run(["ip", "-4", "rule", action, "pref", "32759", "iif", device,
-                 "to", target, "lookup", table, "protocol", protocol])
+            run(
+                [
+                    "ip",
+                    "-4",
+                    "rule",
+                    action,
+                    "pref",
+                    "32759",
+                    "iif",
+                    device,
+                    "to",
+                    target,
+                    "lookup",
+                    table,
+                    "protocol",
+                    protocol,
+                ]
+            )
     if _installed().keys() != desired:
         raise VpnError("Direct routing verification failed.")
 
@@ -764,7 +966,11 @@ def local_policy(guard: Guard) -> None:
 
 
 def arm(
-    guard: Guard, token: str, index: int | None = None, *, before_network: bool = False,
+    guard: Guard,
+    token: str,
+    index: int | None = None,
+    *,
+    before_network: bool = False,
 ) -> None:
     """Install the guard and prevent a fall-through to the physical default route."""
     firewall(guard, token, index)
@@ -792,8 +998,10 @@ def connect(guard: Guard, token: str, settings: WireGuardConfig, endpoint: str) 
     link, _ = _devices(token)
     if link is None or type(link.get("ifindex")) is not int:
         raise VpnError("The main VPN interface could not be verified.")
-    run(["wg", "setconf", DEVICE, "/dev/stdin"],
-        data=settings.setconf(endpoint, fwmark=wireguard.TRANSPORT_MARK))
+    run(
+        ["wg", "setconf", DEVICE, "/dev/stdin"],
+        data=settings.setconf(endpoint, fwmark=wireguard.TRANSPORT_MARK),
+    )
     run(["ip", "link", "set", "dev", DEVICE, "addrgenmode", "none"])
     if settings.mtu:
         run(["ip", "link", "set", "dev", DEVICE, "mtu", str(settings.mtu)])

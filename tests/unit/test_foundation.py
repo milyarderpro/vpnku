@@ -45,7 +45,9 @@ class FoundationTests(unittest.TestCase):
     @patch("vpn_manager.cli._call_admin", return_value=({"profile": "lab-test"}, 0))
     @patch("vpn_manager.cli.os.geteuid", return_value=1000)
     def test_import_passes_bytes_and_keeps_the_user_path_out_of_admin_arguments(
-        self, _geteuid, call_admin,
+        self,
+        _geteuid,
+        call_admin,
     ):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "some profile.conf"

@@ -54,8 +54,11 @@ class DirectTests(unittest.TestCase):
     def admin(arguments, data):
         output = io.StringIO()
         stdin = type("Stdin", (), {"buffer": io.BytesIO(data or b"")})()
-        with (patch.object(sys, "argv", ["admin", *arguments]),
-              patch.object(sys, "stdin", stdin), contextlib.redirect_stdout(output)):
+        with (
+            patch.object(sys, "argv", ["admin", *arguments]),
+            patch.object(sys, "stdin", stdin),
+            contextlib.redirect_stdout(output),
+        ):
             code = admin.main()
         return json.loads(output.getvalue()), code
 
@@ -181,7 +184,9 @@ class DirectTests(unittest.TestCase):
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
-    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(())))
+    @patch.object(
+        direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(()))
+    )
     @patch.object(direct, "launch")
     @patch.object(systemd, "service_state", return_value="inactive")
     def test_same_launcher_and_stop_on_disable(self, service, launch, prepare, create, remove):
@@ -214,8 +219,13 @@ class DirectTests(unittest.TestCase):
             patch.object(direct, "run", side_effect=VpnError("launch stopped")),
             self.assertRaisesRegex(VpnError, "launch stopped"),
         ):
-            direct.launch(name, 1000, "lab.desktop", direct.Desktop(()),
-                          command=["/usr/bin/true", "private argument"])
+            direct.launch(
+                name,
+                1000,
+                "lab.desktop",
+                direct.Desktop(()),
+                command=["/usr/bin/true", "private argument"],
+            )
         self.assertEqual(launch_file.read_bytes(), b"")
         with patch.object(systemd, "service_state", return_value="inactive"):
             direct.stop(name, installed=True)
@@ -225,9 +235,14 @@ class DirectTests(unittest.TestCase):
         self.configure()
         target = "lab-example.desktop"
         exclusions._save(exclusions.Rules().change("add", kind="app", target=target))
-        entry = desktop_apps.Entry(target, Path("/usr/share/applications") / target, "", {
-            "Exec": "/usr/bin/true --fixed %U",
-        })
+        entry = desktop_apps.Entry(
+            target,
+            Path("/usr/share/applications") / target,
+            "",
+            {
+                "Exec": "/usr/bin/true --fixed %U",
+            },
+        )
         with (
             patch.object(desktop_apps, "system_entry", return_value=entry),
             patch.object(direct, "prepare_app", side_effect=VpnError("network reached")) as prepare,
@@ -253,14 +268,23 @@ class DirectTests(unittest.TestCase):
         exclusions._save(configured)
         first, second = "vpd000" + "a" * 9, "vpd001" + "b" * 9
         config.write_json(self.root / (first + ".app.json"), {"target": "lab-first.desktop"})
-        entry = desktop_apps.Entry("lab-second.desktop", Path("/usr/share") / "lab.desktop",
-                                   "", {"Exec": "/usr/bin/true"})
+        entry = desktop_apps.Entry(
+            "lab-second.desktop", Path("/usr/share") / "lab.desktop", "", {"Exec": "/usr/bin/true"}
+        )
         with (
             patch.object(desktop_apps, "system_entry", return_value=entry),
             patch.object(desktop_apps, "trusted_path", side_effect=lambda path: path),
-            patch.object(direct, "prepare_app", return_value=(
-                second, 1000, "192.168.1.1", "eth0", direct.Desktop(()),
-            )),
+            patch.object(
+                direct,
+                "prepare_app",
+                return_value=(
+                    second,
+                    1000,
+                    "192.168.1.1",
+                    "eth0",
+                    direct.Desktop(()),
+                ),
+            ),
             patch.object(direct, "allow_forwarding"),
             patch.object(namespace, "create_direct"),
             patch.object(namespace, "remove_namespace") as remove,
@@ -278,7 +302,9 @@ class DirectTests(unittest.TestCase):
 
     @patch.object(namespace, "remove_namespace")
     @patch.object(namespace, "create_direct")
-    @patch.object(direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(())))
+    @patch.object(
+        direct, "prepare", return_value=(NAME, 1000, "192.168.1.1", "eth0", direct.Desktop(()))
+    )
     @patch.object(direct, "launch", side_effect=VpnError("start failed"))
     @patch.object(systemd, "service_state", return_value="inactive")
     def test_launch_failure_rolls_back(self, service, launch, prepare, create, remove):
@@ -292,15 +318,19 @@ class DirectTests(unittest.TestCase):
 class ForwardingTests(unittest.TestCase):
     def setUp(self):
         self.docker = [
-            "-P FORWARD DROP", "-A FORWARD -j DOCKER-USER",
-            "-A FORWARD -j DOCKER-FORWARD", "-A FORWARD -j ts-forward",
+            "-P FORWARD DROP",
+            "-A FORWARD -j DOCKER-USER",
+            "-A FORWARD -j DOCKER-FORWARD",
+            "-A FORWARD -j ts-forward",
         ]
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.journal = self.root / "direct-forward.json"
         self.enterContext(patch.object(config, "STATE_DIR", self.root))
         self.enterContext(patch.object(direct, "interface", return_value=NAME))
         self.enterContext(patch.object(namespace, "namespace_exists", return_value=True))
-        self.chain = self.enterContext(patch.object(direct, "_forward_chain", return_value=self.docker))
+        self.chain = self.enterContext(
+            patch.object(direct, "_forward_chain", return_value=self.docker)
+        )
         self.iptables = self.enterContext(patch.object(direct, "_iptables"))
         self.batch = self.enterContext(patch.object(direct, "run"))
         self.iptables.return_value = SimpleNamespace(stdout=b"-N DOCKER-USER\n", returncode=0)
@@ -384,8 +414,9 @@ class NetworkTests(unittest.TestCase):
 
     def test_direct_does_not_claim_lan_ssh_or_bypass_dns_block(self):
         lan = "192.168.1.0/24"
-        guard = main_guard.Guard(("eth0",), (("eth0", lan),), False, False,
-                                 ("192.168.0.0/16",), None, True)
+        guard = main_guard.Guard(
+            ("eth0",), (("eth0", lan),), False, False, ("192.168.0.0/16",), None, True
+        )
         for index in (None, 8):
             output = main_guard._rules(guard, index)["host_output"]
             for rule in output:
@@ -428,10 +459,15 @@ class NetworkTests(unittest.TestCase):
         self.assertNotIn("--property=RestrictNamespaces=~net", args)
         self.assertIn("--property=NetworkNamespacePath=/run/netns/" + NAME, args)
         self.assertIn("--property=RuntimeDirectory=" + NAME, args)
-        self.assertEqual(args[args.index("--") + 1:], [
-            "/opt/google/chrome/chrome", "--user-data-dir=/run/" + NAME,
-            "--no-first-run", "--no-default-browser-check",
-        ])
+        self.assertEqual(
+            args[args.index("--") + 1 :],
+            [
+                "/opt/google/chrome/chrome",
+                "--user-data-dir=/run/" + NAME,
+                "--no-first-run",
+                "--no-default-browser-check",
+            ],
+        )
         with self.assertRaises(InputError):
             direct.application("chrome --no-sandbox")
 
@@ -457,9 +493,10 @@ class NetworkTests(unittest.TestCase):
         with self.assertRaises(InputError):
             direct.launch(NAME, 1000, "sh", direct.Desktop(()))
         run.assert_not_called()
-        with patch("vpn_manager.linux.probes._read", side_effect=[
-            b"93.184.215.14 STREAM api.ipify.org", b"9.9.9.9"
-        ]) as read:
+        with patch(
+            "vpn_manager.linux.probes._read",
+            side_effect=[b"93.184.215.14 STREAM api.ipify.org", b"9.9.9.9"],
+        ) as read:
             direct.launch(NAME, 1000, "firefox", direct.Desktop(()))
             for call in read.call_args_list:
                 self.assertIn("--uid=1000", call.args[0])
@@ -505,9 +542,14 @@ class NetworkTests(unittest.TestCase):
                 table_entries.append({"rule": {"chain": chain, "expr": [{"match": rule}]}})
         expected = json.loads(json.dumps(entries + dns_entries))
         with (
-            patch.object(main_guard, "_table", side_effect={
-                main_guard.TABLE: entries, main_guard.DNS_TABLE: dns_entries,
-            }.get),
+            patch.object(
+                main_guard,
+                "_table",
+                side_effect={
+                    main_guard.TABLE: entries,
+                    main_guard.DNS_TABLE: dns_entries,
+                }.get,
+            ),
             patch.object(main_guard, "_reference", return_value=expected),
         ):
             self.assertTrue(main_guard.protected(guard, token, 7))

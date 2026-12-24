@@ -67,8 +67,9 @@ async def _close_streams(*writers: asyncio.StreamWriter, abort: bool) -> None:
                 writer.close()
         with suppress(TimeoutError):
             async with asyncio.timeout(CLOSE_TIMEOUT_SECONDS):
-                await asyncio.gather(*(writer.wait_closed() for writer in writers),
-                                     return_exceptions=True)
+                await asyncio.gather(
+                    *(writer.wait_closed() for writer in writers), return_exceptions=True
+                )
     finally:
         # Cancellation can arrive while a normal close is still flushing its buffer.
         for writer in writers:
@@ -155,9 +156,7 @@ async def serve_host(profile: str, port: int) -> None:
 
     relay = Relay(connect)
     try:
-        listener = await asyncio.start_server(
-            relay.accept, LOOPBACK, port, family=socket.AF_INET
-        )
+        listener = await asyncio.start_server(relay.accept, LOOPBACK, port, family=socket.AF_INET)
     except OSError as error:
         if error.errno == errno.EADDRINUSE:
             raise VpnError("VPN Manager: port proxy lokal sudah digunakan.") from None

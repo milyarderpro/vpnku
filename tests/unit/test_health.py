@@ -12,16 +12,22 @@ from vpn_manager.wg_config import parse_wireguard
 
 def report(name: str, address: str | None, *, active: bool = True) -> dict:
     return {
-        "profile": name, "public_ip": address, "desired_up": active, "ready": bool(address),
-        "reasons": [], "tunnel_unit": "active" if active else "inactive",
+        "profile": name,
+        "public_ip": address,
+        "desired_up": active,
+        "ready": bool(address),
+        "reasons": [],
+        "tunnel_unit": "active" if active else "inactive",
     }
 
 
 class HealthTests(unittest.TestCase):
     def test_duplicate_and_unknown_states_do_not_pass_unique_readiness(self):
         reports = [
-            report("alpha", "8.8.8.8"), report("beta", "8.8.8.8"),
-            report("gamma", "1.1.1.1"), report("delta", None),
+            report("alpha", "8.8.8.8"),
+            report("beta", "8.8.8.8"),
+            report("gamma", "1.1.1.1"),
+            report("delta", None),
             report("stopped", None, active=False),
         ]
         health.annotate_duplicates(reports, unique=True)
@@ -62,10 +68,22 @@ class HealthTests(unittest.TestCase):
         device = "vpm-alpha"
         objects = [{"chain": {"policy": "drop", "hook": "output"}}]
         for allowed in ("lo", device):
-            objects.append({"rule": {"expr": [
-                {"match": {"op": "==", "left": {"meta": {"key": "oifname"}}, "right": allowed}},
-                {"accept": None},
-            ]}})
+            objects.append(
+                {
+                    "rule": {
+                        "expr": [
+                            {
+                                "match": {
+                                    "op": "==",
+                                    "left": {"meta": {"key": "oifname"}},
+                                    "right": allowed,
+                                }
+                            },
+                            {"accept": None},
+                        ]
+                    }
+                }
+            )
         read.return_value = json.dumps({"nftables": objects}).encode()
         self.assertTrue(probes.route_guard_present(device))
         objects.append({"rule": {"expr": [{"accept": None}]}})
@@ -79,11 +97,21 @@ class HealthTests(unittest.TestCase):
     @patch("vpn_manager.services.health.systemd.service_state", return_value="active")
     @patch("vpn_manager.services.health.connections.inspect")
     def test_tunnel_link_down_is_blocked_even_with_a_live_proxy(
-        self, inspect, _unit, _proxy, _guard, _namespace, collect,
+        self,
+        inspect,
+        _unit,
+        _proxy,
+        _guard,
+        _namespace,
+        collect,
     ):
         profile = Profile("alpha", parse_wireguard(wireguard_fixture()), port=18001)
-        inspect.return_value = {**profile.public(), "tunnel_unit": "active", "tunnel_link": "down",
-                                "desired_up": True}
+        inspect.return_value = {
+            **profile.public(),
+            "tunnel_unit": "active",
+            "tunnel_link": "down",
+            "desired_up": True,
+        }
         result = health.measure(profile)
         self.assertTrue(result["proxy_listening"])
         self.assertEqual(result["state"], "blocked")
@@ -91,10 +119,17 @@ class HealthTests(unittest.TestCase):
         collect.assert_not_called()
 
     def test_service_check_failure_does_not_report_tunnel_down(self):
-        state, reasons = health._diagnosis({
-            "tunnel_unit": "active", "tunnel_link": "up", "route_protected": True,
-            "dns_check": "passed", "tunnel_public_ip": None, "proxy_listening": True,
-        }, require_proxy=True)
+        state, reasons = health._diagnosis(
+            {
+                "tunnel_unit": "active",
+                "tunnel_link": "up",
+                "route_protected": True,
+                "dns_check": "passed",
+                "tunnel_public_ip": None,
+                "proxy_listening": True,
+            },
+            require_proxy=True,
+        )
         self.assertEqual(state, "unknown")
         self.assertEqual(reasons, ["tunnel_ip_unverified"])
 

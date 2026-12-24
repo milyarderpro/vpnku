@@ -24,16 +24,26 @@ def profile_actions(row: Report) -> list[Choice]:
     if not connected and row.get("desired_up"):
         actions.append(("down", "Disconnect / pause reconnect"))
     actions += [
-        ("location", "Change location"), ("key", "Change private key"), ("label", "Edit label"),
+        ("location", "Change location"),
+        ("key", "Change private key"),
+        ("label", "Edit label"),
         ("proxy", "Proxy settings"),
     ]
-    if not connected and not row.get("desired_up") and row.get("proxy_unit") not in TRANSITIONAL | {"active"}:
+    if (
+        not connected
+        and not row.get("desired_up")
+        and row.get("proxy_unit") not in TRANSITIONAL | {"active"}
+    ):
         actions.append(("delete", "Delete profile"))
     return actions
 
 
 def connection(
-    ui: Terminal, change: Request, row: Report, main: Report | None, action: str,
+    ui: Terminal,
+    change: Request,
+    row: Report,
+    main: Report | None,
+    action: str,
 ) -> None:
     name = row["profile"]
     role = "main" if main else "profile"
@@ -47,8 +57,8 @@ def connection(
             details["Protection"] = main["protection"].capitalize()
             description = (
                 "The main VPN connection may be interrupted. Keep Tailscale or the console open."
-                if action != "down" else
-                "The kill switch stays configured. With protection active, public internet traffic is blocked."
+                if action != "down"
+                else "The kill switch stays configured. With protection active, public internet traffic is blocked."
             )
         elif pending:
             description = "Restore the previous configuration and keep this profile offline."
@@ -67,7 +77,10 @@ def connection(
         values["Protection"] = updated["protection"].capitalize()
     status = updated.get("connection", updated.get("state", "unknown"))
     connection_label = {
-        "verified": "Online", "healthy": "Online", "inactive": "Offline", "down": "Offline",
+        "verified": "Online",
+        "healthy": "Online",
+        "inactive": "Offline",
+        "down": "Offline",
     }.get(status, status.capitalize())
     ui.message(f"{name} · {connection_label}", fields(values), _reasons(updated))
 
@@ -79,8 +92,10 @@ def autostart(ui: Terminal, change: Request, name: str, role: str, config: Repor
     if config["autostart"]:
         options.append(("off", "Disable autostart"))
     options.append(("back", "Back"))
-    ui.draw(title(f"AUTOSTART · {name}"),
-            "Applies to future boots. The current connection stays in place.")
+    ui.draw(
+        title(f"AUTOSTART · {name}"),
+        "Applies to future boots. The current connection stays in place.",
+    )
     if (setting := ui.choose(options)) in {"on", "off"}:
         change("menu-data", role, "autostart", name, setting)
 
@@ -99,8 +114,11 @@ def proxy_settings(ui: Terminal, change: Request, row: Report, used_ports: set[i
         options.append(("stop", "Stop proxy"))
     elif status not in TRANSITIONAL and row["tunnel_link"] == "up" and row.get("route_protected"):
         options.append(("start", "Start proxy"))
-    ui.draw(title(f"PROXY SETTINGS · {name}"), f"Status  {status.capitalize() if status else 'No port'}",
-            row.get("proxy") or "")
+    ui.draw(
+        title(f"PROXY SETTINGS · {name}"),
+        f"Status  {status.capitalize() if status else 'No port'}",
+        row.get("proxy") or "",
+    )
     if port and status not in TRANSITIONAL | {"active"} and not options:
         ui.console.print("Connect the profile to start its proxy.")
     option = ui.choose([*options, ("back", "Back")])
@@ -111,14 +129,23 @@ def proxy_settings(ui: Terminal, change: Request, row: Report, used_ports: set[i
             result = change("menu-data", "profile", "proxy", "add", name, value.strip())
             ui.message("SOCKS5 port saved", result["proxy"])
     elif option == "start" or (
-        option == "stop" and ui.confirm("Stop proxy?", "Stop proxy", "Active proxy sessions may close.")
+        option == "stop"
+        and ui.confirm("Stop proxy?", "Stop proxy", "Active proxy sessions may close.")
     ):
         result = change("menu-data", "profile", "proxy", option, name)
-        ui.message("SOCKS5", result.get("proxy") or "", (result.get("proxy_unit") or "Unknown").capitalize())
+        ui.message(
+            "SOCKS5",
+            result.get("proxy") or "",
+            (result.get("proxy_unit") or "Unknown").capitalize(),
+        )
 
 
 def choose_key(
-    ui: Terminal, request: Request, change: Request, current: str | None, online: set[str],
+    ui: Terminal,
+    request: Request,
+    change: Request,
+    current: str | None,
+    online: set[str],
 ) -> Report | None:
     while True:
         action, key = select_key(ui, request, online, heading="SELECT PRIVATE KEY", current=current)
@@ -135,8 +162,11 @@ def choose_file(ui: Terminal) -> Path | None:
     except OSError:
         pass
     while True:
-        choices = [("parent", "../"), ("downloads", "Browse Downloads"),
-                   ("path", "Enter file or folder path")]
+        choices = [
+            ("parent", "../"),
+            ("downloads", "Browse Downloads"),
+            ("path", "Enter file or folder path"),
+        ]
         try:
             with ui.progress("Loading configuration files…"):
                 paths = sorted(directory.iterdir(), key=lambda path: path.name.casefold())
@@ -145,7 +175,9 @@ def choose_file(ui: Terminal) -> Path | None:
                         continue
                     folder = path.is_dir()
                     if folder or path.suffix == ".conf":
-                        choices.append((str(path), ("Folder  " if folder else "File    ") + path.name))
+                        choices.append(
+                            (str(path), ("Folder  " if folder else "File    ") + path.name)
+                        )
             note = ""
         except OSError:
             note = "Cannot open this folder. Enter another path."
@@ -179,7 +211,12 @@ def choose_file(ui: Terminal) -> Path | None:
 
 
 def replacement(
-    ui: Terminal, request: Request, change: Request, row: Report, config: Report, kind: str,
+    ui: Terminal,
+    request: Request,
+    change: Request,
+    row: Report,
+    config: Report,
+    kind: str,
     online: set[str],
 ) -> None:
     name = row["profile"]
@@ -201,11 +238,18 @@ def replacement(
     report = request(*arguments, "--dry-run")
     if report.get("requires_key_choice"):
         ui.draw(title("SELECT PRIVATE KEY"), "This file contains a different key.")
-        choice = ui.choose([("current", "Keep current key"), ("file", "Use file key"),
-                            ("saved", "Choose saved key"), ("back", "Back")])
+        choice = ui.choose(
+            [
+                ("current", "Keep current key"),
+                ("file", "Use file key"),
+                ("saved", "Choose saved key"),
+                ("back", "Back"),
+            ]
+        )
         if choice == "saved":
-            _, key = select_key(ui, request, online, heading="SELECT PRIVATE KEY",
-                                current=current, allow_add=False)
+            _, key = select_key(
+                ui, request, online, heading="SELECT PRIVATE KEY", current=current, allow_add=False
+            )
             if not key:
                 return
             arguments.append(f"--key={key['name']}")
@@ -228,11 +272,17 @@ def replacement(
         "SOCKS5 port": row.get("proxy_port"),
     }
     action = "Apply & reconnect" if report["reconnect"] else "Apply"
-    description = "The previous configuration is restored on failure." if report["reconnect"] else (
-        "The profile will stay offline."
+    description = (
+        "The previous configuration is restored on failure."
+        if report["reconnect"]
+        else ("The profile will stay offline.")
     )
-    if ui.confirm(f"CHANGE {'LOCATION' if kind == 'location' else 'PRIVATE KEY'} · {name}", action,
-                  fields(values), description):
+    if ui.confirm(
+        f"CHANGE {'LOCATION' if kind == 'location' else 'PRIVATE KEY'} · {name}",
+        action,
+        fields(values),
+        description,
+    ):
         confirmation = report["confirmation"]
         updated = change(*arguments, "--apply", f"--confirm={confirmation}")
         if updated.get("reconnect"):
@@ -248,12 +298,17 @@ def edit_label(ui: Terminal, change: Request, row: Report) -> None:
 
 
 def delete_profile(ui: Terminal, change: Request, row: Report) -> None:
-    if ui.confirm(f"Delete {row['profile']}?", "Delete profile",
-                  fields({"Label": row.get("label"), "SOCKS5 port": row.get("proxy_port")}),
-                  "This permanently removes the profile. Saved keys are kept."):
+    if ui.confirm(
+        f"Delete {row['profile']}?",
+        "Delete profile",
+        fields({"Label": row.get("label"), "SOCKS5 port": row.get("proxy_port")}),
+        "This permanently removes the profile. Saved keys are kept.",
+    ):
         change("menu-data", "profile", "delete", row["profile"])
 
 
 def report_error(ui: Terminal, error: VpnError) -> None:
-    heading = {2: "Check input", 3: "Permission denied", 4: "VPN busy"}.get(error.exit_code, "Operation failed")
+    heading = {2: "Check input", 3: "Permission denied", 4: "VPN busy"}.get(
+        error.exit_code, "Operation failed"
+    )
     ui.message(heading, Text(one_line(error_text(str(error))), style="yellow"))

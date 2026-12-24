@@ -25,11 +25,19 @@ def start(stack: ExitStack, ssh: Callable[..., str]) -> None:
         resolver.write_text("nameserver 127.0.0.1\n")
     # The lab's stack stops both children before closing their log.
     log = stack.enter_context(Path("peer.log").open("w"))  # noqa: SIM115
-    for program in (["./headscale", "-c", "config.yaml", "serve"],
-                    ["./tailscaled", "--socket=/run/lab.sock", "--statedir=/run/client",
-                     "--no-logs-no-support", "--port=41641"]):
+    for program in (
+        ["./headscale", "-c", "config.yaml", "serve"],
+        [
+            "./tailscaled",
+            "--socket=/run/lab.sock",
+            "--statedir=/run/client",
+            "--no-logs-no-support",
+            "--port=41641",
+        ],
+    ):
         process = subprocess.Popen(
-            program, env={**os.environ, "SSL_CERT_FILE": str(Path("control.crt").resolve())},
+            program,
+            env={**os.environ, "SSL_CERT_FILE": str(Path("control.crt").resolve())},
             stdout=subprocess.DEVNULL,
             stderr=log if program[0] == "./tailscaled" else subprocess.DEVNULL,
         )
@@ -48,21 +56,32 @@ def start(stack: ExitStack, ssh: Callable[..., str]) -> None:
 
     def key() -> bytes:
         result = subprocess.check_output(
-            [*HEADSCALE, "preauthkeys", "create", "-u", str(user["id"])], timeout=10,
+            [*HEADSCALE, "preauthkeys", "create", "-u", str(user["id"])],
+            timeout=10,
         )
         return json.loads(result)["key"].encode()
 
-    ssh("sudo tar --no-same-owner -xf - -C /opt/vpn-lab && "
-        "sudo bash /opt/vpn-lab/tests/vm/guest.sh install-mesh", Path("mesh.tar").read_bytes())
-    ssh("sudo tailscale " + " ".join(OPTIONS) +
-        " --hostname=guest --auth-key=file:/dev/stdin", key())
+    ssh(
+        "sudo tar --no-same-owner -xf - -C /opt/vpn-lab && "
+        "sudo bash /opt/vpn-lab/tests/vm/guest.sh install-mesh",
+        Path("mesh.tar").read_bytes(),
+    )
+    ssh(
+        "sudo tailscale " + " ".join(OPTIONS) + " --hostname=guest --auth-key=file:/dev/stdin",
+        key(),
+    )
     assert ssh("sudo tailscale ip -4") == "100.64.10.1"
-    subprocess.run([*CLIENT, *OPTIONS, "--hostname=peer", "--auth-key=file:/dev/stdin"],
-                   input=key(), check=True, timeout=45)
+    subprocess.run(
+        [*CLIENT, *OPTIONS, "--hostname=peer", "--auth-key=file:/dev/stdin"],
+        input=key(),
+        check=True,
+        timeout=45,
+    )
     assert subprocess.check_output([*CLIENT, "ip", "-4"]).strip() == b"100.64.10.2"
     print("PASS two tailscaled 1.106.6 nodes registered with Headscale 0.29.9", flush=True)
 
 
 def path_check() -> None:
-    subprocess.run([*CLIENT, "ping", "--c=3", "--timeout=3s", "100.64.10.1"],
-                   check=True, timeout=15)
+    subprocess.run(
+        [*CLIENT, "ping", "--c=3", "--timeout=3s", "100.64.10.1"], check=True, timeout=15
+    )

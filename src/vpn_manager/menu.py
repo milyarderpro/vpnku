@@ -54,8 +54,11 @@ def _progress_label(args: list[str]) -> str:
         if command in {"profile", "main"}:
             action = args[2]
             verb = {
-                "info": "Loading", "logs": "Loading logs for", "up": "Connecting",
-                "down": "Disconnecting", "restart": "Restarting",
+                "info": "Loading",
+                "logs": "Loading logs for",
+                "up": "Connecting",
+                "down": "Disconnecting",
+                "restart": "Restarting",
             }.get(action)
             if verb and PROFILE_NAME.fullmatch(args[3]):
                 return f"{verb} {args[3]}…"
@@ -63,15 +66,24 @@ def _progress_label(args: list[str]) -> str:
     if command == "status" and "--host-ip" in args:
         return "Checking public IP…"
     return {
-        "status": "Checking VPN status…", "check": "Checking VPN health and IPs…",
-        "doctor": "Checking dependencies…", "proxy": "Loading proxies…",
-        "list": "Loading profiles…", "import-preview": "Checking configuration…",
-        "import-save": "Importing profile…", "keys": "Loading private keys…",
-        "key-manage": "Processing private key…", "key-preview": "Checking private key…",
-        "confirm": "Saving settings…", "rollback": "Restoring settings…",
-        "exclude": "Processing exclusions…", "main": "Checking main VPN…",
-        "public-access": "Checking public access…", "access": "Processing public access…",
-        "change-location": "Processing location…", "change-key": "Processing private key…",
+        "status": "Checking VPN status…",
+        "check": "Checking VPN health and IPs…",
+        "doctor": "Checking dependencies…",
+        "proxy": "Loading proxies…",
+        "list": "Loading profiles…",
+        "import-preview": "Checking configuration…",
+        "import-save": "Importing profile…",
+        "keys": "Loading private keys…",
+        "key-manage": "Processing private key…",
+        "key-preview": "Checking private key…",
+        "confirm": "Saving settings…",
+        "rollback": "Restoring settings…",
+        "exclude": "Processing exclusions…",
+        "main": "Checking main VPN…",
+        "public-access": "Checking public access…",
+        "access": "Processing public access…",
+        "change-location": "Processing location…",
+        "change-key": "Processing private key…",
     }.get(command, "Working…")
 
 
@@ -100,7 +112,10 @@ class Menu:
             return self._read_config(path)
 
     def request(
-        self, *arguments: str, data: bytes | None = None, result_key: str | None = None,
+        self,
+        *arguments: str,
+        data: bytes | None = None,
+        result_key: str | None = None,
     ) -> Report:
         args = list(arguments)
         with self.ui.progress(_progress_label(args)):
@@ -130,16 +145,22 @@ class Menu:
         return self.request(*arguments, data=data)
 
     def online_profiles(self) -> set[str]:
-        return {row["profile"] for row in self.report.get("profiles", [])
-                if row.get("is_connected", row["state"] == "healthy")}
+        return {
+            row["profile"]
+            for row in self.report.get("profiles", [])
+            if row.get("is_connected", row["state"] == "healthy")
+        }
 
     def update(self) -> None:
         self.dirty = False
         try:
             report = self.request("status")
             main = report.get("main_vpn")
-            report["public_access"] = (main["public_access"] if main else
-                                       self.request("public-access", "show")["public_access"])
+            report["public_access"] = (
+                main["public_access"]
+                if main
+                else self.request("public-access", "show")["public_access"]
+            )
         except VpnError as error:
             self.report = {}
             self.error = error_text(str(error))
@@ -160,8 +181,11 @@ class Menu:
             lines: list[object] = [title(f"VPN MANAGER {self.version}")]
             if self.report:
                 lines[0] = title(f"VPN MANAGER {self.version}   ·   {self.checked}")
-                lines += [dashboard_summary(self.report, self.ui.console.width),
-                          Text(f"Public Access  {self.report['public_access'].capitalize()}"), ""]
+                lines += [
+                    dashboard_summary(self.report, self.ui.console.width),
+                    Text(f"Public Access  {self.report['public_access'].capitalize()}"),
+                    "",
+                ]
                 header, rows = dashboard_rows(self.report, self.ui.console.width)
                 if not rows:
                     lines.append("No profiles")
@@ -170,19 +194,29 @@ class Menu:
                 if len(rows) > min(8, self.ui.console.height // 2):
                     options.append((":search", "Search profiles"))
                 if not self.report.get("main_vpn"):
-                    if any(not row.get("proxy_port") and not row.get("replacement_pending")
-                           for row in self.report["profiles"]):
+                    if any(
+                        not row.get("proxy_port") and not row.get("replacement_pending")
+                        for row in self.report["profiles"]
+                    ):
                         options.append((":preview", "Preview Main VPN"))
                     options.append((":access", "Public Access"))
-                options.extend([
-                    (":import", "Import profile"), (":keys", "Private keys"),
-                    (":exclude", "Exclude"), (":diagnostics", "Diagnostics"),
-                ])
+                options.extend(
+                    [
+                        (":import", "Import profile"),
+                        (":keys", "Private keys"),
+                        (":exclude", "Exclude"),
+                        (":diagnostics", "Diagnostics"),
+                    ]
+                )
             elif self.error:
                 lines.append(Text(self.error, style="yellow"))
             self.ui.draw(*lines)
-            target = self.ui.choose([*options, (":refresh", "Refresh"), (":exit", "Exit")],
-                                    selected=selected, hint="Esc Exit", header=header)
+            target = self.ui.choose(
+                [*options, (":refresh", "Refresh"), (":exit", "Exit")],
+                selected=selected,
+                hint="Esc Exit",
+                header=header,
+            )
             if target is None or target == ":exit":
                 return 0
             if target == ":refresh":
@@ -199,8 +233,9 @@ class Menu:
                 elif target == ":access":
                     public_access(self.ui, self.request, self.change)
                 elif target == ":import":
-                    import_profile(self.ui, self.request, self.change, self.read_config,
-                                   self.online_profiles())
+                    import_profile(
+                        self.ui, self.request, self.change, self.read_config, self.online_profiles()
+                    )
                 elif target == ":keys":
                     private_keys(self.ui, self.request, self.change, self.online_profiles())
                 elif target == ":exclude":
@@ -216,20 +251,34 @@ class Menu:
                 self.update()
 
     def preview_main(self) -> None:
-        rows = [row for row in self.report["profiles"]
-                if not row.get("proxy_port") and not row.get("replacement_pending")]
+        rows = [
+            row
+            for row in self.report["profiles"]
+            if not row.get("proxy_port") and not row.get("replacement_pending")
+        ]
         self.ui.draw(title("PREVIEW MAIN VPN"))
         name = self.ui.choose([(row["profile"], row["profile"]) for row in rows] + [("", "Back")])
         if name:
             result = self.request("main", name, "--dry-run")
-            impact = {key.replace("_", " ").capitalize(): value for key, value in result["impact"].items()}
-            reasons = [Text(error_text(item["message"]), style="yellow") for item in result["reasons"]]
-            self.ui.page(f"MAIN VPN PREVIEW · {name}", fields(impact), *reasons,
-                         result["warning"], f"See the CLI guide before running vpn main {name} --apply.")
+            impact = {
+                key.replace("_", " ").capitalize(): value for key, value in result["impact"].items()
+            }
+            reasons = [
+                Text(error_text(item["message"]), style="yellow") for item in result["reasons"]
+            ]
+            self.ui.page(
+                f"MAIN VPN PREVIEW · {name}",
+                fields(impact),
+                *reasons,
+                result["warning"],
+                f"See the CLI guide before running vpn main {name} --apply.",
+            )
 
     def open_profile(self, name: str) -> None:
         selected = ""
-        while row := next((item for item in self.report.get("profiles", []) if item["profile"] == name), None):
+        while row := next(
+            (item for item in self.report.get("profiles", []) if item["profile"] == name), None
+        ):
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
             role = "main" if main else "profile"
@@ -245,15 +294,20 @@ class Menu:
                     report_error(self.ui, error)
             self.update()
 
-    def profile_choice(self, row: Report, config: Report, main: Report | None, selected: str) -> str | None:
+    def profile_choice(
+        self, row: Report, config: Report, main: Report | None, selected: str
+    ) -> str | None:
         name = f"MAIN VPN · {row['profile']}" if main else row["profile"]
         if config.get("label"):
             name += f" · {config['label']}"
         label = state(main["connection"] if main else row["state"]).plain
         extra = []
         if main:
-            actions = ([("down", "Disconnect"), ("restart", "Restart")] if main["link_up"]
-                       else [("up", "Connect")])
+            actions = (
+                [("down", "Disconnect"), ("restart", "Restart")]
+                if main["link_up"]
+                else [("up", "Connect")]
+            )
             actions.append(("access", "Public Access"))
             if main["connection"] == "down" and main["protection"] == "active":
                 extra.append(Text("Internet blocked by the kill switch.", style="yellow"))
@@ -264,8 +318,10 @@ class Menu:
         if not row.get("replacement_pending"):
             actions.append(("autostart", "Autostart"))
         self.ui.draw(title(f"{name}  ·  {label}"), profile_summary(row, config, main), *extra)
-        return self.ui.choose([*actions, ("details", "View details"), ("logs", "View logs"),
-                               ("back", "Back")], selected=selected)
+        return self.ui.choose(
+            [*actions, ("details", "View details"), ("logs", "View logs"), ("back", "Back")],
+            selected=selected,
+        )
 
     def profile_action(self, action: str, row: Report, config: Report, main: Report | None) -> None:
         name = row["profile"]
@@ -273,8 +329,11 @@ class Menu:
         if action in {"up", "down", "restart"}:
             connection(self.ui, self.change, row, main, action)
         elif action == "details":
-            self.ui.page(f"DETAILS · {name}", profile_summary(row, config, main),
-                         profile_details(row, config, main))
+            self.ui.page(
+                f"DETAILS · {name}",
+                profile_summary(row, config, main),
+                profile_details(row, config, main),
+            )
         elif action == "logs":
             logs = self.request("menu-data", role, "logs", name)
             self.ui.page(f"RECENT LOGS · {name}", *event_lines(logs))
@@ -283,14 +342,18 @@ class Menu:
         elif action == "autostart":
             autostart(self.ui, self.change, name, role, config)
         elif action == "proxy":
-            ports = {item["proxy_port"] for item in self.report["profiles"] if item.get("proxy_port")}
+            ports = {
+                item["proxy_port"] for item in self.report["profiles"] if item.get("proxy_port")
+            }
             proxy_settings(self.ui, self.change, row, ports)
         elif action == "delete":
             delete_profile(self.ui, self.change, row)
         elif action == "label":
             edit_label(self.ui, self.change, {**row, "label": config["label"]})
         elif action in {"location", "key"}:
-            replacement(self.ui, self.request, self.change, row, config, action, self.online_profiles())
+            replacement(
+                self.ui, self.request, self.change, row, config, action, self.online_profiles()
+            )
 
 
 def run_menu(route: Route, admin: Admin, read_config: ReadConfig, *, no_color: bool) -> int:

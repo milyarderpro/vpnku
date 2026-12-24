@@ -29,12 +29,23 @@ def main() -> None:
     identifier = str(rules["exclusions"][-1]["id"])
     with (
         patch.object(direct, "_binary", return_value=Path("/usr/bin/xmessage")),
-        patch.object(direct, "_app_command", return_value=[
-            "/usr/bin/xmessage", "-name", "vpn-lab-direct", "-timeout", "15", "VPN lab",
-        ]) as application,
+        patch.object(
+            direct,
+            "_app_command",
+            return_value=[
+                "/usr/bin/xmessage",
+                "-name",
+                "vpn-lab-direct",
+                "-timeout",
+                "15",
+                "VPN lab",
+            ],
+        ) as application,
     ):
         try:
-            exclusions.execute(parse_arguments(["exclude", "launch", identifier]), store, environment)
+            exclusions.execute(
+                parse_arguments(["exclude", "launch", identifier]), store, environment
+            )
         except VpnError as error:
             if sys.argv[1] != "blocked" or "Direct DNS unavailable" not in str(error):
                 raise
@@ -52,7 +63,8 @@ def verify_window(uid: int, owner: str, environment: dict[str, str]) -> None:
     assert name and direct.running(name)
     unit = f"vpn-manager-{name}.service"
     pid = subprocess.check_output(
-        ["systemctl", "show", "--property=MainPID", "--value", unit], text=True,
+        ["systemctl", "show", "--property=MainPID", "--value", unit],
+        text=True,
     ).strip()
     assert pid.isdigit() and int(pid) > 0
     process = Path("/proc") / pid
@@ -61,8 +73,17 @@ def verify_window(uid: int, owner: str, environment: dict[str, str]) -> None:
     assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
     assert (process / "root/run" / name).stat().st_uid == uid
 
-    command = ["runuser", "-u", owner, "--", "env",
-               *(f"{k}={v}" for k, v in environment.items()), "xwininfo", "-root", "-tree"]
+    command = [
+        "runuser",
+        "-u",
+        owner,
+        "--",
+        "env",
+        *(f"{k}={v}" for k, v in environment.items()),
+        "xwininfo",
+        "-root",
+        "-tree",
+    ]
     for _ in range(15):
         windows = subprocess.check_output(command, env=os.environ, timeout=1)
         if b"vpn-lab-direct" in windows:

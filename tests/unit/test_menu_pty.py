@@ -37,7 +37,9 @@ class GumSession:
         return self
 
     def __exit__(
-        self, exc_type: type[BaseException] | None, exc: BaseException | None,
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
         os.close(self.fd)
@@ -52,7 +54,7 @@ class GumSession:
     def expect(self, marker: bytes) -> bytes:
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            data = ANSI.sub(b"", self.transcript)[self.cursor:]
+            data = ANSI.sub(b"", self.transcript)[self.cursor :]
             if marker in data:
                 end = data.index(marker) + len(marker)
                 self.cursor += end
@@ -162,7 +164,9 @@ print("CANCELLED")
 
     def test_direct_save_and_restore_on_real_gum(self):
         for down, expected in ((b"", "rollback"), (b"\x1b[B", "confirm")):
-            with self.subTest(expected=expected), GumSession(f"""
+            with (
+                self.subTest(expected=expected),
+                GumSession(f"""
 import time
 from vpn_manager.menu_access import decide
 from vpn_manager.menu_terminal import Terminal
@@ -176,10 +180,13 @@ def request(action, transaction_id):
 decide(ui, request, {{"transaction_id": identity, "deadline_ns": time.monotonic_ns() + 20_000_000_000}},
        subject="Direct rules", instructions="Check the affected connection before saving.")
 print("DECIDED")
-""") as session:
+""") as session,
+            ):
                 session.expect(b"\xe2\x80\xba Restore")
                 session.send(down + b"\r")
-                session.expect(b"Direct rules saved" if expected == "confirm" else b"Direct rules restored")
+                session.expect(
+                    b"Direct rules saved" if expected == "confirm" else b"Direct rules restored"
+                )
                 session.expect(b"\xe2\x80\xba Back")
                 session.send(b"\r")
                 session.expect(b"DECIDED")

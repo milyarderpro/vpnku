@@ -39,7 +39,13 @@ def service_state(unit: str) -> str:
     result = run(["systemctl", "show", "--property=ActiveState", "--value", unit], check=False)
     state = result.stdout.decode("ascii", errors="replace").strip()
     if result.returncode or state not in {
-        "active", "inactive", "failed", "activating", "deactivating", "reloading", "maintenance"
+        "active",
+        "inactive",
+        "failed",
+        "activating",
+        "deactivating",
+        "reloading",
+        "maintenance",
     }:
         raise VpnError("Status systemd tidak bisa dibaca. Periksa layanan di mesin Ubuntu.")
     return state
@@ -132,10 +138,19 @@ def _safe_event(record: dict, unit: str) -> str | None:
 
 def _events(unit: str) -> list[tuple[int, str]]:
     """Return fixed messages and structured systemd failures without exposing raw entries."""
-    result = run([
-        "journalctl", "--unit", unit, "--lines", "100", "--output", "json", "--no-pager",
-        "--output-fields=__REALTIME_TIMESTAMP,MESSAGE,UNIT,UNIT_RESULT,_PID,_SYSTEMD_UNIT",
-    ])
+    result = run(
+        [
+            "journalctl",
+            "--unit",
+            unit,
+            "--lines",
+            "100",
+            "--output",
+            "json",
+            "--no-pager",
+            "--output-fields=__REALTIME_TIMESTAMP,MESSAGE,UNIT,UNIT_RESULT,_PID,_SYSTEMD_UNIT",
+        ]
+    )
     events = []
     for line in result.stdout.decode(errors="replace").splitlines():
         try:
@@ -154,7 +169,9 @@ def read_journal(unit: str) -> list[str]:
 
 
 def timeline(
-    units: tuple[str, ...], *, sources: tuple[str, ...] = ("Tunnel", "Proxy", "SOCKS", "Automatic"),
+    units: tuple[str, ...],
+    *,
+    sources: tuple[str, ...] = ("Tunnel", "Proxy", "SOCKS", "Automatic"),
 ) -> list[tuple[int, str, str]]:
     """Merge only approved journal messages, preserving the original event time."""
     entries = []

@@ -20,35 +20,62 @@ class MainVPNTests(unittest.TestCase):
         self.store = ProfileStore(root / "profiles")
         self.store.directory.mkdir()
         self.profile = self.store.add(
-            "primary", wireguard_fixture(endpoint="vpn.example:51820"), "", None,
+            "primary",
+            wireguard_fixture(endpoint="vpn.example:51820"),
+            "",
+            None,
         )
-        self.enterContext(patch.multiple(
-            config, STATE_DIR=root, RUNTIME_DIR=root, LOCK_FILE=root / "changes.lock",
-            SETTINGS_FILE=root / "settings.json",
-        ))
+        self.enterContext(
+            patch.multiple(
+                config,
+                STATE_DIR=root,
+                RUNTIME_DIR=root,
+                LOCK_FILE=root / "changes.lock",
+                SETTINGS_FILE=root / "settings.json",
+            )
+        )
         self.journal = root / "recovery.json"
         self.state = root / "main.json"
         self.enterContext(patch.object(recovery, "_boot_id", return_value="b" * 32))
         self.clock = self.enterContext(patch.object(recovery.time, "monotonic_ns", return_value=1))
         self.enterContext(patch.object(main_preview, "candidate", return_value=self.profile))
         self.key_available = self.enterContext(patch.object(connections, "check_key_available"))
-        self.enterContext(patch.object(main_preview, "inspect", return_value=main_preview.Host(
-            {}, ("eth-test", None), {"lo": "loopback", "eth-test": "ether"}, False,
-        )))
+        self.enterContext(
+            patch.object(
+                main_preview,
+                "inspect",
+                return_value=main_preview.Host(
+                    {},
+                    ("eth-test", None),
+                    {"lo": "loopback", "eth-test": "ether"},
+                    False,
+                ),
+            )
+        )
         self.enterContext(patch.object(systemd, "require_main_boot_guard"))
         self.enterContext(patch.object(systemd, "change_services"))
         self.queue_lan = self.enterContext(patch.object(systemd, "queue_main_lan"))
-        self.enterContext(patch.object(
-            main_vpn.main_network, "nftables_service_state", return_value="compatible",
-        ))
+        self.enterContext(
+            patch.object(
+                main_vpn.main_network,
+                "nftables_service_state",
+                return_value="compatible",
+            )
+        )
         self.enterContext(patch.object(main_preview, "require_resolved_stub"))
         self.enterContext(patch.object(main_preview, "verify_proxy_transport"))
         self.guard = main_guard.Guard(("eth-test",), (), False, False)
         self.enterContext(patch.object(main_guard, "prepare", return_value=self.guard))
-        self.resolve = self.enterContext(patch.object(
-            wireguard, "endpoint_addresses", return_value=("198.51.100.7",),
-        ))
-        self.enterContext(patch("vpn_manager.linux.main_network.endpoint_state", return_value="uplink"))
+        self.resolve = self.enterContext(
+            patch.object(
+                wireguard,
+                "endpoint_addresses",
+                return_value=("198.51.100.7",),
+            )
+        )
+        self.enterContext(
+            patch("vpn_manager.linux.main_network.endpoint_state", return_value="uplink")
+        )
         self.arm = self.enterContext(patch.object(systemd, "arm_recovery_timer"))
         self.cancel = self.enterContext(patch.object(systemd, "cancel_recovery_timer"))
         self.firewall = self.enterContext(patch.object(main_guard, "arm"))
@@ -56,9 +83,13 @@ class MainVPNTests(unittest.TestCase):
         self.disconnect = self.enterContext(patch.object(main_guard, "disconnect"))
         self.release = self.enterContext(patch.object(main_guard, "release"))
         self.enterContext(patch.object(main_guard, "index", return_value=None))
-        self.health = self.enterContext(patch.object(
-            main_vpn, "_health", return_value={"connection": "verified", "protection": "active"},
-        ))
+        self.health = self.enterContext(
+            patch.object(
+                main_vpn,
+                "_health",
+                return_value={"connection": "verified", "protection": "active"},
+            )
+        )
 
     def apply(self):
         return main_vpn.apply(self.profile.name, self.store)["transaction_id"]
@@ -82,7 +113,10 @@ class MainVPNTests(unittest.TestCase):
         token = self.apply()
         self.resolve.assert_called_once_with("vpn.example")
         self.connect.assert_called_once_with(
-            self.guard, token, self.profile.wireguard, "198.51.100.7:51820",
+            self.guard,
+            token,
+            self.profile.wireguard,
+            "198.51.100.7:51820",
         )
         self.assertEqual(events, ["timer", "firewall", "connect"])
 
@@ -96,7 +130,9 @@ class MainVPNTests(unittest.TestCase):
         self.assertFalse(self.journal.exists())
 
     def test_key_conflict_blocks_main_activation_before_recovery_or_firewall(self):
-        self.key_available.side_effect = BusyError("Private key is already active on another profile.")
+        self.key_available.side_effect = BusyError(
+            "Private key is already active on another profile."
+        )
         with self.assertRaises(BusyError):
             self.apply()
         self.arm.assert_not_called()
@@ -105,13 +141,27 @@ class MainVPNTests(unittest.TestCase):
 
     def test_fresh_automatic_uses_the_single_main_activation_transaction(self):
         config.write_json(config.SETTINGS_FILE, {"owner_uid": 1000, "public_access": "automatic"})
-        self.enterContext(patch.object(main_guard, "prepare", return_value=replace(
-            self.guard, local=(("eth-test", "10.0.2.0/24"),),
-        )))
-        self.enterContext(patch.object(main_guard, "public_admin_route_present", return_value=False))
+        self.enterContext(
+            patch.object(
+                main_guard,
+                "prepare",
+                return_value=replace(
+                    self.guard,
+                    local=(("eth-test", "10.0.2.0/24"),),
+                ),
+            )
+        )
+        self.enterContext(
+            patch.object(main_guard, "public_admin_route_present", return_value=False)
+        )
         self.enterContext(patch.object(main_guard, "require_uplink_rp_filter"))
-        self.enterContext(patch.object(main_vpn.main_network, "automatic_public_bindings",
-                                       return_value=(("eth-test", "10.0.2.15"),)))
+        self.enterContext(
+            patch.object(
+                main_vpn.main_network,
+                "automatic_public_bindings",
+                return_value=(("eth-test", "10.0.2.15"),),
+            )
+        )
         token = self.apply()
         guard = main_vpn.require().guard
         self.assertEqual(guard.public_mode, "automatic")
@@ -189,7 +239,10 @@ class MainVPNTests(unittest.TestCase):
 
     def test_proxy_reconnect_uses_pinned_address_when_dns_is_blocked(self):
         proxy = self.store.add(
-            "proxy", wireguard_fixture(2, endpoint="proxy.example:51820"), "", "1081",
+            "proxy",
+            wireguard_fixture(2, endpoint="proxy.example:51820"),
+            "",
+            "1081",
         )
         with patch.object(connections.namespace, "create_namespace") as create:
             connections.setup_network(proxy)
@@ -197,8 +250,11 @@ class MainVPNTests(unittest.TestCase):
             connections.setup_network(proxy)
         self.assertEqual(create.call_count, 2)
         self.assertEqual(create.call_args.args[2], "198.51.100.7:51820")
-        changed = replace(proxy, wireguard=parse_wireguard(
-            wireguard_fixture(2, endpoint="different.example:51820"),
-        ))
+        changed = replace(
+            proxy,
+            wireguard=parse_wireguard(
+                wireguard_fixture(2, endpoint="different.example:51820"),
+            ),
+        )
         with self.assertRaisesRegex(VpnError, "DNS unavailable"):
             connections.setup_network(changed)

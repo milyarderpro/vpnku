@@ -27,8 +27,13 @@ def endpoint_addresses(host: str) -> tuple[str, ...]:
             address = ipaddress.ip_address(line.split()[0].decode("ascii"))
         except (IndexError, UnicodeError, ValueError):
             continue
-        if not (address.is_loopback or address.is_multicast or address.is_unspecified
-                or address.is_link_local or address.is_reserved):
+        if not (
+            address.is_loopback
+            or address.is_multicast
+            or address.is_unspecified
+            or address.is_link_local
+            or address.is_reserved
+        ):
             addresses[str(address)] = None
     if not addresses:
         raise VpnError("Nama endpoint tidak ditemukan. Periksa berkas dan DNS host.")

@@ -19,9 +19,14 @@ class AutomaticTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.store = ProfileStore(root)
         self.profile = self.store.add("office", wireguard_fixture(), "", "1080")
-        self.enterContext(patch.multiple(
-            config, STATE_DIR=root, RUNTIME_DIR=root, LOCK_FILE=root / "changes.lock",
-        ))
+        self.enterContext(
+            patch.multiple(
+                config,
+                STATE_DIR=root,
+                RUNTIME_DIR=root,
+                LOCK_FILE=root / "changes.lock",
+            )
+        )
         self.clock = self.enterContext(patch.object(automatic.time, "monotonic", return_value=100))
         self.units = self.enterContext(patch.object(automatic.systemd, "change_services"))
         self.enterContext(patch.object(automatic.systemd, "timer_enabled", return_value=True))
@@ -134,9 +139,14 @@ class AutomaticTests(unittest.TestCase):
         self.healthy.side_effect = probe
         with (
             patch.object(automatic, "_state", return_value=automatic.Retry("profile")),
-            patch.object(self.store, "get", side_effect=lambda name: SimpleNamespace(
-                name=name, replacement_pending=False,
-            )),
+            patch.object(
+                self.store,
+                "get",
+                side_effect=lambda name: SimpleNamespace(
+                    name=name,
+                    replacement_pending=False,
+                ),
+            ),
             ThreadPoolExecutor(max_workers=8) as pool,
         ):
             for count in (10, 50):
@@ -168,7 +178,9 @@ class AutomaticTests(unittest.TestCase):
         state = main_vpn.MainVPN("office", token, "192.0.2.1", guard)
         with (
             patch.object(automatic.systemd, "require_main_boot_guard"),
-            patch.object(main_vpn.main_network, "nftables_service_state", return_value="compatible"),
+            patch.object(
+                main_vpn.main_network, "nftables_service_state", return_value="compatible"
+            ),
             patch.object(main_vpn.connections, "check_key_available"),
             patch.object(main_vpn.main_guard, "disconnect") as disconnect,
             patch.object(main_vpn, "_use_profile", side_effect=VpnError("offline")) as connect,

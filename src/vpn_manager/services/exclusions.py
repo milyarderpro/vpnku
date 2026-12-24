@@ -139,13 +139,17 @@ def load() -> Rules:
 
 
 def check_profile(
-    rules: Rules, profile: Profile, endpoint: str | None,
-    local: tuple[tuple[str, str], ...], uplinks: tuple[str, ...],
+    rules: Rules,
+    profile: Profile,
+    endpoint: str | None,
+    local: tuple[tuple[str, str], ...],
+    uplinks: tuple[str, ...],
 ) -> None:
     settings = profile.wireguard
     protected = [
         ip_interface(value).network
-        for value in (*settings.addresses, *settings.nameservers, endpoint) if value
+        for value in (*settings.addresses, *settings.nameservers, endpoint)
+        if value
     ]
     protected.extend(
         IPv4Network(net) for dev, net in local if dev not in uplinks and ":" not in net
@@ -169,8 +173,10 @@ def policy(guard: main_guard.Guard, rules: Rules) -> main_guard.Guard:
 
 def require_no_desktop_launchers(xdg_data_home: str) -> None:
     rules = load()
-    if any(rule.enabled and rule.type == "app" and desktop_apps.DESKTOP_ID.fullmatch(rule.target)
-           for rule in rules.rules):
+    if any(
+        rule.enabled and rule.type == "app" and desktop_apps.DESKTOP_ID.fullmatch(rule.target)
+        for rule in rules.rules
+    ):
         raise VpnError("Disable desktop rules with vpn exclude disable ID. See vpn exclude list.")
     home = Path(pwd.getpwuid(config.owner_uid()).pw_dir)
     if launcher := desktop_apps.remaining_launcher(home, xdg_data_home):
@@ -283,7 +289,10 @@ def cleanup(name: str) -> None:
 
 
 def _launch(
-    state: "MainVPN", rules: Rules, target: str, environment: dict[str, str],
+    state: "MainVPN",
+    rules: Rules,
+    target: str,
+    environment: dict[str, str],
 ) -> dict[str, Any]:
     direct.application(target)
     if state.guard.app:
@@ -294,7 +303,8 @@ def _launch(
     index = _verified(state)
     direct.remove_forwarding()
     if target == "chrome" and not main_network.upgrade_gateways_supported(
-        state.guard.uplinks, state.guard.local,
+        state.guard.uplinks,
+        state.guard.local,
     ):
         raise VpnError("Direct needs a verified IPv4 uplink.")
     name, uid, dns, uplink, session = direct.prepare(target, state.guard.uplinks, environment)
@@ -319,11 +329,16 @@ def _launch(
 
 
 def _launch_installed(
-    state: "MainVPN", rules: Rules, target: str, request: dict[str, Any],
+    state: "MainVPN",
+    rules: Rules,
+    target: str,
+    request: dict[str, Any],
 ) -> dict[str, Any]:
     if any(IPv4Network(net).overlaps(direct.APP_POOL) for net in rules.destinations()):
         raise VpnError("A Direct destination conflicts with installed-app links.")
-    if not any(rule.type == "app" and rule.target == target and rule.enabled for rule in rules.rules):
+    if not any(
+        rule.type == "app" and rule.target == target and rule.enabled for rule in rules.rules
+    ):
         raise InputError("An enabled desktop app rule is required.")
     if not request.get("command"):
         raise InputError("Open this app from its XFCE menu entry.")
@@ -334,9 +349,13 @@ def _launch_installed(
         if direct.running(existing):
             raise BusyError("Close the running Direct app before starting it again.")
         stop_app(state, existing)
-        state = replace(state, guard=replace(
-            state.guard, apps=tuple(name for name in state.guard.apps if name != existing),
-        ))
+        state = replace(
+            state,
+            guard=replace(
+                state.guard,
+                apps=tuple(name for name in state.guard.apps if name != existing),
+            ),
+        )
     index = _verified(state)
     direct.clear_stale_forwarding()
     name, uid, dns, uplink, session = direct.prepare_app(state.guard.uplinks, request["session"])
@@ -354,15 +373,18 @@ def _launch_installed(
         _install(state, guard, index)
         _verified(replace(state, guard=guard))
         direct.allow_forwarding(name, uplink, installed=True)
-        direct.launch(name, uid, target, session, command=command,
-                      app_environment=request["environment"])
+        direct.launch(
+            name, uid, target, session, command=command, app_environment=request["environment"]
+        )
         return {"application": target, "warning": WARNING}
 
     return recovery.start_network({"direct": snapshot}, start, confirm=False)
 
 
 def execute(
-    options: Namespace, store: ProfileStore, environment: dict[str, Any] | None = None,
+    options: Namespace,
+    store: ProfileStore,
+    environment: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
 
@@ -397,7 +419,10 @@ def execute(
 
 
 def _change(
-    options: Namespace, store: ProfileStore, current: Rules, state: "MainVPN | None",
+    options: Namespace,
+    store: ProfileStore,
+    current: Rules,
+    state: "MainVPN | None",
     launcher_dir: str | None,
 ) -> dict[str, Any]:
     from vpn_manager.services import main_vpn
@@ -445,8 +470,13 @@ def _change(
             IPv4Network(net).overlaps(direct.APP_POOL) for net in updated.destinations()
         ):
             raise InputError("Direct target overlaps active installed-app links.")
-        check_profile(updated, store.get(state.profile), state.endpoint,
-                      state.guard.local, state.guard.uplinks)
+        check_profile(
+            updated,
+            store.get(state.profile),
+            state.endpoint,
+            state.guard.local,
+            state.guard.uplinks,
+        )
     index = _verified(state)
     snapshot = {
         "token": state.token,
@@ -462,6 +492,8 @@ def _change(
         return report
 
     return recovery.start_network(
-        {"direct": snapshot}, apply, confirm=expanding,
+        {"direct": snapshot},
+        apply,
+        confirm=expanding,
         include_deadline=getattr(options, "menu_role", None) == "exclude",
     )
