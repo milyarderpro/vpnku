@@ -18,6 +18,7 @@ Contoh layar 80 kolom dengan data ilustrasi. Baris profil dapat dipilih langsung
    vpnmain      US NYC      Online     203.0.113.21      Main
 
    + Import profile
+   Private keys
    Exclude apps & IPs
    Diagnostics
    Refresh
@@ -54,18 +55,29 @@ Contoh layar 80 kolom dengan data ilustrasi. Baris profil dapat dipilih langsung
 
 ## Dua alur yang sering dipakai
 
-**Import profile** · Pilih berkas .conf → nama profil → label opsional → port SOCKS5 opsional → ringkasan → Save. Sarankan nama dari nama berkas bila valid dan belum dipakai. Port kosong berarti tanpa proxy. Setelah tersimpan, tawarkan Connect. Jangan menyambungkan otomatis.
+**Import profile** · Pilih berkas `.conf`. CLI dan Gum mengikuti keputusan yang sama sebelum menyimpan profil.
+
+| Isi PrivateKey di bagian Interface | Tindakan |
+|---|---|
+| Kunci valid | Otomatis gunakan kunci dari berkas. Lewati pemilihan dan input kunci. Jika sudah tersimpan, pakai referensi yang sama. Jika baru, sarankan nama unik otomatis dan simpan bersama profil saat pengguna memilih Save. |
+| Baris tidak ada, nilai kosong atau tepat `<insert_your_private_key_here>` | Tawarkan kunci tersimpan atau Add private key. Jika daftar kosong, langsung tawarkan penambahan. CLI tanpa dialog meminta sumber kunci melalui pesan kesalahan bila belum diberikan. |
+| Nilai lain yang rusak atau beberapa baris PrivateKey | Tolak dengan alasan singkat tanpa menampilkan nilai kunci. Jangan diam-diam menggantinya dengan kunci lain. |
+
+Jangan mengubah berkas sumber. Jika pilihan CLI bertentangan dengan kunci valid dalam berkas, tolak konflik. Jangan mencetak nilai kunci di layar, log atau JSON. Saat batal, jangan membuat profil atau menyimpan kunci baru dari impor. Validasi koneksi bersamaan terpisah dari penyimpanan profil.
+
+Sarankan nomor profil berikutnya, label dari nama berkas dan port SOCKS5 yang tersedia. Port kosong berarti tanpa proxy. Autostart awal Off. Save hanya menyimpan. Save & Connect meminta koneksi profil biasa secara eksplisit. Aktivasi VPN utama tetap terpisah.
 
 ```text
  Import profile
  File      sg-sng.conf
+ Key       From file
  Profile   vpn03          Label  Singapore
  SOCKS5    127.0.0.1:1083
 
- › Save       Back       Cancel
+ › Save       Save & Connect       Edit       Cancel
 ```
 
-Jangan tampilkan isi berkas atau kunci. Setelah CLI mendukung pemakaian ulang kunci, tambahkan pilihan sumber berdasarkan nama profil bila diperlukan. Jangan membuat pengelolaan kunci khusus menu.
+**Private keys** · Setelah CLI mendukung penyimpanan terpusat, tampilkan nama, ID publik pendek, jumlah profil dan jumlah koneksi aktif. Izinkan tambah dengan input tersembunyi, lihat profil pengguna kunci, ubah nama dan hapus hanya jika tidak dirujuk profil mana pun, termasuk profil offline.
 
 **Exclude apps & IPs** · Tampilkan aturan tersimpan. Pilih Add app untuk mencari aplikasi berdasarkan nama. Tampilkan ID jika nama sama dan alasan singkat bila tidak didukung. Pilih Add IP atau Add subnet untuk tujuan jaringan. Aturan lama tetap bisa dikelola.
 
