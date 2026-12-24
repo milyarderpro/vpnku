@@ -15,6 +15,7 @@ RUNTIME_DIR = Path("/run/vpn-manager")
 STATE_DIR = Path("/var/lib/vpn-manager")
 SETTINGS_FILE = SETTINGS_DIR / "settings.json"
 LOCK_FILE = RUNTIME_DIR / "changes.lock"
+PUBLIC_ACCESS_MODES = ("automatic", "restricted", "disabled")
 
 
 def read_json(path: Path) -> Any:
@@ -62,6 +63,27 @@ def owner_uid() -> int:
     if type(uid) is not int or uid <= 0:
         raise VpnError("Identitas pemilik tidak valid. Jalankan ulang installer.")
     return uid
+
+
+def public_access_default() -> str | None:
+    if not SETTINGS_FILE.exists():
+        return None
+    settings = read_json(SETTINGS_FILE)
+    if not isinstance(settings, dict):
+        raise VpnError("Invalid Public Access settings.")
+    mode = settings.get("public_access")
+    if mode is not None and mode not in PUBLIC_ACCESS_MODES:
+        raise VpnError("Invalid saved Public Access mode.")
+    return mode
+
+
+def save_public_access_default(mode: str | None) -> None:
+    settings = read_json(SETTINGS_FILE)
+    if mode is None:
+        settings.pop("public_access", None)
+    else:
+        settings["public_access"] = mode
+    write_json(SETTINGS_FILE, settings)
 
 
 @contextmanager

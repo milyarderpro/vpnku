@@ -13,10 +13,11 @@
 - [x] **Penerimaan lab.** Pada `f7d2154`, 173 unit test dan integrasi kernel lulus. VM membuktikan sesi lama dan login baru SSH serta XRDP publik saat tunnel aktif, putus dan tersambung kembali. Jalur mesh Tailscale, DNS, isolasi SOCKS5, pencabutan, rollback, upgrade aktif dari v1.0.0, dan penyimpanan izin saat boot juga diperiksa. [VM Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51535909955/job/159273010079) · [Bukti Tailscale sebelumnya](TESTING.md#firewall-ufw-pr-7)
 - [x] **SSH publik di VPS (5B).** Pada `5b80428`, pemilik membuktikan penerusan port 38043 ke 22 dan balasan awal lewat WireGuard. Login publik berhasil setelah izin terbatas diterapkan. Konfirmasi lewat Tailscale berhasil, perlindungan aktif dan tiga profil online. XRDP tetap lewat Tailscale. XRDP publik ditunda.
 
-### 5C · Balasan publik otomatis (rencana)
+### 5C · Balasan publik otomatis
 
-- [ ] Terapkan tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional). Gabungkan pratinjau dan pemulihan Automatic dengan aktivasi VPN utama tanpa transaksi per layanan. Pertahankan pilihan lama saat upgrade. Tolak jalur yang tidak dapat diverifikasi sebelum mengubah jaringan.
-- [ ] Di lab NAT, uji sumber yang berubah dan port layanan selain SSH, termasuk TCP dan UDP. Buktikan hanya balasan yang keluar langsung saat tunnel aktif, putus dan tersambung lagi. Periksa koneksi baru ke IP yang sama, DNS, Tailscale, SOCKS5, Direct, rollback dan upgrade. Gunakan kembali bukti yang masih berlaku.
+- [x] Tiga mode [F16](PRD.md#f16--akses-admin-publik-opsional), pratinjau dan pemulihan dalam transaksi VPN utama, serta penolakan jalur yang belum terverifikasi. Installer membuktikan default Automatic pada pemasangan baru. [Panduan CLI](QUICK_START.md#public-access-untuk-ipv4) · [Unit dan installer](https://github.com/milyarderpro/vpnku/actions/runs/51548951151)
+- [x] Lab NAT · Dua alamat klien berhasil memakai TCP dan UDP di port selain SSH. Penghitung paket membuktikan koneksi baru ke IP klien yang sama lewat tunnel saat aktif dan terblokir saat tunnel putus. Firewall pengguna, DNS, kill switch, Direct, SOCKS5, reconnect dan rollback lulus. [CI kernel](https://github.com/milyarderpro/vpnku/actions/runs/51548951151/job/159315957648)
+- [x] VM · Upgrade aktif dari `5ad0d17` mempertahankan mode Restricted dan kedua izin lama. Setelah Automatic dikonfirmasi, SSH dan XRDP publik, mesh Tailscale lab, SOCKS5, reconnect, dan boot dengan tunnel mati lulus. [CI VM Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51548737026/job/159315230653)
 
 ## Tahap 6 · Profil dan kunci
 

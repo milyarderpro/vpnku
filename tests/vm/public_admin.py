@@ -114,17 +114,24 @@ def activate(command: str) -> str:
     return report["transaction_id"]
 
 
-def upgrade() -> None:
+def upgrade(*, with_grants: bool = False) -> None:
     snapshot = (
         "sudo nft -s list table inet vpn_manager_main; sudo nft -s list table inet vpn_manager_dns; "
         "ip -4 rule show; ip -4 route show table all; resolvectl dns; "
-        "sudo sha256sum /var/lib/vpn-manager/main.json"
+        "sudo sha256sum /var/lib/vpn-manager/main.json /etc/vpn-manager/settings.json"
     )
     before = ssh(snapshot)
+    grants = json.loads(ssh("vpn public-admin list --json"))["public_admin"] if with_grants else []
     ssh("sudo unshare --mount --propagation private bash /opt/vpn-lab/tests/vm/release.sh upgrade")
     assert ssh(snapshot) == before, "Upgrade modified the active VPN network or saved state"
-    assert json.loads(ssh("vpn public-admin list --json"))["public_admin"] == []
-    print("PASS v1.0.0 upgrade keeps both services off and the active network unchanged", flush=True)
+    assert json.loads(ssh("vpn public-admin list --json"))["public_admin"] == grants
+    if with_grants:
+        mode = json.loads(ssh("vpn public-access show --json"))
+        assert mode["schema_version"] == 1 and mode["public_access"] == "restricted", mode
+        assert {grant["service"] for grant in grants} == {"ssh", "xrdp"}, grants
+        print("PASS 5B upgrade preserves Restricted, both grants and the active network", flush=True)
+    else:
+        print("PASS v1.0.0 upgrade keeps both services off and the active network unchanged", flush=True)
 
 
 def permitted_logins(stack: ExitStack) -> tuple[list[str], subprocess.Popen]:
@@ -180,9 +187,10 @@ def internet(tap: socket.socket, phase: str, *, blocked: bool = False) -> None:
     no_leak(tap, f"DNS and ordinary traffic stay protected ({phase})")
 
 
-def scenarios(vm, stack: ExitStack, tap: socket.socket) -> None:
+def scenarios(vm, stack: ExitStack, tap: socket.socket, *, automatic: bool = False) -> None:
     baseline(stack)
-    upgrade()
+    if not automatic:
+        upgrade()
     device = ssh("ip -4 -j route show table main default | python3 -c 'import json,sys; "
                  "print(json.load(sys.stdin)[0][\"dev\"])'")
     grant = f"--interface {device} --local 10.0.2.15 --source {CLIENT}"
@@ -206,6 +214,19 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket) -> None:
     ssh(f"vpn exclude add ip {CLIENT} --json", code=2)
     print("PASS per-service grants, rejected source/listener and rollback", flush=True)
 
+    if automatic:
+        upgrade(with_grants=True)
+        public_ssh()
+        public_ssh(source=OTHER_CLIENT, reachable=False)
+        public_rdp(source=OTHER_CLIENT, reachable=False)
+        mode = json.loads(ssh("vpn public-access set automatic --dry-run --json"))
+        assert mode["dry_run"] and mode["public_access"] == "automatic", mode
+        public_ssh(source=OTHER_CLIENT, reachable=False)
+        token = activate("vpn public-access set automatic")
+        public_ssh(source=OTHER_CLIENT)
+        public_rdp(source=OTHER_CLIENT)
+        ssh("vpn confirm " + token)
+
     ssh("vpn up lab-a && vpn up lab-b")
     with ExitStack() as sessions:
         control, desktop = permitted_logins(sessions)
@@ -217,6 +238,8 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket) -> None:
             ssh("sudo ip link delete vpmmain0")
             internet(tap, "link loss", blocked=True)
             check_admin(control, desktop, "loss")
+            if automatic:
+                public_ssh(source=OTHER_CLIENT)
             proxy = "curl -fsS --max-time 4 --socks5-hostname 127.0.0.1:{} https://api.ipify.org/"
             assert ssh(proxy.format(1080)) == "8.8.8.8"
             assert ssh(proxy.format(1081)) == "1.1.1.1"
@@ -225,12 +248,15 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket) -> None:
         wait_for("vpn ready primary >/dev/null 2>&1")
         check_admin(control, desktop, "reconnected")
         internet(tap, "reconnected")
-        token = activate("vpn public-admin disable ssh")
-        public_ssh(reachable=False)
-        old_rdp(desktop, "revokedssh")
-        ssh("vpn confirm " + token)
-        ssh("vpn confirm " + activate(allow_ssh))
-        public_ssh()
+        if automatic:
+            public_ssh(source=OTHER_CLIENT)
+        else:
+            token = activate("vpn public-admin disable ssh")
+            public_ssh(reachable=False)
+            old_rdp(desktop, "revokedssh")
+            ssh("vpn confirm " + token)
+            ssh("vpn confirm " + activate(allow_ssh))
+            public_ssh()
 
     # An opted-in policy changes the boot guard. Reboot only for that delta.
     ssh("vpn autostart primary off")
@@ -238,7 +264,7 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket) -> None:
     vm.expect("Ubuntu 24.04", timeout=150)
     login(vm)
     wait_for("systemctl is-active --quiet vpn-manager-recovery-boot.service && ! ip link show vpmmain0")
-    public_ssh()
+    public_ssh(source=OTHER_CLIENT if automatic else CLIENT)
     fresh_login("boot", address=f"{PUBLIC_IP}:43890", prefix=tuple(PREFIX))
     internet(tap, "boot with tunnel off", blocked=True)
-    print("PASS persisted public grants after boot with tunnel off", flush=True)
+    print("PASS Public Access after boot with tunnel off", flush=True)

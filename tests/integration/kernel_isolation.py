@@ -71,6 +71,12 @@ class Echo(socketserver.BaseRequestHandler):
                 self.request.sendall(self.server.marker + b":" + data)
 
 
+class PublicDatagram(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        data, connection = self.request
+        connection.sendto(b"public:" + data, self.client_address)
+
+
 class PublicIPServer(http.server.ThreadingHTTPServer):
     def server_bind(self) -> None:
         # The fixture starts its DNS server after binding the HTTPS listener.
@@ -561,6 +567,109 @@ def _public_admin_probe(store: ProfileStore) -> None:
     print("PASS connection-marked admin replies through DNAT, source refusal and rollback.")
 
 
+class PublicAccessLab:
+    address = "198.51.100.61"
+    clients = ("198.51.100.62", "198.51.100.63")
+    guest = "10.0.2.1"
+    outbound_port = 39001
+    public_port = 48044
+
+    def __init__(self, stack: contextlib.ExitStack):
+        for address in (self.address, *self.clients):
+            ip("-n", "underlay", "addr", "add", address + "/32", "dev", "lo")
+        tcp = stack.enter_context(socketserver.ThreadingTCPServer((self.guest, 0), Echo))
+        tcp.marker = b"public"
+        self.port = tcp.server_address[1]
+        udp = stack.enter_context(socketserver.ThreadingUDPServer((self.guest, self.port), PublicDatagram))
+        for server in (tcp, udp):
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            stack.callback(worker.join, 3)
+            stack.callback(server.shutdown)
+        self.nft("underlay", f"""
+            table ip public_access_lab {{
+                chain nat_out {{
+                    type nat hook output priority dstnat; policy accept;
+                    ip daddr {self.address} tcp dport {self.public_port} dnat to {self.guest}:{self.port}
+                    ip daddr {self.address} udp dport {self.public_port} dnat to {self.guest}:{self.port}
+                }}
+            }}
+        """)
+        for device in ("underlay", "test-peer-2"):
+            self.nft(device, f"""
+                table ip public_access_count {{
+                    counter tcp_probe {{}}
+                    counter udp_probe {{}}
+                    chain observe {{
+                        type filter hook prerouting priority 110; policy accept;
+                        ip daddr {self.clients[0]} tcp dport {self.outbound_port} counter name tcp_probe
+                        ip daddr {self.clients[0]} udp dport {self.outbound_port} counter name udp_probe
+                    }}
+                }}
+            """)
+
+    @staticmethod
+    def nft(device: str, script: str) -> None:
+        commands.run(["ip", "netns", "exec", device, "nft", "-f", "-"], data=script.encode())
+
+    def replies(self, *, enabled: bool, clients: tuple[str, ...] = clients) -> None:
+        probe = """
+import socket, sys
+address, port, client, protocol = sys.argv[1:]
+kind = socket.SOCK_STREAM if protocol == "tcp" else socket.SOCK_DGRAM
+with socket.socket(socket.AF_INET, kind) as connection:
+    connection.settimeout(0.65)
+    connection.bind((client, 0))
+    try:
+        connection.connect((address, int(port)))
+        connection.sendall(b"probe")
+        assert connection.recv(64) == b"public:probe"
+    except TimeoutError:
+        sys.exit(2)
+"""
+        for client in clients:
+            for protocol in ("tcp", "udp"):
+                result = commands.run(["ip", "netns", "exec", "underlay", "python3", "-c", probe,
+                                       self.address, str(self.public_port), client, protocol], check=False)
+                assert result.returncode == (0 if enabled else 2), (client, protocol, result)
+
+    def outbound(self, *, expected_path: str | None) -> None:
+        def counts() -> dict[str, tuple[int, ...]]:
+            actual = {}
+            for device in ("underlay", "test-peer-2"):
+                output = ip("netns", "exec", device, "nft", "-j", "list", "table", "ip", "public_access_count")
+                actual[device] = tuple(item["counter"]["packets"] for item in json.loads(output)["nftables"]
+                                       if "counter" in item)
+            return actual
+
+        before = counts()
+        target = (self.clients[0], self.outbound_port)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection, contextlib.suppress(OSError):
+            connection.sendto(b"new outbound", target)
+        with contextlib.suppress(OSError), socket.create_connection(target, timeout=0.65):
+            pass
+        after = counts()
+        for device, initial in before.items():
+            assert all((new > old if expected_path == device else new == old)
+                       for old, new in zip(initial, after[device], strict=True)), (before, after, expected_path)
+
+    def respects_firewall(self) -> None:
+        commands.run(["nft", "-f", "-"], data=f"""
+            table inet user_public_lab {{
+                chain incoming {{
+                    type filter hook input priority 110; policy accept;
+                    ip saddr {self.clients[1]} tcp dport {self.port} drop
+                    ip saddr {self.clients[1]} udp dport {self.port} drop
+                }}
+            }}
+        """.encode())
+        try:
+            self.replies(enabled=False, clients=(self.clients[1],))
+            self.replies(enabled=True, clients=(self.clients[0],))
+        finally:
+            commands.run(["nft", "delete", "table", "inet", "user_public_lab"])
+
+
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
@@ -749,6 +858,12 @@ def run_main_test(scratch: Path) -> None:
                 raise AssertionError("IPv6 duplicate address detection did not finish")
             time.sleep(0.1)
         commands.run(["ping", "-6", "-c", "1", "-W", "1", "2001:db8:2::2"])
+        settings = config.STATE_DIR / "settings.json"
+        stack.enter_context(patch.object(config, "SETTINGS_FILE", settings))
+        config.write_json(settings, {"owner_uid": 1000, "public_access": "automatic"})
+        public = PublicAccessLab(stack)
+        public.replies(enabled=True)
+        public.outbound(expected_path="underlay")
         before = network_snapshot()
         _assert_path("host", ports)
         with socket.create_connection((IP_CHECK_ADDRESS, ECHO_PORT), timeout=1) as old_physical:
@@ -758,6 +873,10 @@ def run_main_test(scratch: Path) -> None:
             assert code == 0, report
             txn = report["transaction_id"]
             assert report["main_vpn"]["protection"] == "active"
+            assert report["main_vpn"]["public_access"] == "automatic"
+            public.replies(enabled=True)
+            public.outbound(expected_path="test-peer-2")
+            public.respects_firewall()
             _assert_path(MAIN_PROFILE, ports)
             assert_old_session_closed(old_physical)
             report, code = run_cli(store, "status", "--host-ip")
@@ -779,7 +898,21 @@ def run_main_test(scratch: Path) -> None:
         assert code == 0, report
         _, code = run_cli(store, "confirm", report["transaction_id"])
         assert code == 0
+        report, code = run_cli(store, "public-access", "set", "disabled", "--dry-run")
+        assert code == 0 and report["dry_run"] and report["schema_version"] == 1, report
+        public.replies(enabled=True)
+        report, code = run_cli(store, "public-access", "set", "disabled", "--apply")
+        assert code == 0, report
+        public.replies(enabled=False)
+        assert recovery.restore_pending(report["transaction_id"])
+        public.replies(enabled=True)
+        report, code = run_cli(store, "public-access", "set", "restricted", "--apply")
+        assert code == 0, report
+        assert run_cli(store, "confirm", report["transaction_id"])[1] == 0
         _public_admin_probe(store)
+        report, code = run_cli(store, "public-access", "set", "automatic", "--apply")
+        assert code == 0, report
+        assert run_cli(store, "confirm", report["transaction_id"])[1] == 0
         _assert_direct(store, ports, connected=True)
         _assert_path(MAIN_PROFILE, ports)
         with socket.create_connection((IP_CHECK_ADDRESS, ECHO_PORT), timeout=1) as old:
@@ -787,15 +920,21 @@ def run_main_test(scratch: Path) -> None:
             assert old.recv(64) == b"primary:main"
             ip("-n", "test-peer-2", "link", "set", "test-wg-2", "down")
             _assert_guarded(ports)
+            public.replies(enabled=True)
+            public.outbound(expected_path=None)
             assert_old_session_closed(old)
         report, code = run_cli(store, "down", MAIN_PROFILE)
         assert code == 0 and report["main_vpn"]["protection"] == "active", report
         _assert_direct(store, ports, connected=False)
         _assert_guarded(ports)
+        public.replies(enabled=True)
+        public.outbound(expected_path=None)
         ip("-n", "test-peer-2", "link", "set", "test-wg-2", "up")
         ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")
         report, code = run_cli(store, "up", MAIN_PROFILE)
         assert code == 0 and report["main_vpn"]["connection"] == "verified", report
+        public.replies(enabled=True)
+        public.outbound(expected_path="test-peer-2")
         _assert_path(MAIN_PROFILE, ports)
         report, code = run_cli(store, "down", MAIN_PROFILE)
         assert code == 0 and report["main_vpn"]["protection"] == "active", report
@@ -805,11 +944,14 @@ def run_main_test(scratch: Path) -> None:
         assert main_vpn.boot()
         main_vpn.boot_lan()
         _assert_guarded(ports)
+        public.replies(enabled=True)
+        public.outbound(expected_path=None)
         report, code = run_cli(store, "recovery", "release", "--allow-direct")
         assert code == 0 and report["main_vpn"]["protection"] == "released", report
         _assert_path("host", ports)
         assert network_snapshot() == before, "Release left changed routing, DNS or firewall"
     print("Passed: host, bridge, IPv6 guard, hostname, mesh routing, two SOCKS5 proxies and recovery.")
+    print("PASS Automatic TCP/UDP DNAT, both clients, user firewall, outbound direction, reconnect and rollback.")
 
 def main() -> None:
     role, *arguments = sys.argv[1:]
