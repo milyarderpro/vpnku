@@ -25,7 +25,7 @@
 
 ## Tahap 6 · Profil dan kunci
 
-- [ ] **6A** · [F17](PRD.md#f17--kunci-dan-lokasi-wireguard). Simpan kunci terpusat, pertahankan profil lama dan dukung impor lengkap atau tanpa key. Uji migrasi, batal, konflik, penghapusan key yang dirujuk dan keluaran bebas rahasia.
+- [x] **6A** · [F17](PRD.md#f17--kunci-dan-lokasi-wireguard). Private Key Manager, impor lengkap atau tanpa key, migrasi atomik dan pembatasan aktivasi bersama pada CLI, autostart serta reconnect. Tes mencakup pembatalan, konflik, referensi pemulihan, kegagalan simpan dan keluaran bebas rahasia. [Panduan CLI](QUICK_START.md#impor-dengan-atau-tanpa-privatekey) · [Pengujian](TESTING.md#tahap-6a)
 - [ ] **6B** · Ganti lokasi atau key profil tambahan dengan pemulihan. Uji konflik aktivasi bersamaan, reconnect, autostart dan isolasi di lab. Pisahkan bukti WireGuard di lab dari kompatibilitas Surfshark. Pemakaian bergantian dapat berjalan lebih dulu.
 
 ## Tahap 7 · Menu Gum

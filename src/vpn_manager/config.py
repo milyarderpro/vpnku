@@ -1,3 +1,4 @@
+import ctypes
 import fcntl
 import json
 import os
@@ -55,6 +56,14 @@ def sync_directory(path: Path) -> None:
 
 def write_json(path: Path, data: Any) -> None:
     write_file(path, json.dumps(data, ensure_ascii=False) + "\n")
+
+
+def exchange_directories(first: Path, second: Path) -> None:
+    """Atomically publish a prepared directory on Linux, keeping the old tree at second."""
+    renameat2 = ctypes.CDLL(None, use_errno=True).renameat2
+    at_fdcwd, rename_exchange = -100, 2
+    if renameat2(at_fdcwd, os.fsencode(first), at_fdcwd, os.fsencode(second), rename_exchange):
+        raise VpnError("Profile migration could not publish the new storage.")
 
 
 def owner_uid() -> int:

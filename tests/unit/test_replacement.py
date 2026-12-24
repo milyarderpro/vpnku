@@ -24,6 +24,7 @@ class ReplacementTests(unittest.TestCase):
         self.state.return_value = "active"
         self.stop = self.enterContext(patch.object(connections, "_stop_for_replacement"))
         self.start = self.enterContext(patch.object(connections, "start"))
+        self.enterContext(patch.object(connections, "check_key_available"))
         self.exists = self.enterContext(patch.object(
             connections.namespace, "namespace_exists", return_value=False,
         ))
@@ -78,10 +79,10 @@ class ReplacementTests(unittest.TestCase):
     def test_restart_only_after_stop_and_restore(self):
         events = []
         self.stop.side_effect = lambda _name: events.append("stop")
-        self.start.side_effect = lambda profile, **_args: events.append(profile.wireguard.source)
+        self.start.side_effect = lambda profile, **_args: events.append(profile.wireguard)
         with self.assertRaisesRegex(VpnError, "dipulihkan"):
             connections.replace_config(self.store, self.old, self.data, Mock(return_value=False))
-        self.assertEqual(events, ["stop", self.data.decode(), "stop", self.old.wireguard.source])
+        self.assertEqual(events, ["stop", parse_wireguard(self.data), "stop", self.old.wireguard])
         self.assertEqual(self.store.get(self.old.name), self.old)
 
     def test_uses_on_disk_backup_after_process_interruption(self):
@@ -170,12 +171,11 @@ class ReplacementTests(unittest.TestCase):
         with self.assertRaisesRegex(VpnError, "Ruang jaringan profil masih ada"):
             connections._assert_stopped(self.old.name)
 
-    def test_pending_backup_keeps_old_key_reserved(self):
+    def test_pending_backup_keeps_a_reference_to_the_old_key(self):
         self.store.begin_replacement(self.old)
         candidate = self.store.get(self.old.name)
         self.store.save(replace(candidate, wireguard=parse_wireguard(self.data)))
-        with self.assertRaisesRegex(VpnError, "Kunci WireGuard sudah dipakai"):
-            self.store.add("other", wireguard_fixture(), "", "18002")
+        self.assertEqual(self.store.key_references()[self.old.key_id], [self.old.name])
 
     def test_first_stop_failure_keeps_file_and_prevents_candidate_start(self):
         self.stop.side_effect = VpnError("stop failed")

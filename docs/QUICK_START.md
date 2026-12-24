@@ -35,7 +35,7 @@ Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gun
 
 ## 2. Impor konfigurasi dan sambungkan
 
-Unduh dua konfigurasi WireGuard Surfshark dengan kunci berbeda. Pilih port bebas mulai dari 1024 sampai 65535. Nama profil memakai maksimal 11 huruf kecil, angka atau tanda hubung. Gunakan `vpn` dari akun pemilik tanpa menambahkan sudo.
+Unduh konfigurasi WireGuard dari provider. Untuk dua koneksi aktif bersamaan, gunakan kunci klien yang berbeda. Pilih port bebas mulai dari 1024 sampai 65535. Nama profil memakai maksimal 11 huruf kecil, angka atau tanda hubung. Gunakan `vpn` dari akun pemilik tanpa menambahkan sudo.
 
 ```bash
 vpn import ~/Downloads/new-york.conf vpn01 --label "New York" --port 1081
@@ -50,6 +50,33 @@ vpn ready vpn02 --unique --json
 Nama dan port di atas adalah contoh. Kalau sudah impor tanpa port, atur lewat `vpn proxy add vpn01 1081`, lalu sambungkan dengan `vpn up vpn01` atau nyalakan proxy dengan `vpn proxy start vpn01` kalau tunnel sudah aktif.
 
 Gunakan informasi dari `vpn status` untuk melihat IP tunnel, IP lewat proxy, DNS, status perlindungan dan duplikat. Untuk pekerjaan yang membutuhkan dua IP berbeda, tunggu sampai kedua perintah `ready --unique` memberi `"ready": true`. Layanan cek IP HTTPS yang sedang bermasalah bisa membuat IP belum terverifikasi. `vpn check --duplicates` mengembalikan kode 1 jika IP duplikat atau ada IP profil aktif yang belum terverifikasi. Gunakan `vpn status --host-ip` jika ingin mengukur IPv4 publik host lewat HTTPS ke `api.ipify.org`. Mode jaringan yang ditampilkan `vpn status` adalah pengaturan. Hasil pengukuran IP ditampilkan terpisah. Periksa `vpn logs vpn01` bila layanan gagal menyala.
+
+### Impor dengan atau tanpa `PrivateKey`
+
+- Jika `.conf` sudah berisi `PrivateKey` valid, gunakan `vpn import FILE PROFIL` seperti biasa. VPN Manager memakai key tersimpan yang memiliki public key klien yang sama, atau menyimpan key baru bersama profil. Nama otomatis berasal dari nama profil.
+- Jika `PrivateKey` tidak ada, kosong, atau berisi `<insert_your_private_key_here>`, jalankan `vpn import FILE PROFIL` di terminal untuk memilih key tersimpan, menambah key lewat input tersembunyi, atau membatalkan. Pilihan juga bisa ditentukan langsung dengan `--key NAMA` atau `--new-key NAMA`.
+- Untuk skrip atau `--json`, gunakan konfigurasi lengkap atau `--key NAMA`. Penambahan key membutuhkan terminal interaktif. Konfigurasi rusak, kolom ganda, atau pilihan key tambahan saat file sudah berisi key valid ditolak.
+
+```bash
+vpn import ~/Downloads/singapore.conf vpn03 --key vpn01 --port 1083 --json
+vpn import ~/Downloads/tokyo.conf vpn04 --new-key tokyo --port 1084
+```
+
+Impor menyimpan profil dalam keadaan offline dan membiarkan file sumber apa adanya. Profil tetap bisa dipakai setelah file sumber dipindah atau dihapus. Beberapa profil boleh merujuk satu key. Aktivasi, autostart dan reconnect menolak konflik dengan profil lain yang masih memakai key itu, termasuk VPN utama. Untuk berpindah profil dengan key yang sama, hentikan profil yang sedang memakai key dengan `vpn down PROFIL`, lalu jalankan `vpn up PROFIL_TUJUAN`.
+
+### Kelola private key
+
+```bash
+vpn keys add office
+vpn keys list
+vpn keys info office --json
+vpn keys rename office work
+vpn keys delete work
+```
+
+`add` memakai input tersembunyi dan menampilkan nama yang sudah ada jika public key klien cocok. Nama key memakai maksimal 32 huruf, angka, tanda hubung atau garis bawah. Daftar dan detail menampilkan nama, identitas public key klien dan profil yang merujuk. `rename` mempertahankan referensi dan koneksi. `delete` hanya menerima key tanpa referensi profil atau catatan pemulihan.
+
+Saat upgrade, installer memigrasikan penyimpanan profil lama beserta salinan pemulihan secara atomik. Publikasi gagal sebelum penyimpanan ditukar akan mempertahankan berkas lama. Jika upgrade terganggu, jalankan ulang installer. Migrasi berjalan tanpa mengaktifkan ulang tunnel dan mempertahankan label, port SOCKS5, pilihan autostart, VPN utama, Exclude, serta mode Public Access yang tersimpan.
 
 ## 3. Atur dan verifikasi 1Browser secara manual
 

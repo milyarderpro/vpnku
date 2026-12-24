@@ -5,16 +5,55 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.errors import VpnError
-from vpn_manager.linux import namespace, systemd, wireguard
+from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.linux import main_guard, namespace, systemd, wireguard
+from vpn_manager.linux.commands import run
 from vpn_manager.services import proxy
-from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
+from vpn_manager.services.profiles import PROFILE_NAME, RESOURCE_PREFIX, Profile, ProfileStore, resource_name
 from vpn_manager.wg_config import parse_wireguard
 
 
 def network_unit(name: str) -> str:
     resource_name(name)
     return f"vpn-manager@{name}.service"
+
+
+def activation_lock() -> Path:
+    # The systemd worker cannot take the CLI change lock while the CLI waits for it.
+    return config.RUNTIME_DIR / "wireguard-activation.lock"
+
+
+def check_key_available(profile: Profile, *, main: bool = False) -> None:
+    """Check live client identities, including a device left by incomplete recovery."""
+    public_key = wireguard.client_public_key(profile.wireguard.private_key)
+    if profile.key_id is not None and profile.key_id != public_key:
+        raise VpnError("Saved WireGuard private key does not match its public identity.")
+    identity = public_key.encode("ascii")
+    command = ["wg", "show", "all", "public-key"]
+    current_device = main_guard.DEVICE if main else resource_name(profile.name)
+    for line in run(command).stdout.splitlines():
+        device, _, key = line.partition(b"\t")
+        if key != identity:
+            continue
+        name = device.decode("ascii", errors="replace")
+        if name == main_guard.DEVICE and not main:
+            from vpn_manager.services import main_vpn
+
+            state = main_vpn.current()
+            raise BusyError(f"Private key is already active on {state.profile if state else 'the main VPN'}.")
+        other = name.removeprefix(RESOURCE_PREFIX)
+        if name != current_device and name.startswith(RESOURCE_PREFIX) and PROFILE_NAME.fullmatch(other):
+            raise BusyError(f"Private key is already active on {other}.")
+
+    for path in sorted(namespace.NETNS_DIR.glob(RESOURCE_PREFIX + "*")):
+        other = path.name.removeprefix(RESOURCE_PREFIX)
+        if path.name == current_device or not PROFILE_NAME.fullmatch(other):
+            continue
+        result = run(["ip", "netns", "exec", path.name, *command], check=False)
+        if result.returncode and path.exists():
+            raise VpnError("Cannot verify WireGuard private key use in a profile namespace.")
+        if path.name.encode("ascii") + b"\t" + identity in result.stdout.splitlines():
+            raise BusyError(f"Private key is already active on {other}.")
 
 
 def _wanted_file(name: str) -> Path:
@@ -125,12 +164,14 @@ def replace_config(
     data: bytes,
     verify: Callable[[Profile, bool], bool],
 ) -> Profile:
-    candidate = replace(previous, wireguard=parse_wireguard(data))
+    candidate = replace(previous, wireguard=parse_wireguard(data), key_id=None)
     store.validate_conflicts(candidate)
     state = systemd.service_state(network_unit(previous.name))
     if state not in {"active", "inactive", "failed"}:
         raise VpnError("Layanan profil sedang berubah. Coba lagi setelah status stabil.")
     was_active = state == "active"
+    if was_active:
+        check_key_available(candidate)
     proxy_wanted = was_active and proxy.requested(previous.name)
     store.begin_replacement(previous)
     try:
@@ -144,7 +185,7 @@ def replace_config(
             "layanan lama belum terkonfirmasi. Periksa vpn logs dan coba vpn down."
         ) from None
     try:
-        store.save(candidate)
+        candidate = store.save(candidate)
         if was_active:
             start(candidate, start_proxy=proxy_wanted)
             if not verify(candidate, proxy_wanted):
@@ -188,5 +229,7 @@ def _profile_endpoint(profile: Profile) -> str:
 
 
 def setup_network(profile: Profile) -> None:
-    endpoint = _profile_endpoint(profile)
-    namespace.create_namespace(resource_name(profile.name), profile.wireguard, endpoint)
+    with config.change_lock(activation_lock()):
+        check_key_available(profile)
+        endpoint = _profile_endpoint(profile)
+        namespace.create_namespace(resource_name(profile.name), profile.wireguard, endpoint)

@@ -80,6 +80,26 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         printf "%s\n" "{\"profile\":\"primary\",\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"endpoint\":\"198.51.100.1\",\"guard\":{\"uplinks\":[\"uplink\"],\"local\":[[\"uplink\",\"10.0.2.0/24\"]],\"tailscale\":false,\"ipv6\":false}}" \
             > /var/lib/vpn-manager/main.json
         cp /var/lib/vpn-manager/main.json "$2/main.json"
+        python3 - <<"PYTHON"
+import json
+import subprocess
+from pathlib import Path
+
+profiles = Path("/etc/vpn-manager/profiles")
+private = subprocess.check_output(["wg", "genkey"], text=True).strip()
+peer = subprocess.check_output(["wg", "pubkey"], input=private + "\n", text=True).strip()
+wireguard = (
+    f"[Interface]\nPrivateKey = {private}\nAddress = 10.8.0.2/32\nDNS = 10.8.0.1\n"
+    f"[Peer]\nPublicKey = {peer}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 198.51.100.1:51820\n"
+)
+for name, port in (("primary", None), ("legacy", 1081)):
+    path = profiles / f"{name}.json"
+    path.write_text(json.dumps(dict(wireguard=wireguard, port=port, label="Legacy")))
+    path.chmod(0o600)
+PYTHON
+        printf "\"main\"\n" > /var/lib/vpn-manager/vpm-primary.autostart
+        printf "\"profile\"\n" > /var/lib/vpn-manager/vpm-legacy.autostart
+        grep -q PrivateKey /etc/vpn-manager/profiles/legacy.json
         printf "# old worker\n" >> /usr/local/libexec/vpn-manager-worker
         printf "# old guard\n" >> "$units/$guard"
         files=(/usr/local/bin/vpn /usr/local/libexec/vpn-manager-worker
@@ -114,6 +134,20 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         cmp "$1/scripts/vpn-manager-worker" /usr/local/libexec/vpn-manager-worker
         cmp "$1/systemd/$guard" "$units/$guard"
         cmp "$2/main.json" /var/lib/vpn-manager/main.json
+        test "$(stat -c %a /etc/vpn-manager/profiles/keys)" = 700
+        key_files=(/etc/vpn-manager/profiles/keys/*.key)
+        test "${#key_files[@]}" -eq 1
+        test "$(stat -c %a:%u "${key_files[0]}")" = 600:0
+        ! grep -q PrivateKey /etc/vpn-manager/profiles/{legacy,primary}.json
+        sha256sum /etc/vpn-manager/profiles/{legacy,primary}.json "${key_files[0]}" > "$2/migrated"
+        SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        sha256sum --check --status "$2/migrated"
+        grep -qx "\"main\"" /var/lib/vpn-manager/vpm-primary.autostart
+        grep -qx "\"profile\"" /var/lib/vpn-manager/vpm-legacy.autostart
+        SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin keys list | python3 -c \
+            "import json,sys; key, = json.load(sys.stdin)[\"keys\"]; assert key[\"profiles\"] == [\"legacy\", \"primary\"]"
+        SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin list --json | python3 -c \
+            "import json,sys; assert {p[\"profile\"]:p[\"proxy_port\"] for p in json.load(sys.stdin)[\"profiles\"]} == {\"legacy\":1081, \"primary\":None}"
         for manager in NetworkManager.service systemd-networkd.service; do
             test "$units/$manager.requires/$guard" -ef "$units/$guard"
         done

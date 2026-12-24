@@ -9,7 +9,7 @@ from typing import Any
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import direct, main_guard, main_network, probes, systemd, wireguard
-from vpn_manager.services import automatic, exclusions, main_preview, public_admin, recovery
+from vpn_manager.services import automatic, connections, exclusions, main_preview, public_admin, recovery
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,
@@ -77,7 +77,9 @@ def _use_profile(state: MainVPN, profile: Profile) -> None:
         raise VpnError("The configured main VPN profile has changed. Release protection first.")
     settings = profile.wireguard
     endpoint = wireguard.format_endpoint(state.endpoint, settings.endpoint_port)
-    main_guard.connect(state.guard, state.token, settings, endpoint)
+    with config.change_lock(connections.activation_lock()):
+        connections.check_key_available(profile, main=True)
+        main_guard.connect(state.guard, state.token, settings, endpoint)
 
 
 def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
@@ -126,6 +128,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         systemd.require_main_boot_guard()
         main_preview.require_resolved_stub()
         main_preview.verify_proxy_transport(store.list())
+        connections.check_key_available(profile, main=True)
         guard = main_preview.prepare_guard(profile, host)
         # Host DNS runs before the guard. Only the chosen numeric endpoint is used afterward.
         addresses = wireguard.endpoint_addresses(profile.wireguard.endpoint_host)
@@ -160,6 +163,7 @@ def profile_action(action: str, profile: Profile) -> dict[str, Any]:
         if action == "down":
             automatic.pause(profile.name)
         else:
+            connections.check_key_available(profile, main=True)
             automatic.begin(profile, "main")
         if action in {"down", "restart"}:
             main_guard.disconnect(state.guard, state.token)
@@ -189,6 +193,7 @@ def reconnect(state: MainVPN, profile: Profile) -> None:
     systemd.require_main_boot_guard()
     if main_network.nftables_service_state() != "compatible":
         raise VpnError("The main VPN firewall service is incompatible.")
+    connections.check_key_available(profile, main=True)
     main_guard.disconnect(state.guard, state.token)
     try:
         _use_profile(state, profile)

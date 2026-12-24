@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from vpn_manager import admin, cli, config
 from vpn_manager.arguments import parse_arguments
-from vpn_manager.errors import VpnError
+from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.linux import (
     commands,
     desktop_apps,
@@ -30,7 +30,7 @@ from vpn_manager.linux import (
     socks,
     systemd,
 )
-from vpn_manager.services import exclusions, main_vpn, recovery
+from vpn_manager.services import connections, exclusions, main_vpn, recovery
 from vpn_manager.services.profiles import ProfileStore, resource_name
 from vpn_manager.wg_config import parse_wireguard
 
@@ -866,6 +866,15 @@ def run_main_test(scratch: Path) -> None:
         public.outbound(expected_path="underlay")
         before = network_snapshot()
         _assert_path("host", ports)
+        isolated = store.get(PROFILES[0])
+        conflicting_main = store.add(
+            "shared", isolated.wireguard.source.encode(), "", None, stored_key=isolated.name,
+        )
+        report, code = run_cli(store, "main", conflicting_main.name, "--apply")
+        assert code == 4 and isolated.name in report["message"], report
+        assert main_vpn.current() is None and network_snapshot() == before
+        assert namespace.link_is_up(resource_name(isolated.name))
+        store.delete(conflicting_main)
         with socket.create_connection((IP_CHECK_ADDRESS, ECHO_PORT), timeout=1) as old_physical:
             old_physical.sendall(b"baseline")
             assert old_physical.recv(64) == b"host:baseline"
@@ -874,6 +883,17 @@ def run_main_test(scratch: Path) -> None:
             txn = report["transaction_id"]
             assert report["main_vpn"]["protection"] == "active"
             assert report["main_vpn"]["public_access"] == "automatic"
+            primary = store.get(MAIN_PROFILE)
+            shared = store.add("shared", primary.wireguard.source.encode(), "", None,
+                               stored_key=MAIN_PROFILE)
+            try:
+                connections.setup_network(shared)
+            except BusyError as error:
+                assert MAIN_PROFILE in str(error)
+            else:
+                raise AssertionError("An isolated tunnel reused the active main VPN key")
+            assert not namespace.resources_present(resource_name(shared.name))
+            store.delete(shared)
             public.replies(enabled=True)
             public.outbound(expected_path="test-peer-2")
             public.respects_firewall()
@@ -952,6 +972,7 @@ def run_main_test(scratch: Path) -> None:
         assert network_snapshot() == before, "Release left changed routing, DNS or firewall"
     print("Passed: host, bridge, IPv6 guard, hostname, mesh routing, two SOCKS5 proxies and recovery.")
     print("PASS Automatic TCP/UDP DNAT, both clients, user firewall, outbound direction, reconnect and rollback.")
+    print("PASS Shared client key blocked between the main VPN and isolated profiles in both directions.")
 
 def main() -> None:
     role, *arguments = sys.argv[1:]

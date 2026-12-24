@@ -76,11 +76,27 @@ def parser() -> ArgumentParser:
     autostart = commands.add_parser("autostart", help="Manage automatic boot connections")
     autostart.add_argument("profile")
     autostart.add_argument("setting", choices=("on", "off", "status"))
-    import_config = commands.add_parser("import", help="Import a WireGuard file")
+    import_config = commands.add_parser("import", help="Import a WireGuard file", allow_abbrev=False)
     import_config.add_argument("file")
     import_config.add_argument("profile")
     import_config.add_argument("--label", default="")
     import_config.add_argument("--port")
+    key_source = import_config.add_mutually_exclusive_group()
+    key_source.add_argument("--key", action="append", metavar="NAME",
+                            help="Use a saved key if the file has none")
+    key_source.add_argument("--new-key", action="append", metavar="NAME",
+                            help="Enter a new key if the file has none")
+    keys = commands.add_parser("keys", help="Manage saved WireGuard private keys")
+    key_actions = keys.add_subparsers(dest="key_action", required=True)
+    key_actions.add_parser("list", help="List keys and their profile references")
+    for action, help_text in (
+        ("add", "Save a key from hidden input"), ("info", "Show a key and its references"),
+        ("rename", "Rename a saved key"), ("delete", "Delete an unused key"),
+    ):
+        command = key_actions.add_parser(action, help=help_text)
+        command.add_argument("name")
+        if action == "rename":
+            command.add_argument("new_name")
     replace_config = commands.add_parser("replace", help="Replace a configuration")
     replace_config.add_argument("profile")
     replace_config.add_argument("file")
@@ -134,6 +150,12 @@ def parser() -> ArgumentParser:
 def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     flags = DISPLAY_FLAGS | {"--json"}
     options = parser().parse_args([arg for arg in arguments if arg not in flags])
+    if options.command == "import":
+        source = options.key or options.new_key or []
+        if len(source) > 1:
+            raise InputError("Choose only one source for the WireGuard private key.")
+        options.key = options.key[0] if options.key else None
+        options.new_key = options.new_key[0] if options.new_key else None
     if options.command == "main" and not (options.dry_run or options.apply):
         raise InputError("Use vpn main PROFILE --dry-run or --apply.")
     if (

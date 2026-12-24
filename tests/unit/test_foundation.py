@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_profiles import wireguard_fixture
+
 from vpn_manager import admin, cli, config
 from vpn_manager.errors import BusyError, PermissionError, VpnError
 from vpn_manager.linux.commands import run
@@ -47,12 +49,12 @@ class FoundationTests(unittest.TestCase):
     ):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "some profile.conf"
-            path.write_bytes(b"fixture")
+            path.write_bytes(wireguard_fixture())
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cli.main(["import", str(path), "lab-test", "--json"]), 0)
         arguments, data = call_admin.call_args.args
         self.assertEqual(arguments, ["import", "-", "lab-test", "--label="])
-        self.assertEqual(data, b"fixture")
+        self.assertEqual(data, wireguard_fixture())
 
     @patch("vpn_manager.cli.os.geteuid", return_value=0)
     def test_root_ui_refuses_to_open_an_import_path(self, _geteuid):

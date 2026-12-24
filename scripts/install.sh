@@ -115,6 +115,7 @@ sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"
 manifest="$(mktemp /var/lib/vpn-manager/.install.XXXXXX)"
 trap 'rm -f -- "$sudoers" "$manifest"' EXIT
 printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/vpn-manager-admin\n' "$owner_name" > "$sudoers"
+printf 'Defaults!/usr/local/libexec/vpn-manager-admin !log_input, !log_stdin\n' >> "$sudoers"
 chmod 0440 "$sudoers"
 visudo -cf "$sudoers"
 install -d -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
@@ -168,6 +169,20 @@ printf '%s\n' "$release" > "$app_dir/RELEASE"
 installed+=("$app_dir/RELEASE")
 sha256sum "${installed[@]}" > "$manifest"
 mv -T -- "$manifest" /var/lib/vpn-manager/installed.sha256
+
+# Both installer locks are held. Migration changes profile storage only.
+/usr/bin/python3 -I -B -c '
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from vpn_manager.errors import VpnError
+from vpn_manager.services.profiles import ProfileStore
+
+try:
+    ProfileStore().migrate()
+except (VpnError, OSError):
+    raise SystemExit("Profile storage migration failed. Check storage permissions and retry the installer.") from None
+' "$app_dir"
 
 # Migrate existing menu overrides without touching saved rules or starting Direct.
 if [[ -f /var/lib/vpn-manager/desktop-launchers.json ]]; then

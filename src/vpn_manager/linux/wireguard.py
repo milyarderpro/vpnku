@@ -2,9 +2,17 @@ import ipaddress
 
 from vpn_manager.errors import VpnError
 from vpn_manager.linux.commands import run
-from vpn_manager.wg_config import WireGuardConfig
+from vpn_manager.wg_config import WireGuardConfig, validate_private_key, validate_public_key
 
 TRANSPORT_MARK = "0x76500000"
+
+
+def client_public_key(private_key: str) -> str:
+    data = (validate_private_key(private_key) + "\n").encode("ascii")
+    try:
+        return validate_public_key(run(["wg", "pubkey"], data=data).stdout.decode("ascii").strip())
+    except (UnicodeError, VpnError):
+        raise VpnError("Cannot derive the WireGuard client public key. Run vpn doctor.") from None
 
 
 def endpoint_addresses(host: str) -> tuple[str, ...]:

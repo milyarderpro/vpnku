@@ -327,6 +327,24 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
     if error:
         message = payload["message"]
         console.print("✗ " + error_text(message), style="red")
+    elif action == "keys":
+        if "keys" in payload:
+            if not payload["keys"]:
+                console.print("No private keys saved")
+            else:
+                table = Table("NAME", "PUBLIC KEY ID", "PROFILES", box=box.SIMPLE_HEAD)
+                for key in payload["keys"]:
+                    table.add_row(key["name"], key["public_key"][:12],
+                                  ", ".join(key["profiles"]) or "—")
+                console.print(table)
+        else:
+            key = payload["key"]
+            state = {True: "Saved", False: "Already saved"}.get(payload.get("created"),
+                                                                payload.get("message"))
+            console.print(f"{key['name']}  ·  {key['public_key'][:12]}")
+            if state:
+                console.print(state)
+            console.print("Profiles  " + (", ".join(key["profiles"]) or "—"))
     elif action == "autostart":
         mode = payload["autostart"]
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")

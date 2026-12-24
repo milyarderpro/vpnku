@@ -31,6 +31,7 @@ class MainVPNTests(unittest.TestCase):
         self.enterContext(patch.object(recovery, "_boot_id", return_value="b" * 32))
         self.clock = self.enterContext(patch.object(recovery.time, "monotonic_ns", return_value=1))
         self.enterContext(patch.object(main_preview, "candidate", return_value=self.profile))
+        self.key_available = self.enterContext(patch.object(connections, "check_key_available"))
         self.enterContext(patch.object(main_preview, "inspect", return_value=main_preview.Host(
             {}, ("eth-test", None), {"lo": "loopback", "eth-test": "ether"}, False,
         )))
@@ -93,6 +94,14 @@ class MainVPNTests(unittest.TestCase):
         self.cancel.assert_called_once()
         self.assertFalse(self.state.exists())
         self.assertFalse(self.journal.exists())
+
+    def test_key_conflict_blocks_main_activation_before_recovery_or_firewall(self):
+        self.key_available.side_effect = BusyError("Private key is already active on another profile.")
+        with self.assertRaises(BusyError):
+            self.apply()
+        self.arm.assert_not_called()
+        self.firewall.assert_not_called()
+        self.assertFalse(self.state.exists())
 
     def test_fresh_automatic_uses_the_single_main_activation_transaction(self):
         config.write_json(config.SETTINGS_FILE, {"owner_uid": 1000, "public_access": "automatic"})

@@ -314,3 +314,8 @@ git archive --format=zip -o vpn-manager.zip HEAD docs/install.sh scripts src sys
 Unggah sebagai aset `vpn-manager.zip` ke draf GitHub Release bertag `vX.Y.Z`. Cocokkan digest SHA-256 GitHub dengan `sha256sum vpn-manager.zip` sebelum publikasi. Jangan mengganti aset rilis yang sudah tayang. Gunakan versi baru. SHA-256 memeriksa kesesuaian unduhan dengan metadata GitHub. Kepercayaan terhadap penerbit dan skrip awal tetap diperlukan.
 
 Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat dan mengganti curl hanya di namespace pengujian selama instalasi dan update. Sesudah rilis pertama, verifikasi URL Pages dan unduhan aset sebenarnya di Ubuntu terisolasi.
+
+## Tahap 6A
+
+- Unit memakai key uji untuk memeriksa impor otomatis, file tanpa key, pemilihan key tersimpan, input tersembunyi, pembatalan, JSON v1, deteksi berdasarkan public key klien, rename, dan referensi profil atau pemulihan. Uji kegagalan tulis memeriksa bahwa impor dan migrasi bisa dicoba ulang.
+- Workflow VPN integration memeriksa migrasi installer, izin root, pengulangan upgrade, port SOCKS5, autostart, VPN utama, Exclude dan Public Access. Lab kernel menguji penolakan key yang sama dari arah VPN utama dan profil tambahan, dengan snapshot jaringan dan profil lain tetap aktif. Gunakan bukti boot Tahap 5C untuk jalur boot dan pemulihan yang sama. [Bukti Tahap 5C](IMPLEMENTATION_PLAN.md#5c--balasan-publik-otomatis)

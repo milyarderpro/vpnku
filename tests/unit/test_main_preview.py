@@ -13,6 +13,7 @@ from test_profiles import wireguard_fixture
 from vpn_manager import admin, cli, config
 from vpn_manager.linux import commands, inspection, main_guard, main_network, namespace, systemd
 from vpn_manager.services.profiles import ProfileStore
+from vpn_manager.wg_config import parse_wireguard
 
 RULES = [
     {"priority": 0, "src": "all", "table": "local", "protocol": "kernel"},
@@ -219,7 +220,8 @@ class MainPreviewTests(unittest.TestCase):
         source = wireguard_fixture(3, endpoint="198.51.100.10:51820")
         source = source.replace(b"Address =", b"Address = fd42::2/128,")
         source = source.replace(b"AllowedIPs =", b"AllowedIPs = ::/0,")
-        self.store.add("dual-stack", source, "", None)
+        config_text = parse_wireguard(source).without_private_key()
+        self.store.add("dual-stack", config_text.encode(), "", None, stored_key="primary")
         result = self.run_cli(profile="dual-stack")
         self.assertEqual(result["impact"]["ipv6"], "Use tunnel IPv6")
 
@@ -384,7 +386,9 @@ class MainPreviewTests(unittest.TestCase):
         self.assertNotIn("private diagnostic", json.dumps(result))
 
     def test_hostname_is_reported_without_resolving_it(self):
-        self.store.add("hostname", wireguard_fixture(3, endpoint="server.example:51820"), "", None)
+        source = wireguard_fixture(3, endpoint="server.example:51820")
+        config_text = parse_wireguard(source).without_private_key()
+        self.store.add("hostname", config_text.encode(), "", None, stored_key="primary")
         result = self.run_cli(profile="hostname")
         self.assertEqual(result["checks"]["endpoint"], "hostname")
         self.assertTrue(all(call.args[0] != list(ENDPOINT) for call in self.commands.call_args_list))
