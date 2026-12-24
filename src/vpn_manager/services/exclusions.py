@@ -461,4 +461,7 @@ def _change(
         verify(snapshot)
         return report
 
-    return recovery.start_network({"direct": snapshot}, apply, confirm=expanding)
+    return recovery.start_network(
+        {"direct": snapshot}, apply, confirm=expanding,
+        include_deadline=getattr(options, "menu_role", None) == "exclude",
+    )

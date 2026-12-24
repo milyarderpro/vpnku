@@ -114,6 +114,15 @@ def _assert_stopped(name: str) -> None:
         raise VpnError("Ruang jaringan profil masih ada.")
 
 
+def require_offline(name: str) -> None:
+    if requested(name):
+        raise BusyError("Disconnect the profile before deleting it.")
+    try:
+        _assert_stopped(name)
+    except VpnError:
+        raise BusyError("Cannot verify that the profile is offline. Refresh the dashboard.") from None
+
+
 def _stop_for_replacement(name: str) -> None:
     # Keep the request markers through both replacement and rollback.
     systemd.change_services("stop", *proxy.proxy_units(name), network_unit(name))

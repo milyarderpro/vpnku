@@ -28,6 +28,7 @@ vpn status --host-ip
 
 | Kebutuhan | Perintah |
 |---|---|
+| Kelola VPN lewat menu interaktif | `vpn menu` · [Instalasi Gum](docs/QUICK_START.md#menu-interaktif) |
 | Lihat profil dan proxy | `vpn list` · `vpn proxy list` |
 | Sambungkan atau putuskan proxy | `vpn up vpn01` · `vpn down vpn01` |
 | Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
@@ -56,6 +57,7 @@ vpn-manager/
 ├── pyproject.toml                  # Paket Python dan perintah vpn
 ├── src/vpn_manager/
 │   ├── cli.py, arguments.py        # Perintah, teks dan JSON
+│   ├── menu*.py                    # Menu Gum opsional
 │   ├── output.py, messages.py      # Tampilan Rich dan pesan terminal
 │   ├── admin.py, worker.py         # Operasi admin dan proses layanan
 │   ├── config.py, wg_config.py     # Penyimpanan dan validasi WireGuard

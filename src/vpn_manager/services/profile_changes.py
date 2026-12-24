@@ -15,6 +15,10 @@ from vpn_manager.services.profiles import Profile, ProfileStore, validate_label
 from vpn_manager.wg_config import WireGuardConfig, parse_wireguard
 
 
+class KeyChoiceRequired(InputError):
+    """The replacement file and the profile contain different keys."""
+
+
 def _summary(profile: Profile, key: PrivateKey) -> dict[str, Any]:
     settings = profile.wireguard
     return {
@@ -63,7 +67,9 @@ def change(
     else:
         key, _ = store.keys.prepare(settings.private_key, previous.name, automatic_name=True)
         if key.public_key != current.public_key and key_source != "file":
-            raise InputError("The file uses a different private key. Choose --keep-key, --use-file-key or --key NAME.")
+            raise KeyChoiceRequired(
+                "The file uses a different private key. Choose --keep-key, --use-file-key or --key NAME."
+            )
 
     candidate = replace(
         previous, wireguard=replace(settings, private_key=key.value), key_id=key.public_key,

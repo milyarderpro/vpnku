@@ -34,9 +34,14 @@
 
 Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional). Satu branch dan satu PR untuk 7A dan 7B.
 
-- [ ] **7A** · Beranda, koneksi, VPN utama termasuk pilihan Public Access, proxy dan autostart. Pakai kembali `restart`, `label` dan `delete` yang sudah tersedia.
-  - [ ] Perbaiki tampilan `vpn list` dan uji regresi untuk VPN utama aktif dan turun. Pada VPS, `vpnmain` tampil Offline meski `vpn status` memverifikasi koneksi. Gunakan status antarmuka VPN utama untuk kolom Tunnel tanpa pemeriksaan internet tambahan. Pertahankan `vpn list --json` dan ambil data beranda Gum dari status terstruktur.
-- [ ] **7B** · Import, Private keys, Exclude dan Diagnostics. Uji navigasi, batal, izin, kondisi sibuk dan JSON tanpa dialog dengan data tiruan. Pertahankan CLI mandiri.
+- [x] **7A** · Beranda, koneksi, detail, log, pergantian lokasi dan key tersimpan, label, hapus profil offline, VPN utama, Public Access, SOCKS5 dan autostart memakai operasi CLI yang sama. [Cara pakai](QUICK_START.md#menu-interaktif) · [Bukti uji](TESTING.md#tahap-7a--menu-gum)
+  - [x] `vpn list` memakai status antarmuka VPN utama untuk kolom Tunnel. Regresi mencakup link naik, link turun dan kontrak `vpn list --json`.
+- [x] **7B** · Menu harian lengkap. [Desain dan contoh layar](GUM.md) · [Bukti uji](TESTING.md#tahap-7b--import-private-keys-exclude-dan-diagnostics)
+  - [x] Import dengan pemilih file, saran profil dan port, key otomatis atau pilihan key. Batal sebelum Save tidak meninggalkan profil atau key baru. Save & Connect melaporkan hasil penyimpanan dan koneksi.
+  - [x] Private keys mendukung daftar, tambah, detail, ganti nama dan hapus. Input tersembunyi, duplikat terdeteksi, key yang dirujuk terlindungi dan key bernama Back bisa dipilih.
+  - [x] Exclude mendukung pencarian aplikasi, aturan IPv4 dan subnet serta perubahan aturan. Save dan Restore memakai ID serta tenggat pemulihan aktual.
+  - [x] Diagnostics menampilkan kesehatan VPN, IP publik, IP duplikat, dependensi, proxy dan log.
+  - [x] Uji navigasi, batal, izin, kondisi sibuk, input rahasia, pemulihan, JSON v1 tanpa dialog dan kelengkapan paket. Tambahkan bukti Gum di pseudo-terminal dan CI terisolasi.
 
 ## Tahap 8 · Penyempurnaan opsional
 

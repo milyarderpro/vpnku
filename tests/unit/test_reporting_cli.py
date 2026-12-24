@@ -5,12 +5,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
-from vpn_manager.linux import probes
+from vpn_manager.linux import main_guard, probes, systemd
 from vpn_manager.services import health
 from vpn_manager.services.profiles import ProfileStore
 
@@ -56,6 +57,32 @@ class ReportingCLITests(unittest.TestCase):
         output = json.loads(capture.getvalue())
         self.assertEqual(output["schema_version"], 1)
         return output, code
+
+    def test_list_uses_main_link_only_in_terminal_output(self):
+        self.profile("primary", 1, "8.8.8.8")
+        self.profile("extra", 2, None)
+        main = SimpleNamespace(profile="primary", token="mock-token")
+        with (patch.object(admin.main_vpn, "current", return_value=main) as current,
+              patch.object(main_guard, "index") as index,
+              patch.object(systemd, "service_state", return_value="inactive") as unit,
+              patch.object(admin.main_vpn, "status") as status):
+            payload, code = self.run_cli("list")
+            self.assertEqual(code, 0)
+            self.assertEqual(payload["profiles"], [p.public() for p in self.store.list()])
+            current.assert_not_called()
+            index.assert_not_called()
+            unit.assert_not_called()
+            for link, expected in ((7, "Active"), (None, "Offline")):
+                with self.subTest(link=link), contextlib.redirect_stdout(io.StringIO()) as output:
+                    index.reset_mock(return_value=True)
+                    index.return_value = link
+                    unit.reset_mock()
+                    self.assertEqual(cli.main(["list", "--no-color"]), 0)
+                    primary = next(line for line in output.getvalue().splitlines() if "primary" in line)
+                    self.assertIn(expected, primary)
+                    index.assert_called_once_with(main.token)
+                    unit.assert_called_once_with("vpn-manager@extra.service")
+            status.assert_not_called()
 
     @patch.object(probes, "host_public_ip", return_value="9.9.9.9")
     @patch.object(admin.main_vpn, "status")

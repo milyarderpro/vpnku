@@ -1,9 +1,10 @@
 import asyncio
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
 
-from vpn_manager.errors import VpnError
+from vpn_manager.errors import PermissionError, VpnError
 
 SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 SYSTEM_ENV = {"PATH": SYSTEM_PATH, "LC_ALL": "C", "LANG": "C"}
@@ -55,6 +56,22 @@ async def start_process(arguments: Sequence[str]) -> asyncio.subprocess.Process:
         path, *arguments[1:], env=SYSTEM_ENV,
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
+
+
+def run_terminal(
+    path: str, arguments: Sequence[str], *, timeout_seconds: float,
+    environment: dict[str, str], data: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Capture the widget's result while it renders directly to the owner's terminal."""
+    if os.geteuid() == 0:
+        raise PermissionError("Run vpn menu as the owner without sudo.")
+    try:
+        return subprocess.run(
+            [path, *arguments], input=data, stdout=subprocess.PIPE, text=True,
+            timeout=timeout_seconds, env=environment, check=False,
+        )
+    except OSError:
+        raise VpnError("Cannot run Gum. Check your installation.") from None
 
 
 def start_shortcut_monitor(launcher: str) -> None:

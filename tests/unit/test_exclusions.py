@@ -84,6 +84,20 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(exclusions.load().destinations(), ())
         self.assertFalse(exclusions.load().rules[0].enabled)
 
+    def test_menu_direct_deadline_matches_journal_without_changing_cli_json(self):
+        self.configure()
+        options = cli.parse_arguments(["exclude", "add", "ip", IP])
+        options.menu_role = "exclude"
+        report, code = cli._route(options, ["exclude", "add", "ip", IP])
+        self.assertEqual(code, 0)
+        pending = recovery._read_pending()
+        self.assertEqual(report["transaction_id"], pending.transaction_id)
+        self.assertEqual(report["deadline_ns"], pending.deadline_ns)
+        self.call("rollback " + pending.transaction_id)
+        cli_result = self.call("exclude add ip " + IP)
+        self.assertNotIn("deadline_ns", cli_result)
+        self.call("confirm " + cli_result["transaction_id"])
+
     def test_permanent_ids_and_display(self):
         self.call("exclude add app firefox")
         self.call("exclude add ip " + IP)

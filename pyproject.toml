@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vpn-manager"
-version = "1.0.0"
+dynamic = ["version"]
 description = "Isolated WireGuard profiles for Ubuntu"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,6 +16,9 @@ vpn = "vpn_manager.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = false
+
+[tool.setuptools.dynamic]
+version = {attr = "vpn_manager.__version__"}
 
 [tool.ruff]
 line-length = 100

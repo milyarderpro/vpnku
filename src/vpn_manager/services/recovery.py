@@ -196,7 +196,7 @@ def start_main(apply: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
 
 
 def start_network(changes: dict[str, Any], apply: Callable[[str], dict[str, Any]],
-                  *, confirm: bool = True) -> dict[str, Any]:
+                  *, confirm: bool = True, include_deadline: bool = False) -> dict[str, Any]:
     """Caller holds main_operation. Journal before any network mutation."""
     if _present(_marker()):
         raise BusyError("A recovery test marker exists. Review local recovery.")
@@ -213,7 +213,10 @@ def start_network(changes: dict[str, Any], apply: Callable[[str], dict[str, Any]
         _remove(_journal())
         systemd.cancel_recovery_timer(transaction.transaction_id)
         return report
-    return {"warning": EMERGENCY_WARNING, **report, **_pending_report(transaction)}
+    result = {"warning": EMERGENCY_WARNING, **report, **_pending_report(transaction)}
+    if include_deadline:
+        result["deadline_ns"] = transaction.deadline_ns
+    return result
 
 
 def _pending_for(transaction_id: str) -> Transaction:

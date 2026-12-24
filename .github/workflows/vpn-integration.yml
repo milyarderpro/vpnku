@@ -19,7 +19,7 @@ jobs:
         github.head_ref == 'codex/direct-chrome' || github.head_ref == 'codex/exclude-app' ||
         github.head_ref == 'codex/f08-xfce' || github.head_ref == 'codex/simple-install' ||
         github.head_ref == 'codex/public-admin-access' || github.head_ref == 'codex/automatic-public-access' ||
-        github.head_ref == 'codex/profile-key-management'))
+        github.head_ref == 'codex/profile-key-management' || github.head_ref == 'codex/gum-menu'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

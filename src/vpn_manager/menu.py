@@ -1,0 +1,267 @@
+"""Entry point and navigation for the optional interactive menu."""
+
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from rich.text import Text
+
+from vpn_manager import __version__
+from vpn_manager.arguments import PROFILE_CHANGES, parse_arguments
+from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
+from vpn_manager.menu_access import public_access
+from vpn_manager.menu_diagnostics import diagnostics
+from vpn_manager.menu_exclude import exclusions
+from vpn_manager.menu_import import import_profile
+from vpn_manager.menu_keys import private_keys
+from vpn_manager.menu_profile import (
+    autostart,
+    connection,
+    delete_profile,
+    edit_label,
+    profile_actions,
+    proxy_settings,
+    replacement,
+    report_error,
+)
+from vpn_manager.menu_terminal import Terminal
+from vpn_manager.menu_views import (
+    dashboard_rows,
+    dashboard_summary,
+    event_lines,
+    fields,
+    profile_details,
+    profile_summary,
+    state,
+    title,
+)
+from vpn_manager.messages import error_text
+from vpn_manager.output import Report
+
+ERRORS = {2: InputError, 3: PermissionError, 4: BusyError}
+Route = Callable[[Any, list[str]], tuple[Report, int]]
+Admin = Callable[[list[str], bytes | None], tuple[Report, int]]
+ReadConfig = Callable[[str], bytes]
+
+
+def _version() -> str:
+    try:
+        installed = Path(__file__).resolve().parents[1].joinpath("RELEASE").read_text().strip()
+        if installed.startswith("v"):
+            return installed
+    except OSError:
+        pass
+    return "v" + __version__
+
+
+class Menu:
+    def __init__(self, ui: Terminal, route: Route, admin: Admin, read_config: ReadConfig) -> None:
+        self.ui, self.route, self.admin = ui, route, admin
+        self.read_config = read_config
+        self.report: Report = {}
+        self.checked = ""
+        self.dirty = False
+        self.version = _version()
+        self.error = ""
+
+    def request(
+        self, *arguments: str, data: bytes | None = None, result_key: str | None = None,
+    ) -> Report:
+        args = list(arguments)
+        if args[0] == "menu-data" or data is not None:
+            report, code = self.admin(args, data)
+        else:
+            options = parse_arguments(args)
+            if options.command in PROFILE_CHANGES:
+                options.menu_role = "profile"
+            elif options.command == "exclude":
+                options.menu_role = "exclude"
+            report, code = self.route(options, args)
+        if code == 1 and result_key is not None and result_key in report:
+            return report
+        if code and not (
+            report.get("requires_key_choice") or report.get("preview_state") == "blocked"
+        ):
+            if report.get("main_vpn"):
+                raise VpnError("Main VPN connection could not be verified. Check details and logs.")
+            raise ERRORS.get(code, VpnError)(report.get("message", "Check status and logs."))
+        return report
+
+    def change(self, *arguments: str, data: bytes | None = None) -> Report:
+        self.dirty = True
+        self.ui.draw(title("Applying change…"))
+        return self.request(*arguments, data=data)
+
+    def online_profiles(self) -> set[str]:
+        return {row["profile"] for row in self.report.get("profiles", [])
+                if row.get("is_connected", row["state"] == "healthy")}
+
+    def update(self) -> None:
+        self.ui.draw(title("Checking VPN status…"))
+        self.dirty = False
+        try:
+            report = self.request("status")
+            main = report.get("main_vpn")
+            report["public_access"] = (main["public_access"] if main else
+                                       self.request("public-access", "show")["public_access"])
+        except VpnError as error:
+            self.report = {}
+            self.error = error_text(str(error))
+            if error.exit_code == 3:
+                raise
+        else:
+            self.report = report
+            self.checked = datetime.now().strftime("%H:%M")
+            self.error = ""
+
+    def run(self) -> int:
+        self.update()
+        selected = ""
+        while True:
+            options = []
+            rows = []
+            header = ""
+            lines: list[object] = [title(f"VPN MANAGER {self.version}")]
+            if self.report:
+                lines[0] = title(f"VPN MANAGER {self.version}   ·   {self.checked}")
+                lines += [dashboard_summary(self.report, self.ui.console.width),
+                          Text(f"Public Access  {self.report['public_access'].capitalize()}"), ""]
+                header, rows = dashboard_rows(self.report, self.ui.console.width)
+                if not rows:
+                    lines.append("No profiles")
+                    header = ""
+                options.extend(rows)
+                if len(rows) > min(8, self.ui.console.height // 2):
+                    options.append((":search", "Search profiles"))
+                if not self.report.get("main_vpn"):
+                    if any(not row.get("proxy_port") and not row.get("replacement_pending")
+                           for row in self.report["profiles"]):
+                        options.append((":preview", "Preview Main VPN"))
+                    options.append((":access", "Public Access"))
+                options.extend([
+                    (":import", "Import profile"), (":keys", "Private keys"),
+                    (":exclude", "Exclude"), (":diagnostics", "Diagnostics"),
+                ])
+            elif self.error:
+                lines.append(Text(self.error, style="yellow"))
+            self.ui.draw(*lines)
+            target = self.ui.choose([*options, (":refresh", "Refresh"), (":exit", "Exit")],
+                                    selected=selected, hint="Esc Exit", header=header)
+            if target is None or target == ":exit":
+                return 0
+            if target == ":refresh":
+                self.update()
+                continue
+            if target == ":search":
+                self.ui.draw(title("SEARCH PROFILES"))
+                target = self.ui.choose(rows, search=True)
+                if target is None:
+                    continue
+            try:
+                if target == ":preview":
+                    self.preview_main()
+                elif target == ":access":
+                    public_access(self.ui, self.request, self.change)
+                elif target == ":import":
+                    import_profile(self.ui, self.request, self.change, self.read_config,
+                                   self.online_profiles())
+                elif target == ":keys":
+                    private_keys(self.ui, self.request, self.change, self.online_profiles())
+                elif target == ":exclude":
+                    exclusions(self.ui, self.request, self.change)
+                elif target == ":diagnostics":
+                    diagnostics(self.ui, self.request, self.report)
+                else:
+                    selected = target
+                    self.open_profile(target)
+            except VpnError as error:
+                report_error(self.ui, error)
+            if self.dirty:
+                self.update()
+
+    def preview_main(self) -> None:
+        rows = [row for row in self.report["profiles"]
+                if not row.get("proxy_port") and not row.get("replacement_pending")]
+        self.ui.draw(title("PREVIEW MAIN VPN"))
+        name = self.ui.choose([(row["profile"], row["profile"]) for row in rows] + [("", "Back")])
+        if name:
+            result = self.request("main", name, "--dry-run")
+            impact = {key.replace("_", " ").capitalize(): value for key, value in result["impact"].items()}
+            reasons = [Text(error_text(item["message"]), style="yellow") for item in result["reasons"]]
+            self.ui.page(f"MAIN VPN PREVIEW · {name}", fields(impact), *reasons,
+                         result["warning"], f"See the CLI guide before running vpn main {name} --apply.")
+
+    def open_profile(self, name: str) -> None:
+        selected = ""
+        while row := next((item for item in self.report.get("profiles", []) if item["profile"] == name), None):
+            main = self.report.get("main_vpn")
+            main = main if main and main["profile"] == name else None
+            role = "main" if main else "profile"
+            config = self.request("menu-data", role, "info", name)
+            while not self.dirty:
+                action = self.profile_choice(row, config, main, selected)
+                if not action or action == "back":
+                    return
+                selected = action
+                try:
+                    self.profile_action(action, row, config, main)
+                except VpnError as error:
+                    report_error(self.ui, error)
+            self.update()
+
+    def profile_choice(self, row: Report, config: Report, main: Report | None, selected: str) -> str | None:
+        name = f"MAIN VPN · {row['profile']}" if main else row["profile"]
+        if config.get("label"):
+            name += f" · {config['label']}"
+        label = state(main["connection"] if main else row["state"]).plain
+        extra = []
+        if main:
+            actions = ([("down", "Disconnect"), ("restart", "Restart")] if main["link_up"]
+                       else [("up", "Connect")])
+            actions.append(("access", "Public Access"))
+            if main["connection"] == "down" and main["protection"] == "active":
+                extra.append(Text("Internet blocked by the kill switch.", style="yellow"))
+        else:
+            actions = profile_actions(row)
+            if row.get("replacement_pending"):
+                extra.append(Text("Configuration recovery pending.", style="yellow"))
+        if not row.get("replacement_pending"):
+            actions.append(("autostart", "Autostart"))
+        self.ui.draw(title(f"{name}  ·  {label}"), profile_summary(row, config, main), *extra)
+        return self.ui.choose([*actions, ("details", "View details"), ("logs", "View logs"),
+                               ("back", "Back")], selected=selected)
+
+    def profile_action(self, action: str, row: Report, config: Report, main: Report | None) -> None:
+        name = row["profile"]
+        role = "main" if main else "profile"
+        if action in {"up", "down", "restart"}:
+            connection(self.ui, self.change, row, main, action)
+        elif action == "details":
+            self.ui.page(f"DETAILS · {name}", profile_summary(row, config, main),
+                         profile_details(row, config, main))
+        elif action == "logs":
+            logs = self.request("menu-data", role, "logs", name)
+            self.ui.page(f"RECENT LOGS · {name}", *event_lines(logs))
+        elif action == "access":
+            public_access(self.ui, self.request, self.change)
+        elif action == "autostart":
+            autostart(self.ui, self.change, name, role, config)
+        elif action == "proxy":
+            ports = {item["proxy_port"] for item in self.report["profiles"] if item.get("proxy_port")}
+            proxy_settings(self.ui, self.change, row, ports)
+        elif action == "delete":
+            delete_profile(self.ui, self.change, row)
+        elif action == "label":
+            edit_label(self.ui, self.change, {**row, "label": config["label"]})
+        elif action in {"location", "key"}:
+            replacement(self.ui, self.request, self.change, row, config, action, self.online_profiles())
+
+
+def run_menu(route: Route, admin: Admin, read_config: ReadConfig, *, no_color: bool) -> int:
+    ui = Terminal.open(no_color=no_color)
+    with ui.screen():
+        try:
+            return Menu(ui, route, admin, read_config).run()
+        except (KeyboardInterrupt, EOFError):
+            return 0
