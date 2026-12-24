@@ -547,7 +547,8 @@ def _public_admin_probe(store: ProfileStore) -> None:
                                        str(port), "--local", "10.0.2.1", "--interface", "eth-lab",
                                        "--source", source)
             assert code == 0, report
-            assert reachable(source) and not reachable(other)
+            assert reachable(source), "Approved reply did not return through the physical route"
+            assert not reachable(other), "Unapproved source reached the guest listener"
             assert recovery.restore_pending(report["transaction_id"])
             assert not reachable(source)
         finally:

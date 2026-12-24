@@ -63,6 +63,7 @@ HOOKS = {
     "bridge_post": ("nat", "postrouting", 95, "accept"),
     "dns_output": ("filter", "output", 99, "accept"),
     "public_admin_output": ("route", "output", -140, "accept"),
+    "public_admin_post": ("filter", "postrouting", 90, "accept"),
 }
 
 
@@ -171,8 +172,9 @@ def require_uplink_rp_filter(device: str) -> None:
         raise VpnError("Strict uplink reverse-path filtering is unsupported.")
 
 
-def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> list[str]:
+def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> dict[str, list[str]]:
     reroute = []
+    post = []
     tracked = f"ct mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
     marked = f"meta mark & {PUBLIC_ADMIN_MARK} == {PUBLIC_ADMIN_MARK}"
     for item in guard.public_admin:
@@ -183,14 +185,21 @@ def _public_admin_rules(guard: Guard, output: list[str], inbound: list[str]) -> 
             f'ct mark set ct mark | {PUBLIC_ADMIN_MARK} accept'
         )
         reply = (f"ip saddr {item.address} ip daddr {sources} tcp sport {item.port} "
+                 "tcp dport != { 53, 853, 5355 } "
                  f"ct direction reply ct state established {tracked}")
         reroute.append(f"{reply} meta mark set meta mark | {PUBLIC_ADMIN_MARK}")
-        output.append(f'oifname "{item.uplink}" {reply} {marked} accept')
+        output.append(f"{reply} {marked} accept")
+        # OUTPUT retains the original hook device after a route-chain reroute.
+        # Only POSTROUTING can verify the device on the final destination.
+        post.append(f'oifname "{item.uplink}" {reply} {marked} accept')
     if guard.track_public_admin:
         # A revoked connection must not move to the tunnel or to a Direct rule.
         inbound.append(f"{tracked} drop")
         output.append(f"{tracked} drop")
-    return reroute
+    if reroute:
+        post.append(f"{tracked} drop")
+        return {"public_admin_output": reroute, "public_admin_post": post}
+    return {}
 
 
 def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
@@ -205,7 +214,7 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
     # the main table still cannot send system DNS over the underlay.
     dns_output = ['oifname "lo" accept', f"{transport} accept"]
     inbound = ['iifname "lo" accept', 'ct direction reply ct mark & 0x40000000 == 0x40000000 accept']
-    reroute = _public_admin_rules(guard, output, inbound)
+    public_admin = _public_admin_rules(guard, output, inbound)
     forward = []
     nat = []
     for name, address in guard.app_links():
@@ -287,11 +296,8 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
         f"iifname {devices} udp sport 547 udp dport 546 accept",
         f"iifname {devices} ct direction reply drop",
     ))
-    rules = {"host_output": output, "host_input": inbound,
-             "bridge_forward": forward, "bridge_post": nat, "dns_output": dns_output}
-    if reroute:
-        rules["public_admin_output"] = reroute
-    return rules
+    return {"host_output": output, "host_input": inbound, "bridge_forward": forward,
+            "bridge_post": nat, "dns_output": dns_output, **public_admin}
 
 
 def _ownership(token: str) -> str:

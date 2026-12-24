@@ -106,7 +106,8 @@ class PublicAdminTests(unittest.TestCase):
                       rules["host_input"])
         self.assertIn(f"ct direction reply ct state established ct mark & {mark} == {mark}",
                       rules["public_admin_output"][0])
-        self.assertIn('oifname "eth0" ip saddr 10.1.2.9', rules["host_output"][2])
+        self.assertIn('oifname "eth0" ip saddr 10.1.2.9', rules["public_admin_post"][0])
+        self.assertIn("tcp dport != { 53, 853, 5355 }", rules["host_output"][2])
         self.assertNotIn(mark, " ".join(rules["dns_output"]))
         self.assertNotIn(mark, " ".join(rules["bridge_forward"]))
         self.assertNotIn("public_admin_output", main_guard._rules(self.state.guard, 5))

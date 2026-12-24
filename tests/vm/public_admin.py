@@ -55,6 +55,9 @@ def public_ssh(*, source: str = CLIENT, reachable: bool = True) -> None:
     result = subprocess.run([*PREFIX, *SSH_ARGS, "-b", source, f"ubuntu@{PUBLIC_IP}", "true"],
                             check=False, capture_output=True, text=True, timeout=10)
     if reachable:
+        if result.returncode:
+            print(ssh("ip -4 rule show; sudo nft list table inet vpn_manager_main || true; "
+                      f"sudo conntrack -L -p tcp --orig-src {CLIENT} || true"), flush=True)
         assert result.returncode == 0, result.stderr
     else:
         assert result.returncode == 255 and "timed out" in result.stderr, result.stderr
@@ -84,10 +87,13 @@ def baseline(stack: ExitStack) -> None:
         add table inet public_admin_evidence
         add counter inet public_admin_evidence public_syn
         add counter inet public_admin_evidence public_vpn_reply
+        add counter inet public_admin_evidence public_original_egress
         add chain inet public_admin_evidence public_in { type filter hook input priority 110; }
         add chain inet public_admin_evidence public_out { type filter hook output priority 110; }
+        add chain inet public_admin_evidence public_post { type filter hook postrouting priority 110; }
         add rule inet public_admin_evidence public_in ip saddr 198.51.100.2 tcp dport { 22, 3389 } counter name public_syn
         add rule inet public_admin_evidence public_out oifname vpmmain0 ip daddr 198.51.100.2 tcp sport { 22, 3389 } counter name public_vpn_reply
+        add rule inet public_admin_evidence public_post oifname != vpmmain0 ip daddr 198.51.100.2 ct direction original counter name public_original_egress
     """)
     applied = json.loads(ssh("vpn main primary --apply --json"))
     mesh_check(existing=True)
@@ -168,6 +174,9 @@ def internet(tap: socket.socket, phase: str, *, blocked: bool = False) -> None:
         assert ssh(probe) == "8.8.4.4"
     # The approved admin IP is also an ordinary outbound destination here.
     ssh(f"! ping -q -c 1 -W 1 {CLIENT}")
+    if phase != "boot with tunnel off":
+        counter = ssh("sudo nft -j list counter inet public_admin_evidence public_original_egress")
+        assert json.loads(counter)["nftables"][-1]["counter"]["packets"] == 0, counter
     no_leak(tap, f"DNS and ordinary traffic stay protected ({phase})")
 
 
