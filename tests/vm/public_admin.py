@@ -70,12 +70,13 @@ def scenarios(stack: ExitStack, tap: socket.socket) -> None:
     assert "via 10.0.2.2" in ssh(f"ip -4 route get {CLIENT} from 10.0.2.15")
     print("PASS provider DNAT and both guest listeners with main VPN off", flush=True)
     ssh("sudo nft -f -", b"""
-        add counter inet vpn_lab_external public_syn
-        add counter inet vpn_lab_external public_vpn_reply
-        add chain inet vpn_lab_external public_in { type filter hook input priority 110; }
-        add chain inet vpn_lab_external public_out { type filter hook output priority 110; }
-        add rule inet vpn_lab_external public_in ip saddr 198.51.100.2 tcp dport { 22, 3389 } counter name public_syn
-        add rule inet vpn_lab_external public_out oifname vpmmain0 ip daddr 198.51.100.2 tcp sport { 22, 3389 } counter name public_vpn_reply
+        add table inet public_admin_evidence
+        add counter inet public_admin_evidence public_syn
+        add counter inet public_admin_evidence public_vpn_reply
+        add chain inet public_admin_evidence public_in { type filter hook input priority 110; }
+        add chain inet public_admin_evidence public_out { type filter hook output priority 110; }
+        add rule inet public_admin_evidence public_in ip saddr 198.51.100.2 tcp dport { 22, 3389 } counter name public_syn
+        add rule inet public_admin_evidence public_out oifname vpmmain0 ip daddr 198.51.100.2 tcp sport { 22, 3389 } counter name public_vpn_reply
     """)
     applied = json.loads(ssh("vpn main primary --apply --json"))
     mesh_check(existing=True)
@@ -84,7 +85,7 @@ def scenarios(stack: ExitStack, tap: socket.socket) -> None:
     public_ssh(reachable=False)
     public_rdp(reachable=False)
     for name in ("public_syn", "public_vpn_reply"):
-        objects = json.loads(ssh(f"sudo nft -j list counter inet vpn_lab_external {name}"))["nftables"]
+        objects = json.loads(ssh(f"sudo nft -j list counter inet public_admin_evidence {name}"))["nftables"]
         assert objects[-1]["counter"]["packets"] > 0, objects
     print("PASS default-off regression: DNAT reaches guest and public replies leave via WireGuard",
           flush=True)
