@@ -268,6 +268,35 @@ Gunakan hanya VPS uji terpisah yang disetujui. Gunakan akun dan profil uji. Jang
 
 Catat commit, kondisi, hasil SSH, XRDP, perlindungan dan pemulihan. Centang hanya hasil yang terbukti di [plan](IMPLEMENTATION_PLAN.md). Aktivasi produksi memerlukan persetujuan terpisah.
 
+## Diagnosis baca-saja akses admin publik
+
+Cocokkan port publik ke port internal di panel provider. Jalankan blok ini dari sesi SSH yang sudah aman. Jika `tcpdump` tersedia, coba satu koneksi publik per layanan dari klien yang sedang diperiksa selama jendela pengamatan. Isi port lokal yang tertera di panel dan pakai `0` untuk layanan yang pemetaannya belum diketahui.
+
+```bash
+(
+    echo 'Listener SSH/XRDP'
+    sudo ss -H -lntp | awk '/sshd|xrdp/'
+    systemctl show ssh.socket -p Listen -p ActiveState
+    echo 'Rute IPv4 dan kebijakan firewall'
+    ip -4 route show table main default
+    ip -4 rule show
+    sudo nft list tables
+    sudo iptables -S INPUT
+    read -rp 'IPv4 sumber klien, atau Enter untuk lewati: ' client
+    if [[ $client =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then ip -4 route get "$client"; fi
+    command -v tcpdump >/dev/null || exit 0
+    read -rp 'Port lokal SSH dan XRDP (0 jika belum diketahui): ' ssh_port rdp_port
+    [[ $ssh_port =~ ^[0-9]{1,5}$ && $rdp_port =~ ^[0-9]{1,5}$ ]] || exit 0
+    (( 10#$ssh_port <= 65535 && 10#$rdp_port <= 65535 )) || exit 0
+    (( 10#$ssh_port || 10#$rdp_port )) || exit 0
+    echo 'Coba koneksi sekarang. Pengamatan berhenti setelah 25 detik.'
+    sudo timeout 25 tcpdump -ni any -p -c 12 -s 96 \
+        "ip and (tcp port $ssh_port or tcp port $rdp_port) and tcp[tcpflags] & tcp-syn != 0"
+)
+```
+
+Gunakan waktu percobaan untuk mengenali paket dari klien. SYN yang tidak terlihat pada uplink mengarahkan pemeriksaan ke pemetaan atau filter di hulu. Jika SYN terlihat, cocokkan alamat sumber, tujuan dan port dengan pemetaan, listener serta aturan input. SYN-ACK lewat `vpmmain0` menunjukkan jalur balasan mengikuti VPN. SYN-ACK keluar lewat uplink mengarahkan pemeriksaan ke NAT balik atau filter di hulu. Cukup catat port, arah, antarmuka dan hasil. Samarkan alamat publik di laporan.
+
 ## F08 · Salinan XFCE
 
 Pada basis 8c38108, uji lokal dengan HOME sementara dan aplikasi uji membuktikan bahwa `gio launch` tetap menjalankan perintah asli salinan Desktop setelah menu dialihkan. Setelah perubahan, 160 tes unit lulus dengan Python 3.12, termasuk tiga tes salinan. Tes ini memerlukan metadata kepemilikan sistem yang benar untuk `/usr/bin/true`.

@@ -510,6 +510,56 @@ def _assert_guarded(ports: list[int]) -> None:
         assert_echo(port, profile)
 
 
+def _public_admin_probe(store: ProfileStore) -> None:
+    """Exercise reply rerouting in the kernel before the real SSH/XRDP VM checks."""
+    public_ip, source, other = "198.51.100.1", "198.51.100.27", "198.51.100.28"
+    for address in (public_ip, source, other):
+        ip("-n", "underlay", "addr", "add", address + "/32", "dev", "lo")
+    with socketserver.ThreadingTCPServer(("10.0.2.1", 0), Echo) as server:
+        server.marker = b"admin"
+        port = server.server_address[1]
+        rules = f"""
+        table ip admin_nat_lab {{
+            chain outbound {{
+                type nat hook output priority dstnat; policy accept;
+                ip daddr {public_ip} tcp dport 38043 dnat to 10.0.2.1:{port}
+            }}
+        }}
+        """
+        commands.run(["ip", "netns", "exec", "underlay", "nft", "-f", "-"], data=rules.encode())
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def reachable(address: str) -> bool:
+            probe = ("import socket, sys; "
+                     "s = socket.create_connection((sys.argv[1], 38043), 1, (sys.argv[2], 0)); "
+                     "s.sendall(b'probe'); assert s.recv(64) == b'admin:probe'")
+            result = commands.run(["ip", "netns", "exec", "underlay", "python3", "-c", probe,
+                                   public_ip, address], check=False)
+            if result.returncode:
+                assert b"TimeoutError" in result.stderr, result.stderr.decode()
+            return result.returncode == 0
+
+        try:
+            assert not reachable(source)
+            with patch.object(main_network, "admin_listener", return_value=True):
+                report, code = run_cli(store, "public-admin", "enable", "ssh", "--apply", "--port",
+                                       str(port), "--local", "10.0.2.1", "--interface", "eth-lab",
+                                       "--source", source)
+            assert code == 0, report
+            assert reachable(source) and not reachable(other)
+            assert recovery.restore_pending(report["transaction_id"])
+            assert not reachable(source)
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+            commands.run(["ip", "netns", "exec", "underlay", "nft", "delete", "table", "ip",
+                          "admin_nat_lab"])
+            for address in (public_ip, source, other):
+                ip("-n", "underlay", "addr", "del", address + "/32", "dev", "lo")
+    print("PASS connection-marked admin replies through DNAT, source refusal and rollback.")
+
+
 def _assert_app_namespace(store: ProfileStore) -> None:
     # Only desktop launch is simulated. DNS and HTTPS must cross the real veth.
     name = "vpd0123456789ab"
@@ -728,6 +778,7 @@ def run_main_test(scratch: Path) -> None:
         assert code == 0, report
         _, code = run_cli(store, "confirm", report["transaction_id"])
         assert code == 0
+        _public_admin_probe(store)
         _assert_direct(store, ports, connected=True)
         _assert_path(MAIN_PROFILE, ports)
         with socket.create_connection((IP_CHECK_ADDRESS, ECHO_PORT), timeout=1) as old:
