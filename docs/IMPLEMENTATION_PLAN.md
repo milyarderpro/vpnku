@@ -114,3 +114,9 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 **Hanya pengguna** · AI tidak membuka, menjalankan, mengatur atau menguji 1Browser di PC maupun VPS. Berikan alamat proxy dan hasil CLI. Pengguna menguji browser bila perlu, tanpa menahan pekerjaan teknis lain.
 
 - [ ] Bukti tambahan untuk klaim isolasi browser meliputi DNS, WebRTC, IPv6, UDP/QUIC, sesi saat proxy atau tunnel mati terpisah, restart, ganti lokasi dan akses port dari perangkat lain. Lihat [panduan manual](TESTING.md#pengujian-manual-1browser-oleh-pengguna).
+
+## Distribusi CLI · F01 dan F15
+
+- [x] Tes unit lokal memeriksa digest, tipe rilis, path arsip, sintaks dan konfirmasi CLI.
+- [ ] Uji paket di VM Ubuntu, update, pencopotan dan regresi jaringan pada CI.
+- [ ] Verifikasi unduhan publik setelah rilis stabil pertama mengikuti [prosedur paket](TESTING.md#paket-rilis-stabil).
