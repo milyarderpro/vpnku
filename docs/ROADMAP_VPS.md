@@ -4,7 +4,7 @@
 
 - [x] Pembaruan `1d96e7b` → `5600948` selesai. Sebelum dan sesudah, VPN utama terverifikasi, perlindungan aktif, Public Access Automatic, 4/5 profil online, DNS OK untuk profil aktif, IP aktif tetap dan tanpa duplikat. vpn03 tetap offline. Setelah pembaruan SOCKS5 aktif pada 1081, 1082 dan 1084. Port 1083 offline sesuai status vpn03.
 - [ ] Pertahankan sesi awal dan cek login SSH baru lewat Tailscale.
-- [ ] Buka ulang `vpn menu`. Catat apakah membuka profil, Back/Esc, Diagnostics dan Private keys masih terasa lambat.
+- [x] Pemilik mencoba `vpn menu` pada `5600948` dan mengonfirmasi navigasi lebih sederhana, cepat dan nyaman sesuai harapan.
 
 **[Beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) terverifikasi di VPS.** Pemilik sudah membuka [menu interaktif](QUICK_START.md#menu-interaktif). Pemilih file menampilkan subfolder USA. Impor `sg-sng.conf` memakai private key dari file secara otomatis. Pemilik menyimpan `vpn03` dalam keadaan offline dengan referensi key tersendiri, lalu memilih **Connect**. Menu menampilkan Online, DNS OK dan `socks5://127.0.0.1:1083`.
 
