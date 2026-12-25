@@ -8,8 +8,8 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - [PR #22](https://github.com/milyarderpro/vpnku/pull/22) masuk main di `11ebca0`. Aturan handover berlaku lintas sesi.
 - **8C.2 selesai dan masuk main di `15ba6f3`.** [PR #23](https://github.com/milyarderpro/vpnku/pull/23) di `codex/profile-actions` berbasis `11ebca0`. Kode `6c92037` tanpa temuan penghambat. Implementer melaporkan 277 tes lokal lulus termasuk tujuh Gum/PTY. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu terpisah](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA kode. Setelah itu hanya catatan review. Boot dilewati.
 - **8C.3 masuk main di `5600948`** melalui [PR #24](https://github.com/milyarderpro/vpnku/pull/24), branch `codex/import-key-flow`. TL memeriksa delta R1 di `7670449` dan menjalankan dua regresi Gum/PTY terkait. Keduanya lulus. Implementer melaporkan 291 tes lokal termasuk 11 Gum. [Ruff R1](https://github.com/milyarderpro/vpnku/actions/runs/51746466181) lulus pada SHA kode. [Integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51745187610) di `9b468c7` tetap berlaku karena R1 hanya mengubah navigasi Gum, tes dan dokumen.
-- **Berikutnya** · Main lokal dan GitHub sudah sinkron di `56009484f6cb79baa944018b62b16c43e1649b9c`. Kode hasil merge cocok dengan kandidat. Pemilik menyetujui merge dan persiapan saja. Tunggu hasil pemasangan manual dari akun admin lewat SSH Tailscale. Lanjutkan catatan di branch `codex/vps-8c` hingga verifikasi selesai.
-- **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1–3 belum dikonfirmasi terpasang. [Status pembaruan](docs/ROADMAP_VPS.md).
+- **VPS diperbarui pemilik** dari `1d96e7b` ke `5600948` untuk 8C.1–3. Installer selesai. Status profil dan IP aktif tetap sama. [Ringkasan verifikasi](docs/ROADMAP_VPS.md).
+- **Berikutnya** · Tunggu hasil login SSH baru dan respons menu dari pemilik. Lanjutkan [PR dokumentasi #25](https://github.com/milyarderpro/vpnku/pull/25) di `codex/vps-8c`. Tidak perlu mengulang instalasi atau tes jaringan.
 
 ## Pembagian kerja
 
@@ -30,7 +30,7 @@ Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Gant
 
 ## Cakupan 8C.3
 
-Review & Save menjadi satu layar dengan fokus awal Cancel. Profil dan key baru hanya disimpan saat Save atau Save & Connect. Rename pada pemilih key mengganti nama key tersimpan dan mengembalikan fokus untuk meneruskan impor. Esc kembali ke langkah asal. Jalur admin, kontrak CLI/JSON, dan aturan satu profil aktif per key memakai validasi yang sama. Pengujian kecepatan dan kapasitas di VPS tetap menunggu deployment yang disetujui.
+Review & Save menjadi satu layar dengan fokus awal Cancel. Profil dan key baru hanya disimpan saat Save atau Save & Connect. Rename pada pemilih key mengganti nama key tersimpan dan mengembalikan fokus untuk meneruskan impor. Esc kembali ke langkah asal. Jalur admin, kontrak CLI/JSON, dan aturan satu profil aktif per key memakai validasi yang sama. Respons menu versi ini di VPS belum dikonfirmasi.
 
 ## Revisi 8C.3 · R1
 
@@ -38,6 +38,6 @@ Pada Gum 0.17.0 di PTY dengan 15 file simulasi, `filter --strict --value=demo-fi
 
 ## VPS
 
-Ubuntu 24.04 XFCE, VPN utama dengan kill switch dan profil SOCKS5 localhost berport unik. Sasaran sekitar 10 aktif lalu puluhan tanpa batas aplikasi arbitrer. Catatan lama menunjukkan vpnmain dan vpn01–04 online, vpn05 offline, port 1081–1085. VPS pernah tidak terjangkau lewat SSH publik, Tailscale dan konsol provider lalu pulih. Penyebab belum diketahui.
+Ubuntu 24.04 XFCE, VPN utama dengan kill switch dan profil SOCKS5 localhost berport unik. Sasaran sekitar 10 aktif lalu puluhan tanpa batas aplikasi arbitrer. Setelah pemasangan, vpnmain, vpn01, vpn02 dan vpn04 online. vpn03 sudah offline sebelum pembaruan. VPS pernah tidak terjangkau lewat SSH publik, Tailscale dan konsol provider lalu pulih. Penyebab belum diketahui.
 
-Sebelum deployment yang disetujui, cek SHA, Git bersih, akses cadangan, konfigurasi dan pemulihan. Pertahankan SSH, Tailscale, XRDP, kill switch, profil, key dan port. Setelah pemasangan, cek status, DNS, IP, proxy dan akses admin. Minta pemilik mengamati waktu Enter hingga kursor siap untuk profil pertama dan ulang, Back/Esc, Diagnostics dan Private keys. Jangan reboot atau mengubah rute untuk tes. Pemilik menangani 1Browser.
+Pertahankan sesi awal saat membuka SSH baru lewat Tailscale. Cek respons menu tanpa mengubah koneksi. Jangan reboot atau mengubah rute untuk tes. Pemilik menangani 1Browser.
