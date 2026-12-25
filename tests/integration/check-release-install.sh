@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run only on a disposable GitHub-hosted Ubuntu runner inside unshare --net --mount.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Release check failed at line %s.\n" "$LINENO" >&2' ERR
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $EUID == 0 ]]
 [[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
 [[ $(readlink /proc/self/ns/mnt) != "$(readlink /proc/1/ns/mnt)" ]]
@@ -40,11 +41,20 @@ network_snapshot() {
     nft -s list ruleset
 }
 unit_snapshot() {
-    systemctl list-unit-files 'vpn-manager*' --no-legend --no-pager |
-        awk '$2 == "enabled" || $2 == "enabled-runtime" {print $1}'
-    systemctl list-units 'vpn-manager*' --state=active,activating --no-legend --no-pager
+    systemctl list-unit-files --no-legend --no-pager |
+        awk '$1 ~ /^vpn-manager/ && ($2 == "enabled" || $2 == "enabled-runtime") {print $1}'
+    systemctl list-units --state=active,activating --no-legend --no-pager |
+        awk '$1 ~ /^vpn-manager/'
 }
 install_stable() { as_owner bash -o pipefail -c 'curl -q -fsSL --proto =https https://milyarderpro.github.io/vpnku/install.sh | bash'; }
+profile_fixture() {
+    local private peer
+    private=$(wg genkey)
+    peer=$(wg genkey | wg pubkey)
+    printf '[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nDNS = 10.8.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 198.51.100.1:51820\n' \
+        "$private" "$peer" > "$1"
+    chown "$owner" "$1"
+}
 
 ip link set lo up
 ip link add uplink type veth peer name gateway
@@ -69,17 +79,14 @@ case "$scenario" in
         install_stable
         grep -qx v1.0.0 /usr/local/lib/vpn-manager/RELEASE
         umask 077
-        private=$(wg genkey)
-        peer=$(wg genkey | wg pubkey)
-        printf '[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nDNS = 10.8.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 198.51.100.1:51820\n' \
-            "$private" "$peer" > fixture.conf
-        chown "$owner" fixture.conf
-        vpn import "$PWD/fixture.conf" legacy --label 'Saved SOCKS5' --port 1081 --json >/dev/null
-        vpn import "$PWD/fixture.conf" primary --label 'Saved main VPN' --json >/dev/null
-        unset private peer
-        vpn exclude add ip 192.0.2.20 --json >/dev/null
-        vpn exclude add subnet 192.0.2.64/26 --json >/dev/null
-        vpn exclude disable 2 --json >/dev/null
+        profile_fixture legacy.conf
+        profile_fixture primary.conf
+        vpn import "$PWD/legacy.conf" legacy --label 'Saved SOCKS5' --port 1081 --json
+        vpn import "$PWD/primary.conf" primary --label 'Saved main VPN' --json
+        vpn exclude add ip 192.0.2.20 --json
+        vpn exclude add subnet 192.0.2.64/26 --json
+        vpn exclude add app chrome --json
+        vpn exclude disable 2 --json
         vpn exclude list --json > exclude-before
         # Use the old persisted main state format without activating a tunnel or starting a timer.
         /usr/bin/python3 -B - <<'PY'
@@ -119,17 +126,17 @@ from vpn_manager.services.main_vpn import require
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
 
-expected = parse_wireguard(Path("fixture.conf").read_bytes())
 store = ProfileStore()
 profiles = store.list()
 assert [(profile.name, profile.label, profile.port) for profile in profiles] == [
     ("legacy", "Saved SOCKS5", 1081), ("primary", "Saved main VPN", None),
 ]
-key, = store.keys.list()
-assert key.value == expected.private_key, "Migrated key changed"
+keys = {key.public_key: key for key in store.keys.list()}
+assert len(keys) == len(profiles) == len({profile.key_id for profile in profiles})
 for profile in profiles:
-    assert profile.key_id == key.public_key
-    assert profile.wireguard.private_key == expected.private_key
+    expected = parse_wireguard(Path(f"{profile.name}.conf").read_bytes())
+    assert keys[profile.key_id].value == expected.private_key, "Migrated key changed"
+    assert profile.wireguard.private_key == expected.private_key, "Profile key changed"
     assert profile.wireguard.endpoint_host == expected.endpoint_host
     path = store.directory / (profile.name + ".json")
     assert "PrivateKey" not in json.loads(path.read_text())["wireguard"]
