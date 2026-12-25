@@ -8,16 +8,27 @@ trap 'printf "Release check failed at line %s.\n" "$LINENO" >&2' ERR
 [[ ! -e /etc/vpn-manager && ! -e /usr/local/bin/vpn ]]
 scenario=$1
 owner=$2
-export VPN_RELEASE_FIXTURE=$3
-cd "$VPN_RELEASE_FIXTURE"
+tests_dir=$(realpath "$(dirname "$0")/../unit")
+private_gum=/usr/local/lib/vpn-manager/gum
+if command -v gum; then
+    echo "The installer test requires a runner without Gum." >&2
+    exit 1
+fi
+test ! -e "$private_gum"
+cd "$3"
 
-cat > fixture-curl <<'CURL'
-#!/bin/bash
+# Embed the fixture location because the installer crosses sudo's environment boundary.
+printf '#!/bin/bash\nfixture_dir=%q\n' "$PWD" > fixture-curl
+cat >> fixture-curl <<'CURL'
 case "${!#}" in
-    https://milyarderpro.github.io/vpnku/install.sh) cat "$VPN_RELEASE_FIXTURE/install.sh" ;;
-    https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$VPN_RELEASE_FIXTURE/release.json" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip) cat "$VPN_RELEASE_FIXTURE/legacy.zip" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$VPN_RELEASE_FIXTURE/vpn-manager.zip" ;;
+    https://milyarderpro.github.io/vpnku/install.sh) cat "$fixture_dir/install.sh" ;;
+    https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$fixture_dir/vpn-manager.zip" ;;
+    https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
+        [[ "${@: -3:1}" == --output ]] || exit 2
+        cat "$fixture_dir/$(cat "$fixture_dir/gum-asset")" > "${@: -2:1}" ;;
     *) exit 1 ;;
 esac
 CURL
@@ -26,6 +37,8 @@ mount --bind "$PWD/fixture-curl" /usr/bin/curl
 
 as_owner() { runuser -u "$owner" -- "$@"; }
 vpn() { as_owner /usr/local/bin/vpn "$@"; }
+candidate=v1.1.1
+printf 'gum.tar.gz\n' > gum-asset
 release() {
     local tag=$1 digest
     digest=$(sha256sum "$2" | cut -d' ' -f1)
@@ -54,6 +67,49 @@ profile_fixture() {
         "$private" "$peer" > "$1"
     chown "$owner" "$1"
 }
+assert_gum_status() {
+    vpn doctor --json | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert r["schema_version"] == 1 and r["missing_packages"] == [], r
+assert (r["gum"]["status"], r["gum"]["version"]) == (sys.argv[1], sys.argv[2] or None), r
+' "$1" "$2"
+}
+check_menu() {
+    as_owner env "PYTHONPATH=$tests_dir" EXPECT_MENU="$1" /usr/bin/python3 -B - <<'PY'
+import os
+from test_menu_pty import GumSession
+
+expect_menu = os.environ["EXPECT_MENU"] == "ready"
+with GumSession("""
+import os
+import subprocess
+
+assert os.geteuid()
+result = subprocess.run(["/usr/local/bin/vpn", "menu", "--no-color"])
+print(f"MENU_EXIT_{result.returncode}")
+""") as session:
+    if expect_menu:
+        session.expect(b"Private keys")
+        session.send(b"\x1b")
+        session.expect(b"MENU_EXIT_0")
+    else:
+        session.expect(b"Gum is required")
+        session.expect(b"MENU_EXIT_2")
+PY
+}
+assert_managed_gum() {
+    assert_gum_status ready 0.17.0
+    [[ "$(stat -c '%u:%g:%a' "$private_gum")" == 0:0:755 ]]
+    grep -Fq "  $private_gum" /var/lib/vpn-manager/installed.sha256
+    sha256sum --check --status /var/lib/vpn-manager/installed.sha256
+}
+uninstall() {
+    as_owner /bin/bash /usr/local/lib/vpn-manager/uninstall.sh
+    test ! -e "$private_gum"
+    test ! -e /usr/local/bin/vpn
+    test ! -e /var/lib/vpn-manager/installed.sha256
+}
 
 ip link set lo up
 ip link add uplink type veth peer name gateway
@@ -65,10 +121,79 @@ timeout 10s bash -c 'while ip -6 addr show tentative | grep -q tentative; do sle
 network_snapshot > network-before
 
 case "$scenario" in
+    gum-fresh|gum-upgrade)
+        unit_snapshot > units-before
+        if [[ $scenario == gum-fresh ]]; then
+            release "$candidate" vpn-manager.zip
+            install_stable
+            assert_managed_gum
+            check_menu ready
+            test -z "$(find /etc/vpn-manager/profiles -mindepth 1 -print -quit)"
+        else
+            unzip -p legacy.zip docs/install.sh > install.sh
+            release v1.1.0 legacy.zip
+            install_stable
+            cmp install.sh /usr/local/lib/vpn-manager/install.sh
+            vpn --version | grep -Fx 'VPN Manager v1.1.0'
+            vpn doctor --json | python3 -c 'import json, sys; assert "gum" not in json.load(sys.stdin)'
+            check_menu missing
+            echo "PASS published v1.1.0 reproduces the missing Gum regression."
+            umask 077
+            profile_fixture legacy.conf
+            vpn import "$PWD/legacy.conf" legacy --label 'Saved SOCKS5' --port 1081 --json
+            vpn autostart legacy on --json
+            unit_snapshot > units-before
+            config_files=(/etc/vpn-manager/settings.json /etc/vpn-manager/profiles/legacy.json
+                          /etc/vpn-manager/profiles/keys/*.key /var/lib/vpn-manager/vpm-legacy.autostart)
+            sha256sum "${config_files[@]}" > preserved.sha256
+            sha256sum /var/lib/vpn-manager/installed.sha256 > installed-before.sha256
+            umask 022
+
+            release "$candidate" vpn-manager.zip
+            printf 'bad Gum archive\n' > corrupt.tar.gz
+            for fault in unavailable corrupt.tar.gz; do
+                printf '%s\n' "$fault" > gum-asset
+                if vpn update > update-error 2>&1; then
+                    echo "Update unexpectedly succeeded for $fault." >&2
+                    exit 1
+                fi
+                if [[ $fault == unavailable ]]; then
+                    grep -F 'Gum download failed' update-error
+                else
+                    grep -F 'Gum SHA-256 did not match' update-error
+                fi
+                sha256sum --check --status preserved.sha256 installed-before.sha256
+                sha256sum --check --status /var/lib/vpn-manager/installed.sha256
+                vpn --version | grep -Fx 'VPN Manager v1.1.0'
+                test ! -e "$private_gum"
+                unit_snapshot | cmp units-before
+                network_snapshot | cmp network-before
+            done
+            echo "PASS failed download and corrupt Gum leave v1.1.0 intact."
+
+            printf 'gum.tar.gz\n' > gum-asset
+            vpn update
+            assert_managed_gum
+            check_menu ready
+            sha256sum --check --status preserved.sha256
+            echo "PASS vpn update from the published v1.1.0 without Gum."
+
+            # An old external binary must remain intact while the menu uses its fallback.
+            install -m 0755 gum-old /usr/local/bin/gum
+            sha256sum /usr/local/bin/gum > external.sha256
+        fi
+        printf 'unavailable\n' > gum-asset
+        sha256sum "$private_gum" > managed.sha256
+        vpn update
+        sha256sum --check --status managed.sha256
+        assert_managed_gum
+        check_menu ready
+        ;;
     fresh)
         unit_snapshot > units-before
-        release v1.1.0 vpn-manager.zip
+        release "$candidate" vpn-manager.zip
         install_stable
+        assert_managed_gum
         vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "automatic"'
         test ! -e /var/lib/vpn-manager/main.json
         test -z "$(find /etc/vpn-manager/profiles -mindepth 1 -print -quit)"
@@ -111,8 +236,9 @@ PY
         sha256sum "${config_files[@]}" > preserved.sha256
         umask 022
 
-        release v1.1.0 vpn-manager.zip
+        release "$candidate" vpn-manager.zip
         vpn update
+        assert_managed_gum
         sha256sum --check --status preserved.sha256
         /usr/bin/python3 -B - <<'PY'
 import json
@@ -157,14 +283,39 @@ with open("exclude-before") as original:
     *) exit 2 ;;
 esac
 
-grep -qx v1.1.0 /usr/local/lib/vpn-manager/RELEASE
-vpn --version | grep -Fx 'VPN Manager v1.1.0'
-vpn --json --version | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"schema_version": 1, "version": "1.1.0"}'
+grep -qx "$candidate" /usr/local/lib/vpn-manager/RELEASE
+vpn --version | grep -Fx "VPN Manager $candidate"
+vpn --json --version | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"schema_version": 1, "version": sys.argv[1]}' "${candidate#v}"
 sha256sum --check --status /var/lib/vpn-manager/installed.sha256
 systemd-analyze verify --man=no --generators=no /etc/systemd/system/vpn-manager*.{service,timer}
 unit_snapshot | cmp units-before
 network_snapshot | cmp network-before
-echo "PASS $scenario v1.1.0: verified release, installed files, systemd units and unchanged network."
+echo "PASS $scenario $candidate: verified release, installed files, systemd units and unchanged network."
 if [[ $scenario == upgrade ]]; then
     echo 'PASS preserved profiles, private key, SOCKS5 port, main VPN, autostart, Exclude and default-off Public Access after repeat upgrade.'
+fi
+if [[ $scenario == gum-fresh ]]; then
+    uninstall
+    install -m 0755 gum-current /usr/local/bin/gum
+    sha256sum /usr/local/bin/gum > external.sha256
+    # A compatible external Gum is reused even though its download URL is unavailable.
+    install_stable
+    test ! -e "$private_gum"
+    assert_gum_status ready 0.17.0
+    check_menu ready
+    uninstall
+    sha256sum --check --status external.sha256
+    echo "PASS reinstallation and uninstall, with both private and compatible external Gum."
+elif [[ $scenario == gum-upgrade ]]; then
+    sha256sum --check --status preserved.sha256 external.sha256
+    # Inspect the old version with the same detector used by doctor and menu.
+    as_owner /usr/bin/python3 -I -B -c '
+import sys
+sys.path.insert(0, "/usr/local/lib/vpn-manager")
+from vpn_manager.linux.gum import check_gum
+assert check_gum("/usr/local/bin/gum").status == "outdated"
+'
+    uninstall
+    sha256sum --check --status preserved.sha256 external.sha256
+    echo "PASS repeat upgrade and uninstall preserve profiles, key, port, autostart setting and external Gum."
 fi

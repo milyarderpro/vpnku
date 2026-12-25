@@ -4,6 +4,15 @@
 
 **Dasar pengembangan** · Tag [v1.0.0](https://github.com/milyarderpro/vpnku/tree/v1.0.0) berada di `00e516c`. Pemilik melaporkan update VPS berhasil. Gunakan satu PR per tahap dan bukti yang masih berlaku. Jangan mengulang CI tanpa perubahan terkait.
 
+## v1.1.1 · Gum pada instalasi dan pembaruan
+
+[F13–F14](PRD.md#f13f14--menu-gum-opsional) · [Panduan](QUICK_START.md#menu-interaktif) · [Bukti pengujian](TESTING.md#gum-pada-instalasi-dan-pembaruan-v111)
+
+- [x] Installer dalam ZIP memakai Gum 0.17+ yang kompatibel atau memasang salinan privat dengan SHA-256 terpatok untuk amd64 dan arm64. Manifest mencatat salinan yang dikelola agar bisa dicopot.
+- [x] Menu dan doctor memakai pemeriksaan versi yang sama sebagai pengguna biasa dengan batas waktu. CLI dan JSON v1 tetap tersedia tanpa Gum.
+- [x] Ubuntu 24.04 terisolasi membuktikan instalasi bersih, update dari paket publik v1.1.0 tanpa Gum, Gum kompatibel dan usang, penolakan unduhan gagal atau rusak, pemasangan ulang, uninstall dan menu pemilik lewat PTY. [GitHub Actions](https://github.com/milyarderpro/vpnku/actions/runs/51773441061)
+- [ ] Technical Lead memeriksa kandidat dan hasil CI. Publikasi dan pemasangan VPS menunggu keputusan pemilik.
+
 ## Tahap 5 · Akses admin publik
 
 **F16.** Di VM lab, DNAT meneruskan port publik 38043/43890 ke listener 22/3389. Kedua port dapat dicapai sebelum VPN aktif. Saat VPN aktif, paket masuk tetap sampai dan balasan menuju WireGuard. [Bukti diagnosis lab](https://github.com/milyarderpro/vpnku/actions/runs/51533778982/job/159266098755)

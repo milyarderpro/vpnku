@@ -701,7 +701,8 @@ class MenuCompatibilityTests(unittest.TestCase):
             Terminal.open(no_color=True)
         with (
             patch.object(os, "geteuid", return_value=1000),
-            patch("vpn_manager.menu_terminal.shutil.which", return_value=None) as which,
+            patch("vpn_manager.linux.gum.shutil.which", return_value=None) as which,
+            patch("vpn_manager.linux.gum.os.path.lexists", return_value=False),
         ):
             with patch("vpn_manager.menu_terminal.sys.stdin.isatty", return_value=False):
                 with self.assertRaisesRegex(InputError, "interactive terminal"):
@@ -712,7 +713,7 @@ class MenuCompatibilityTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(InputError, "Install Gum"):
                     Terminal.open(no_color=True)
-                which.assert_called_once_with("gum")
+                self.assertEqual(which.call_count, 2)
 
     def test_admin_revalidates_role_and_offline_delete(self):
         profile = SimpleNamespace(name="vpn01", replacement_pending=False)

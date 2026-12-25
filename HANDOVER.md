@@ -36,6 +36,12 @@ Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah.
 
 Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola scope, keputusan, review, GitHub, dokumentasi dan panduan VPS. Jangan mengambil alih implementasi tanpa permintaan baru. Bahasa Indonesia santai dan singkat, UI dan log Inggris. Satu PR per subtahap, perbaikan pada PR yang sama. Commit, push, PR dan pemeriksaan CI rutin sudah diizinkan. Verifikasi SHA remote. Merge, force push, deploy dan perubahan jaringan nyata memerlukan izin tersendiri. Pakai kembali bukti yang berlaku.
 
+## Kandidat v1.1.1 · Gum pada instalasi
+
+- Branch `codex/installer-gum` mulai dari `15dadf1`. Kasus Gum v1.1.0 berasal dari catatan PC pemilik di PR #28. Reproduksi Cloud dan matriks Ubuntu terisolasi dicatat di panduan pengujian. [Bukti pengujian](docs/TESTING.md#gum-pada-instalasi-dan-pembaruan-v111)
+- Installer dalam ZIP melayani Simple Installer dan `vpn update` dari bootstrap v1.1.0. Salinan privat Gum diverifikasi sebelum berkas aplikasi ditimpa. Menu dan doctor berbagi pemeriksaan versi. Kedua skenario installer lulus pada `4d4eb49`. Review Technical Lead dan keputusan rilis masih terbuka. [PR #29](https://github.com/milyarderpro/vpnku/pull/29) · [Checklist v1.1.1](docs/IMPLEMENTATION_PLAN.md#v111--gum-pada-instalasi-dan-pembaruan)
+- R1 menyelaraskan workflow **Release candidate** dengan v1.1.1. Skenario `fresh` dan migrasi paket publik v1.0.0 memverifikasi Gum resmi dan ZIP kandidat di Ubuntu terisolasi. Workflow menerima tambahan hanya dari PR #29 pada branch `codex/installer-gum` di repo ini. Artifact bernama `vpn-manager-v1.1.1-candidate`. [Hasil pemeriksaan PR](https://github.com/milyarderpro/vpnku/pull/29/checks)
+
 ## Bukti 8C.1
 
 - Label dan autostart biasa memperbarui metadata. Koneksi dan proxy memperbarui profil terkait. Refresh dan diagnosis kesehatan tetap lengkap. Pembaruan satu profil tidak memajukan waktu pemeriksaan global. Back/Esc serta daftar Diagnostics tanpa pemeriksaan jaringan tambahan.

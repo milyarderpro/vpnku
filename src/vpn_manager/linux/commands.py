@@ -69,6 +69,7 @@ def run_terminal(
     timeout_seconds: float,
     environment: dict[str, str],
     data: str | None = None,
+    quiet: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Capture the widget's result while it renders directly to the owner's terminal."""
     if os.geteuid() == 0:
@@ -78,6 +79,7 @@ def run_terminal(
             [path, *arguments],
             input=data,
             stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL if quiet else None,
             text=True,
             timeout=timeout_seconds,
             env=environment,

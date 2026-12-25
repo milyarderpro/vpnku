@@ -15,6 +15,7 @@ src/vpn_manager/linux/commands.py
 src/vpn_manager/linux/desktop_apps.py
 src/vpn_manager/linux/direct.py
 src/vpn_manager/linux/direct_exec.py
+src/vpn_manager/linux/gum.py
 src/vpn_manager/linux/inspection.py
 src/vpn_manager/linux/main_guard.py
 src/vpn_manager/linux/main_network.py

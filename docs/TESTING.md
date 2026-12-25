@@ -330,6 +330,14 @@ Untuk v1.1.0, workflow **Release candidate** membangun ZIP dari SHA kepala draft
 - Tes unit mencakup pilihan key, perubahan online dan offline, pembatalan, verifikasi rollback, dan perlindungan kedua referensi key selama pemulihan. Token konfirmasi diuji terhadap perubahan konfigurasi efektif sebelum atau sesudah pratinjau, termasuk DNS dan preshared key, serta perubahan status layanan.
 - Lab kernel pada workflow VPN integration memakai peer WireGuard dan proses SOCKS5 dengan key uji. Periksa perpindahan lokasi, pergantian key pada server yang sama, rollback, dan konflik dengan profil tetangga serta VPN utama. Pemicu layanan disimulasikan untuk menguji autostart dan reconnect di namespace. Hasil lab berlaku untuk WireGuard dengan peer uji dan belum membuktikan koneksi simultan Surfshark.
 
+## Gum pada instalasi dan pembaruan v1.1.1
+
+- Reproduksi Cloud memakai ZIP publik v1.1.0 dengan SHA-256 `ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866`. Pada checkout paket tanpa Gum di PATH, `vpn doctor --json` tidak memuat pemeriksaan Gum. Pemilik sudah mengonfirmasi kegagalan menu dan pemulihan setelah memasang Gum manual.
+- Tes unit memeriksa Gum siap, hilang, usang, keluaran invalid, timeout, fallback privat, penolakan eksekusi sebagai root, dan doctor JSON v1 tanpa Gum. Arsip resmi amd64 dan arm64 cocok dengan `checksums.txt` upstream dan berisi biner pada jalur yang diharapkan. Uji eksekusi arm64 belum dijalankan. [Rilis Gum v0.17.0](https://github.com/charmbracelet/gum/releases/tag/v0.17.0)
+- Cloud lulus 295 tes unit termasuk tes PTY dengan Gum resmi 0.17.0. `wg` dari paket Debian diekstrak ke workspace untuk tes key sintetis. Ruff lint dan format, sintaks Bash, pemeriksaan diff dan validasi 66 berkas ZIP lulus.
+- Kedua skenario `installer-gum` lulus pada `4d4eb49`. Instalasi bersih dan update memakai Ubuntu 24.04 amd64 GitHub-hosted dengan namespace jaringan dan mount privat. Bootstrap, ZIP v1.1.0 publik, installer kandidat, Gum resmi, systemd dan menu di PTY dijalankan sungguhan. Respons endpoint rilis, unduhan gagal dan arsip rusak memakai fixture lokal. Tes membuktikan manifest, profil, key sintetis, port, autostart, rute, DNS, firewall dan salinan Gum eksternal. [Hasil CI untuk kandidat](https://github.com/milyarderpro/vpnku/actions/runs/51773441061) · [Cek PR terbaru](https://github.com/milyarderpro/vpnku/pull/29/checks)
+- Uji boot dan uji perangkat pemilik berada di luar cakupan.
+
 ## Tahap 7A · Menu Gum
 
 - Tes unit memakai data tiruan untuk beranda sempit, posisi pilihan setelah kembali, pembatalan, kegagalan izin, kondisi sibuk, profil online dan offline, serta pencegahan hapus saat profil aktif. Tes kompatibilitas memeriksa JSON v1, penolakan root dan terminal noninteraktif, serta pesan saat Gum belum terpasang.

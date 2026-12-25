@@ -2,6 +2,7 @@
 # Keep the entire bootstrap in one block so a truncated pipe cannot start it.
 (
 set -euo pipefail
+owner_path="$PATH"
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 if (( EUID == 0 || $# != 0 )); then
     echo "Jalankan tanpa sudo dari akun pemilik, tanpa argumen." >&2
@@ -103,6 +104,6 @@ if (( ${#missing[@]} )); then
     sudo apt-get update
     sudo apt-get install --no-remove --no-install-recommends "${missing[@]}" </dev/tty
 fi
-/bin/bash scripts/install.sh
-/usr/local/bin/vpn doctor
+PATH="$owner_path" /bin/bash scripts/install.sh
+PATH="$owner_path" /usr/local/bin/vpn doctor
 )

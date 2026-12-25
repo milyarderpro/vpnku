@@ -391,7 +391,7 @@ Menu menggunakan [Gum](https://github.com/charmbracelet/gum) 0.17+ untuk pilihan
 
 - Integrasikan menu di [CLI](../src/vpn_manager/cli.py) dengan modul tampilan Python. Gunakan kembali jalur layanan dan [pemeriksaan admin](../src/vpn_manager/admin.py). Jangan menggandakan logika jaringan, menjalankan Gum sebagai root atau mengubah hak pemilik dan agen.
 - Gunakan data terstruktur dan ID asli, jangan mengurai tabel terminal atau menjalankan teks pilihan lewat shell. Pastikan tindakan masih sesuai dengan target ketika daftar berubah. Hormati kunci transaksi dan izin admin.
-- Gum hanya diperlukan untuk `vpn menu`. Jika Gum tidak ada atau terminal tidak interaktif, keluar dengan petunjuk CLI tanpa memasang program otomatis. Pertahankan perilaku `vpn` tanpa argumen, JSON v1 satu objek tanpa dialog, kode keluar 0–4 dan CLI mandiri.
+- Simple Installer dan `vpn update` mulai v1.1.1 menyiapkan Gum untuk menu. Pemeriksaan versi di `vpn menu` dan `vpn doctor` berjalan sebagai pengguna biasa. Menu membutuhkan terminal interaktif. CLI dan JSON v1 tetap mandiri dengan satu objek JSON per perintah dan kode keluar 0–4. [Cara memasang dan menjalankan](QUICK_START.md#menu-interaktif)
 - Tanpa daemon, database, API web atau pemantauan terus-menerus. Jangan membuka atau mengubah konfigurasi 1Browser.
 
 ### Kesiapan fungsi

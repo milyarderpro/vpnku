@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager.linux.commands import executable
+from vpn_manager.linux.gum import find_gum
 from vpn_manager.linux.inspection import dns_state, read_lines
 
 REQUIRED_PROGRAMS = {
@@ -68,7 +69,10 @@ def diagnose() -> dict[str, Any]:
     )
     ports = _occupied_ports()
     firewall = read_lines(["nft", "list", "tables"])
+    gum = find_gum()
     hints = []
+    if gum.hint:
+        hints.append(gum.hint)
     if missing:
         hints.append("Pasang paket yang kurang dengan sudo apt install " + " ".join(missing))
     if not wireguard:
@@ -82,6 +86,7 @@ def diagnose() -> dict[str, Any]:
     return {
         "os": release.get("PRETTY_NAME", "unknown"),
         "wireguard": "available" if wireguard else "unknown",
+        "gum": {"status": gum.status, "version": gum.version, "hint": gum.hint},
         "network_namespace": "detected" if namespace else "unknown",
         "missing_packages": missing,
         "ipv4": _route_summary("-4"),

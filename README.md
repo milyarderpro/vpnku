@@ -28,7 +28,7 @@ vpn status --host-ip
 
 | Kebutuhan | Perintah |
 |---|---|
-| Kelola VPN lewat menu interaktif | `vpn menu` · [Instalasi Gum](docs/QUICK_START.md#menu-interaktif) |
+| Kelola VPN lewat menu interaktif | `vpn menu` · [Panduan Gum](docs/QUICK_START.md#menu-interaktif) |
 | Lihat profil dan proxy | `vpn list` · `vpn proxy list` |
 | Sambungkan atau putuskan proxy | `vpn up vpn01` · `vpn down vpn01` |
 | Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
@@ -39,7 +39,7 @@ vpn status --host-ip
 
 **VPN utama** menggunakan profil terpisah tanpa port. Siapkan konsol pemulihan sebelum aktivasi. [Ikuti panduan VPN utama](https://milyarderpro.github.io/vpnku/#persiapan) · [Exclude aplikasi](https://milyarderpro.github.io/vpnku/#app) · [Pemulihan](https://milyarderpro.github.io/vpnku/#pulih)
 
-Mulai v1.1.0, menu interaktif membutuhkan Gum 0.17 atau lebih baru. CLI dan otomasi JSON tetap berjalan tanpa Gum. Jika sudah memakai source yang lebih baru dari rilis stabil, tunggu sampai versi yang sesuai tersedia sebelum menjalankan `vpn update`. [Catatan v1.1.0](docs/RELEASE_NOTES_V1.1.0.md)
+Mulai v1.1.1, Simple Installer dan `vpn update` menyiapkan Gum 0.17+ untuk menu di Ubuntu 24.04 amd64 dan arm64. CLI dan otomasi JSON tetap berjalan tanpa Gum. Jika sudah memakai source yang lebih baru dari rilis stabil, tunggu sampai versi yang sesuai tersedia sebelum menjalankan `vpn update`. [Panduan Gum](docs/QUICK_START.md#menu-interaktif)
 
 Untuk versi lama tanpa `vpn update`, jalankan perintah instalasi dari akun pemilik. [Sebelum uninstall](https://milyarderpro.github.io/vpnku/#uninstall), nonaktifkan aturan aplikasi dan lepas proteksi utama dari konsol. Pencopotan menghentikan proxy dan bisa mengembalikan IP asli.
 
