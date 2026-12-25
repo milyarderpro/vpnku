@@ -4,10 +4,10 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Codex lokal
 
-- Ambil alih sebagai Technical Lead dan Project Manager. Cek Git tanpa menimpa perubahan lokal. Ambil `origin/codex/verify-public-v111` dan `origin/main`. Baca AGENTS.md dan HANDOVER.md dari branch PR selama [PR #30](https://github.com/milyarderpro/vpnku/pull/30) masih terbuka. Sesudah merge, gunakan main.
+- Codex lokal sudah mengambil alih sebagai Technical Lead dan Project Manager. Pemilik menyetujui merge [PR #30](https://github.com/milyarderpro/vpnku/pull/30) ke `main`. Ruff dan verifikasi unduhan publik lulus di `e59d0bf`. Catatan ini disertakan dalam PR yang sama. Setelah merge, gunakan `main` sebagai acuan.
 - **Pemilik mengonfirmasi update v1.1.1 berhasil.** Perangkat yang diperbarui belum dirinci. Jangan mengasumsikan PC dan VPS keduanya sudah diperbarui. Tidak perlu mengulang instalasi, audit atau pengujian yang sudah valid.
 - [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) sudah terbit sebagai Latest dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) dan [verifikasi unduhan tanpa login](https://github.com/milyarderpro/vpnku/actions/runs/51785142253) lulus. Skrip Pages sesuai tag dan kedua aset cocok dengan digest.
-- **Tersisa** · PR #30 mencatat bukti pascarilis dan handover. Cek CI terakhir dan tunggu izin khusus sebelum merge jika belum diberikan. Tidak ada implementasi tertunda di Cloud. Tunggu arahan pemilik untuk pekerjaan baru. Perbarui file ini, commit dan push setiap progres penting dan sebelum token menipis. Jangan mengubah perangkat atau menjalankan 1Browser.
+- **Langkah berikutnya** · Tidak ada implementasi tertunda di Cloud. Setelah PR #30 masuk main, pekerjaan pascarilis v1.1.1 selesai. Pertahankan versi stabil dan tunggu arahan pemilik. Perbarui file ini, commit dan push setiap progres penting dan sebelum token menipis. Jangan mengubah perangkat atau menjalankan 1Browser.
 
 ## PC lokal · Simple Installer
 
