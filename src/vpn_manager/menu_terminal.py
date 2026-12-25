@@ -16,6 +16,7 @@ from rich.text import Text
 
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux.commands import run_terminal
+from vpn_manager.messages import error_text
 from vpn_manager.output import Report
 
 INSTALL_HINT = "Install Gum 0.17+ from https://github.com/charmbracelet/gum/releases."
@@ -26,6 +27,13 @@ Request = Callable[..., Report]
 
 def one_line(value: str) -> str:
     return "".join(char if char.isprintable() else " " for char in value)
+
+
+def report_error(ui: "Terminal", error: VpnError) -> None:
+    heading = {2: "Check input", 3: "Permission denied", 4: "VPN busy"}.get(
+        error.exit_code, "Operation failed"
+    )
+    ui.message(heading, Text(one_line(error_text(str(error))), style="yellow"))
 
 
 def remaining_seconds(deadline_ns: int) -> float:
@@ -100,6 +108,9 @@ class Terminal:
             self.console.print(Text(header, style="dim"))
         # Reserve rows for the widget's prompt and pagination. Options use stable IDs.
         height = max(2, min(12, self.console.height // 2, len(choices)))
+        selected_label = (
+            next((label for key, label in choices if key == selected), None) if selected else None
+        )
         if search:
             flags = [
                 "filter",
@@ -107,6 +118,7 @@ class Terminal:
                 f"--indicator.foreground={self.color}",
                 f"--match.foreground={self.color}",
                 "--placeholder=Search…",
+                f"--value={selected_label or ''}",
             ]
             data = None
         else:
@@ -117,7 +129,7 @@ class Terminal:
                 f"--cursor.foreground={self.color}",
                 f"--selected.foreground={self.color}",
             ]
-            data = next((label for key, label in choices if key == selected), None)
+            data = selected_label
         flags += [
             f"--height={height}",
             "--no-show-help",

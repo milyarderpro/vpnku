@@ -27,9 +27,8 @@ from vpn_manager.menu_profile import (
     profile_actions,
     proxy_settings,
     replacement,
-    report_error,
 )
-from vpn_manager.menu_terminal import Terminal
+from vpn_manager.menu_terminal import Terminal, report_error
 from vpn_manager.menu_views import (
     dashboard_rows,
     dashboard_summary,
@@ -364,11 +363,13 @@ class Menu:
                 elif target == ":access":
                     public_access(self.ui, self.request, self.change)
                 elif target == ":import":
+                    selected = target
                     import_profile(
                         self.ui, self.request, self.change, self.read_config, self.online_profiles()
                     )
                 elif target == ":keys":
-                    private_keys(self.ui, self.request, self.change, self.online_profiles())
+                    selected = target
+                    private_keys(self.ui, self.request, self.online_profiles())
                 elif target == ":exclude":
                     exclusions(self.ui, self.request, self.change)
                 elif target == ":diagnostics":

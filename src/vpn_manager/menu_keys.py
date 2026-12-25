@@ -1,6 +1,7 @@
 """Select, add and manage saved private keys without exposing their values."""
 
-from vpn_manager.menu_terminal import Choice, Request, Terminal
+from vpn_manager.errors import VpnError
+from vpn_manager.menu_terminal import Choice, Request, Terminal, report_error
 from vpn_manager.menu_views import fields, title
 from vpn_manager.output import Report
 from vpn_manager.services.private_keys import validate_name
@@ -27,36 +28,42 @@ def select_key(
     heading: str,
     current: str | None = None,
     allow_add: bool = True,
+    allow_rename: bool = False,
+    selected: str = "",
 ) -> tuple[str, Report | None]:
     keys = request("keys", "list")["keys"]
     choices = _key_choices(keys, online, current)
-    selected = next((key["public_key"] for key in keys if key["name"] == current), "")
+    if not selected:
+        selected = next((key["public_key"] for key in keys if key["name"] == current), "")
     ui.draw(title(heading), *(["No saved private keys"] if not keys else []))
     if allow_add:
         choices.append((":add", "+ Add private key"))
+    if allow_rename and keys:
+        choices.append((":rename", "Rename saved key"))
     choice = ui.choose([*choices, (":back", "Back")], selected=selected, search=len(keys) > 10)
-    if choice == ":add":
-        return "add", None
+    if choice in {":add", ":rename"}:
+        return choice[1:], None
     key = next((key for key in keys if key["public_key"] == choice), None)
     return ("saved", key) if key else ("back", None)
 
 
 def read_new_key(ui: Terminal) -> tuple[str, bytes] | None:
-    name = ui.input("New private key name")
-    if name is None:
-        return None
-    name = validate_name(name.strip())
-    value = ui.secret("WireGuard private key (hidden)")
-    if value is None:
-        return None
-    return name, (validate_private_key(value.strip()) + "\n").encode("ascii")
+    name = ""
+    while True:
+        entry = ui.input("New private key name", value=name)
+        if entry is None:
+            return None
+        name = validate_name(entry.strip())
+        value = ui.secret("WireGuard private key (hidden)")
+        if value is not None:
+            return name, (validate_private_key(value.strip()) + "\n").encode("ascii")
 
 
 def use_existing_key(ui: Terminal, key: Report) -> bool:
     return ui.confirm("Private key already saved", "Use existing key", key["name"])
 
 
-def add_key(ui: Terminal, request: Request, change: Request) -> Report | None:
+def add_key(ui: Terminal, request: Request) -> Report | None:
     entry = read_new_key(ui)
     if entry is None:
         return None
@@ -71,60 +78,85 @@ def add_key(ui: Terminal, request: Request, change: Request) -> Report | None:
         fields({"Name": key["name"], "Key ID": key["public_key"][:8]}),
     ):
         return None
-    result = change("keys", "add", name, data=data)
-    key = result["key"]
-    ui.message(
-        "Private key saved" if result["created"] else "Private key already saved", key["name"]
-    )
-    return key
+    return request("keys", "add", name, data=data)["key"]
 
 
-def private_keys(ui: Terminal, request: Request, change: Request, online: set[str]) -> None:
+def rename_key(ui: Terminal, request: Request, key: Report) -> Report | None:
+    name = key["name"]
+    value = ui.input("New private key name", value=name)
+    if value is None or (new_name := validate_name(value.strip())) == name:
+        return None
+    return request("menu-data", "key-manage", key["public_key"], "keys", "rename", name, new_name)[
+        "key"
+    ]
+
+
+def private_keys(ui: Terminal, request: Request, online: set[str]) -> None:
+    selected = ""
     while True:
-        action, key = select_key(ui, request, online, heading="PRIVATE KEYS")
+        action, key = select_key(ui, request, online, heading="PRIVATE KEYS", selected=selected)
         if action == "back":
             return
-        if action == "add":
-            add_key(ui, request, change)
-        elif key is not None:
-            _key_detail(ui, request, change, key, online)
+        try:
+            if action == "add":
+                selected = ":add"
+                if (key := add_key(ui, request)) is not None:
+                    selected = key["public_key"]
+            elif key is not None:
+                selected = key["public_key"]
+                if _key_detail(ui, request, key, online):
+                    selected = ":back"
+        except VpnError as error:
+            report_error(ui, error)
 
 
-def _key_detail(
-    ui: Terminal, request: Request, change: Request, key: Report, online: set[str]
-) -> None:
+def _key_detail(ui: Terminal, request: Request, key: Report, online: set[str]) -> bool:
     identity = key["public_key"]
     args = ("menu-data", "key-manage", identity, "keys")
     key = request(*args, "info", key["name"])["key"]
-    name = key["name"]
-    profiles = key["profiles"]
-    ui.draw(
-        title(f"PRIVATE KEY · {name}"),
-        fields(
-            {
-                "Key ID": identity[:8],
-                "Profiles": len(profiles),
-                "Active": len(online.intersection(profiles)),
-            }
-        ),
-        *(
-            f"{profile} · {'Online' if profile in online else 'Not verified online'}"
-            for profile in profiles
-        ),
-    )
-    options = [("rename", "Rename")]
-    if not profiles:
-        options.append(("delete", "Delete"))
-    else:
-        ui.console.print("Remove profile references before deleting this key.")
-    option = ui.choose([*options, ("back", "Back")])
-    if option == "rename":
-        value = ui.input("New private key name", value=name)
-        if value is not None and (new_name := validate_name(value.strip())) != name:
-            change(*args, "rename", name, new_name)
-            ui.message("Private key renamed", new_name)
-    elif option == "delete" and ui.confirm(
-        f"Delete private key {name}?", "Delete private key", fields({"Key ID": identity[:8]})
-    ):
-        change(*args, "delete", name)
-        ui.message("Private key deleted", name)
+    selected = ""
+    notice = ""
+    while True:
+        name = key["name"]
+        profiles = key["profiles"]
+        ui.draw(
+            title(f"PRIVATE KEY · {name}"),
+            fields(
+                {
+                    "Key ID": identity[:8],
+                    "Profiles": len(profiles),
+                    "Active": len(online.intersection(profiles)),
+                }
+            ),
+            *(
+                f"{profile} · {'Online' if profile in online else 'Not verified online'}"
+                for profile in profiles
+            ),
+            notice,
+        )
+        options = [("rename", "Rename")]
+        if not profiles:
+            options.append(("delete", "Delete"))
+        else:
+            ui.console.print("Remove profile references before deleting this key.")
+        option = ui.choose([*options, ("back", "Back")], selected=selected)
+        if option in {None, "back"}:
+            return False
+        selected = option
+        notice = ""
+        try:
+            if option == "rename":
+                if (renamed := rename_key(ui, request, key)) is not None:
+                    key = renamed
+                    notice = "Private key renamed"
+                    selected = "back"
+            elif ui.confirm(
+                f"Delete private key {name}?",
+                "Delete private key",
+                fields({"Key ID": identity[:8]}),
+            ):
+                request(*args, "delete", name)
+                ui.message("Private key deleted", name)
+                return True
+        except VpnError as error:
+            report_error(ui, error)

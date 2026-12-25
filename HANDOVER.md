@@ -7,7 +7,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - **8C.1 selesai.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) masuk main di `411eb6d`. Kandidat `b775d72394a0eb3f977f0fca3ab6a2c66cec4203` lulus review Cloud dan sudah diverifikasi masuk origin/main.
 - [PR #22](https://github.com/milyarderpro/vpnku/pull/22) masuk main di `11ebca0`. Aturan handover berlaku lintas sesi.
 - **8C.2 selesai dan masuk main di `15ba6f3`.** [PR #23](https://github.com/milyarderpro/vpnku/pull/23) di `codex/profile-actions` berbasis `11ebca0`. Kode `6c92037` tanpa temuan penghambat. Implementer melaporkan 277 tes lokal lulus termasuk tujuh Gum/PTY. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu terpisah](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA kode. Setelah itu hanya catatan review. Boot dilewati.
-- **8C.3 siap dikerjakan implementer lokal** di `codex/import-key-flow` dari `15ba6f3`. Lanjutkan PR yang sama. Baru handover dan checklist yang disiapkan. Izin merge #23 sudah dipakai. Belum ada izin merge 8C.3 atau deployment.
+- **Kandidat 8C.3 untuk review Technical Lead** ada di `codex/import-key-flow` dari `15ba6f3`. Semua perubahan memakai [draft PR #24](https://github.com/milyarderpro/vpnku/pull/24). Lihat SHA kandidat dan bukti CI di PR. [Checklist](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Bukti lokal](docs/TESTING.md#impor-dan-pengelolaan-key-tahap-8c3)
 - **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1 dan 8C.2 belum dipasang. Rencanakan satu pembaruan VPS setelah 8C.1–3 lulus review. Minta izin tersendiri sebelum deployment.
 
 ## Pembagian kerja
@@ -26,6 +26,10 @@ Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola sc
 [Checklist aktif](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
 
 Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Ganti lokasi atau key memakai preview dengan token dan membaca ulang satu profil setelah Apply. Pesan gagal dan konfirmasi tindakan berisiko tetap tersedia. Bukti 8C.1 dipakai kembali untuk benchmark. Boot dan verifikasi VPS menunggu cakupan rilis serta izin terpisah.
+
+## Cakupan 8C.3
+
+Review & Save menjadi satu layar dengan fokus awal Cancel. Profil dan key baru hanya disimpan saat Save atau Save & Connect. Rename pada pemilih key mengganti nama key tersimpan dan mengembalikan fokus untuk meneruskan impor. Esc kembali ke langkah asal. Jalur admin, kontrak CLI/JSON, dan aturan satu profil aktif per key memakai validasi yang sama. Pengujian kecepatan dan kapasitas di VPS tetap menunggu deployment yang disetujui.
 
 ## Prompt implementer lokal 8C.3
 

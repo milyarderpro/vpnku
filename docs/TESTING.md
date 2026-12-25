@@ -406,6 +406,13 @@ Regresi review PR #21 mengubah endpoint dan kunci dari sesi lain dengan port tet
 - 15 tes terarah penggantian profil dan tunggu lock lulus. Suite akhir lulus 277 tes tanpa skip. Ruff 0.17.8 dan `git diff --check` lulus. [CI branch 8C.2](https://github.com/milyarderpro/vpnku/actions?query=branch%3Acodex%2Fprofile-actions)
 - Bukti benchmark 8C.1 tetap dipakai. Uji boot dan pengujian di VPS atau 1Browser tidak dijalankan pada tahap ini.
 
+## Impor dan pengelolaan key Tahap 8C.3
+
+- 68 tes menu terarah lulus. Sepuluh tes Gum 0.17.0 memakai PTY dan backend simulasi. Regresi baru memeriksa satu Review & Save, fokus ke file dan folder sebelumnya, pilihan daftar panjang, serta Cancel setelah memasukkan key baru tanpa menampilkan atau menyimpannya.
+- Tes unit memeriksa edit nama/label/port, key dari file atau koleksi, konfirmasi key duplikat, dan Add/Rename dari konteks key dan impor. Nama atau port yang bentrok membuat Save tidak tersedia sampai diperbaiki. Save & Connect diuji saat sehat, saat key masih dipakai profil lain, dan saat koneksi belum terverifikasi. Profil tersimpan sekali pada ketiga kondisi.
+- 15 tes backend key lulus, termasuk pratinjau tanpa tulis, satu profil aktif per key, tolak hapus key yang masih dirujuk, rollback simpan, dan kontrak CLI/JSON. Suite akhir lulus 290 tes tanpa skip. Ruff 0.17.8 dan `git diff --check` lulus. [Draft PR #24 dan bukti CI](https://github.com/milyarderpro/vpnku/pull/24)
+- Bukti 8C.1–2 dipakai kembali. Uji boot, pengukuran di VPS dan 1Browser ditunda.
+
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 
 - Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.
