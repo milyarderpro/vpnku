@@ -12,11 +12,16 @@ from vpn_manager.messages import EVENTS
 from vpn_manager.output import EMPTY, Report, _dns, _reasons, _time
 
 STATUS = {
-    "healthy": ("Online", "green"), "verified": ("Online", "green"),
-    "inactive": ("Offline", "dim"), "down": ("Offline", "dim"),
-    "absent": ("Not configured", "dim"), "blocked": ("Blocked", "red"),
-    "degraded": ("Degraded", "yellow"), "connecting": ("Connecting", "yellow"),
-    "active": ("Active", "green"), "unverified": ("Unverified", "yellow"),
+    "healthy": ("Online", "green"),
+    "verified": ("Online", "green"),
+    "inactive": ("Offline", "dim"),
+    "down": ("Offline", "dim"),
+    "absent": ("Not configured", "dim"),
+    "blocked": ("Blocked", "red"),
+    "degraded": ("Degraded", "yellow"),
+    "connecting": ("Connecting", "yellow"),
+    "active": ("Active", "green"),
+    "unverified": ("Unverified", "yellow"),
     "pending": ("Recovery", "yellow"),
 }
 
@@ -35,8 +40,12 @@ def fields(values: dict[str, Any], other: dict[str, Any] | None = None) -> Table
     for pair, extra in pairs:
         cells = []
         for label, value in (pair, extra) if extra else (pair,):
-            cells += [Text(label, style="dim"), value if isinstance(value, Text)
-                      else Text(str(value) if value is not None and value != "" else EMPTY)]
+            cells += [
+                Text(label, style="dim"),
+                value
+                if isinstance(value, Text)
+                else Text(str(value) if value is not None and value != "" else EMPTY),
+            ]
         grid.add_row(*cells)
     return grid
 
@@ -74,7 +83,9 @@ def dashboard_rows(report: Report, width: int) -> tuple[str, list[tuple[str, str
         return ("  " if wide else " ").join(parts).rstrip()
 
     rows = []
-    for row in sorted(report["profiles"], key=lambda item: (item["profile"] != main, item["profile"])):
+    for row in sorted(
+        report["profiles"], key=lambda item: (item["profile"] != main, item["profile"])
+    ):
         name = row["profile"]
         label = state("pending" if row.get("replacement_pending") else row["state"]).plain
         if name == main:
@@ -82,8 +93,11 @@ def dashboard_rows(report: Report, width: int) -> tuple[str, list[tuple[str, str
         port = "MAIN" if name == main else str(row.get("proxy_port") or EMPTY)
         values = (name, row.get("label") or EMPTY, label, row.get("public_ip") or EMPTY, port)
         rows.append((name, layout(values if wide else (name, label, port))))
-    header = layout(("PROFILE", "LOCATION", "STATUS", "PUBLIC IP", "PORT")
-                    if wide else ("PROFILE", "STATUS", "PORT"))
+    header = layout(
+        ("PROFILE", "LOCATION", "STATUS", "PUBLIC IP", "PORT")
+        if wide
+        else ("PROFILE", "STATUS", "PORT")
+    )
     return "  " + header, rows
 
 
@@ -91,41 +105,59 @@ def profile_summary(row: Report, config: Report, main: Report | None) -> Table:
     common = {
         "Public IP": row.get("public_ip"),
         "DNS": _dns(row),
-        "Autostart": ("Enabled" if config["autostart_armed"]
-                      else "Unarmed" if config["autostart"] else "Disabled"),
+        "Autostart": (
+            "Enabled"
+            if config["autostart_armed"]
+            else "Unarmed"
+            if config["autostart"]
+            else "Disabled"
+        ),
         "Reconnect": config["reconnect"].capitalize(),
     }
     if main:
-        return fields({
-            "Connection": (Text("Verified", style="green") if main["connection"] == "verified"
-                           else state(main["connection"])),
-            "Protection": state(main["protection"]),
-            "Public Access": main["public_access"].capitalize(),
+        return fields(
+            {
+                "Connection": (
+                    Text("Verified", style="green")
+                    if main["connection"] == "verified"
+                    else state(main["connection"])
+                ),
+                "Protection": state(main["protection"]),
+                "Public Access": main["public_access"].capitalize(),
+                **common,
+            }
+        )
+    return fields(
+        {
+            "Endpoint": config.get("endpoint"),
+            "SOCKS5": row.get("proxy"),
+            "Private key": config.get("key_name"),
             **common,
-        })
-    return fields({"Endpoint": config.get("endpoint"), "SOCKS5": row.get("proxy"),
-                   "Private key": config.get("key_name"), **common})
+        }
+    )
 
 
 def profile_details(row: Report, config: Report, main: Report | None) -> Table:
-    return fields({
-        "Profile": row["profile"],
-        "Location": row.get("label"),
-        "Endpoint": config.get("endpoint"),
-        "Private key": config.get("key_name"),
-        "Link": row.get("tunnel_link"),
-        "Tunnel unit": row.get("tunnel_unit"),
-        "Public IP": row.get("public_ip"),
-        "Tunnel IP": row.get("tunnel_public_ip"),
-        "SOCKS5": row.get("proxy"),
-        "Proxy state": row.get("proxy_unit"),
-        "Proxy IP": row.get("proxy_public_ip"),
-        "DNS": (_dns(main) if main else _dns(row)),
-        "Reason": _reasons(row),
-        "Duplicate IP": ", ".join(row.get("duplicates", ())),
-        "Reconnect tries": config["reconnect_attempts"],
-        "Checked": _time(row.get("checked_at")),
-    })
+    return fields(
+        {
+            "Profile": row["profile"],
+            "Location": row.get("label"),
+            "Endpoint": config.get("endpoint"),
+            "Private key": config.get("key_name"),
+            "Link": row.get("tunnel_link"),
+            "Tunnel unit": row.get("tunnel_unit"),
+            "Public IP": row.get("public_ip"),
+            "Tunnel IP": row.get("tunnel_public_ip"),
+            "SOCKS5": row.get("proxy"),
+            "Proxy state": row.get("proxy_unit"),
+            "Proxy IP": row.get("proxy_public_ip"),
+            "DNS": (_dns(main) if main else _dns(row)),
+            "Reason": _reasons(row),
+            "Duplicate IP": ", ".join(row.get("duplicates", ())),
+            "Reconnect tries": config["reconnect_attempts"],
+            "Checked": _time(row.get("checked_at")),
+        }
+    )
 
 
 def event_lines(report: Report) -> list[Text]:

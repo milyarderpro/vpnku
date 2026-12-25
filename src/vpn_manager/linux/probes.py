@@ -38,8 +38,9 @@ def _lookup(prefix: list[str]) -> str | None:
     return None
 
 
-def public_ip(*, namespace: str | None = None, address: str | None = None,
-              port: int | None = None) -> str | None:
+def public_ip(
+    *, namespace: str | None = None, address: str | None = None, port: int | None = None
+) -> str | None:
     if namespace and address and port is None:
         prefix = ["ip", "netns", "exec", namespace]
         path = ["--resolve", f"{IP_CHECK_HOST}:443:{address}"]
@@ -56,18 +57,32 @@ def verify_direct(prefix: list[str]) -> None:
     address = _lookup(prefix)
     if not address:
         raise VpnError("Direct DNS unavailable. Check the uplink and forwarding firewall.")
-    if not _query_public_ip(prefix, [
-        "--noproxy", "*", "--resolve", f"{IP_CHECK_HOST}:443:{address}",
-    ]):
+    if not _query_public_ip(
+        prefix,
+        [
+            "--noproxy",
+            "*",
+            "--resolve",
+            f"{IP_CHECK_HOST}:443:{address}",
+        ],
+    ):
         raise VpnError("Direct HTTPS unavailable. Check forwarding and the IP check service.")
 
 
 def lookup_main_probe(device: str) -> str | None:
     # ResolveRecord already suppresses search domains. systemd 255 rejects NO_SEARCH here.
-    response = _read([
-        "resolvectl", "--cache=no", "--legend=no", "--protocol=dns",
-        f"--interface={device}", "--type=A", "query", IP_CHECK_HOST,
-    ])
+    response = _read(
+        [
+            "resolvectl",
+            "--cache=no",
+            "--legend=no",
+            "--protocol=dns",
+            f"--interface={device}",
+            "--type=A",
+            "query",
+            IP_CHECK_HOST,
+        ]
+    )
     for line in (response or b"").splitlines():
         fields = line.split()
         if b"A" in fields:
@@ -78,9 +93,17 @@ def lookup_main_probe(device: str) -> str | None:
 
 
 def main_public_ip(device: str, address: str) -> str | None:
-    return _query_public_ip([], [
-        "--noproxy", "*", "--interface", f"if!{device}", "--resolve", f"{IP_CHECK_HOST}:443:{address}",
-    ])
+    return _query_public_ip(
+        [],
+        [
+            "--noproxy",
+            "*",
+            "--interface",
+            f"if!{device}",
+            "--resolve",
+            f"{IP_CHECK_HOST}:443:{address}",
+        ],
+    )
 
 
 def host_public_ip() -> str | None:
@@ -89,11 +112,24 @@ def host_public_ip() -> str | None:
 
 
 def _query_public_ip(prefix: list[str], options: list[str]) -> str | None:
-    result = _read([
-        *prefix, "curl", "-q", "--ipv4", "--fail", "--silent", "--proto", "=https",
-        "--max-time", str(CHECK_TIMEOUT_SECONDS), "--max-filesize", "64",
-        *options, f"https://{IP_CHECK_HOST}/",
-    ])
+    result = _read(
+        [
+            *prefix,
+            "curl",
+            "-q",
+            "--ipv4",
+            "--fail",
+            "--silent",
+            "--proto",
+            "=https",
+            "--max-time",
+            str(CHECK_TIMEOUT_SECONDS),
+            "--max-filesize",
+            "64",
+            *options,
+            f"https://{IP_CHECK_HOST}/",
+        ]
+    )
     return _public_v4(result) if result else None
 
 
@@ -107,8 +143,9 @@ def last_handshake(name: str) -> int | None:
 
 
 def route_guard_present(name: str) -> bool:
-    output = _read(["ip", "netns", "exec", name, "nft", "-j",
-                    "list", "chain", "inet", "vpn_manager", "output"])
+    output = _read(
+        ["ip", "netns", "exec", name, "nft", "-j", "list", "chain", "inet", "vpn_manager", "output"]
+    )
     if not output:
         return False
     try:
@@ -118,8 +155,10 @@ def route_guard_present(name: str) -> bool:
     except (TypeError, KeyError, ValueError):
         return False
     expected = [
-        [{"match": {"op": "==", "left": {"meta": {"key": "oifname"}}, "right": device}},
-         {"accept": None}]
+        [
+            {"match": {"op": "==", "left": {"meta": {"key": "oifname"}}, "right": device}},
+            {"accept": None},
+        ]
         for device in ("lo", name)
     ]
     return (

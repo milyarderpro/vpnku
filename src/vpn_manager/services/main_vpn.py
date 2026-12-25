@@ -9,7 +9,14 @@ from typing import Any
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.linux import direct, main_guard, main_network, probes, systemd, wireguard
-from vpn_manager.services import automatic, connections, exclusions, main_preview, public_admin, recovery
+from vpn_manager.services import (
+    automatic,
+    connections,
+    exclusions,
+    main_preview,
+    public_admin,
+    recovery,
+)
 from vpn_manager.services.profiles import (
     Profile,
     ProfileStore,
@@ -45,14 +52,21 @@ def current() -> MainVPN | None:
             validate_profile_name(data["profile"]),
             data["token"],
             str(ip_address(data["endpoint"])),
-            exclusions.policy(main_guard.Guard(
-                tuple(guard["uplinks"]), tuple(tuple(entry) for entry in guard["local"]),
-                guard["tailscale"], guard["ipv6"],
-                public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
-                track_public_admin=guard.get("track_public_admin", False),
-                public_access_mode=guard.get("public_access_mode"),
-                public_bindings=tuple(tuple(binding) for binding in guard.get("public_bindings", ())),
-            ), exclusions.load()),
+            exclusions.policy(
+                main_guard.Guard(
+                    tuple(guard["uplinks"]),
+                    tuple(tuple(entry) for entry in guard["local"]),
+                    guard["tailscale"],
+                    guard["ipv6"],
+                    public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
+                    track_public_admin=guard.get("track_public_admin", False),
+                    public_access_mode=guard.get("public_access_mode"),
+                    public_bindings=tuple(
+                        tuple(binding) for binding in guard.get("public_bindings", ())
+                    ),
+                ),
+                exclusions.load(),
+            ),
         )
     except (KeyError, TypeError, ValueError, InputError):
         raise VpnError("Main VPN state is invalid. Check the local console.") from None
@@ -71,8 +85,10 @@ def require_unconfigured() -> None:
 
 
 def _use_profile(state: MainVPN, profile: Profile) -> None:
-    if profile.port is not None or profile.replacement_pending or (
-        state.guard.ipv6 != profile.wireguard.has_ipv6
+    if (
+        profile.port is not None
+        or profile.replacement_pending
+        or (state.guard.ipv6 != profile.wireguard.has_ipv6)
     ):
         raise VpnError("The configured main VPN profile has changed. Release protection first.")
     settings = profile.wireguard
@@ -132,8 +148,14 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         guard = main_preview.prepare_guard(profile, host)
         # Host DNS runs before the guard. Only the chosen numeric endpoint is used afterward.
         addresses = wireguard.endpoint_addresses(profile.wireguard.endpoint_host)
-        endpoint = next((address for address in addresses
-                         if main_network.endpoint_state(address, *host.uplinks) == "uplink"), None)
+        endpoint = next(
+            (
+                address
+                for address in addresses
+                if main_network.endpoint_state(address, *host.uplinks) == "uplink"
+            ),
+            None,
+        )
         if endpoint is None:
             raise VpnError("No WireGuard endpoint has a verified physical route.")
 
@@ -150,7 +172,10 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             report = _health(state, check_ip=True)
             if report["connection"] != "verified":
                 raise VpnError("Main VPN DNS or public IP is unverified. Activation rolled back.")
-            return {"main_vpn": report, "warning": main_preview.public_access_warning(guard.public_mode)}
+            return {
+                "main_vpn": report,
+                "warning": main_preview.public_access_warning(guard.public_mode),
+            }
 
         return recovery.start_main(activate)
 
@@ -227,8 +252,10 @@ def release() -> dict[str, Any]:
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
         state = require()
         restore(state.token)
-    return {"main_vpn": {"profile": state.profile, "protection": "released", "connection": "down"},
-            "warning": recovery.EMERGENCY_WARNING}
+    return {
+        "main_vpn": {"profile": state.profile, "protection": "released", "connection": "down"},
+        "warning": recovery.EMERGENCY_WARNING,
+    }
 
 
 def boot() -> bool:
@@ -241,7 +268,10 @@ def boot() -> bool:
         if reasons := main_preview.blockers({"firewall": firewall}):
             raise VpnError(reasons[0]["message"])
         main_guard.arm(
-            state.guard, state.token, main_guard.index(state.token), before_network=True,
+            state.guard,
+            state.token,
+            main_guard.index(state.token),
+            before_network=True,
         )
         systemd.queue_main_lan()
         return True

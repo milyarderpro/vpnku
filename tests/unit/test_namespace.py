@@ -24,16 +24,19 @@ class NamespaceTests(unittest.TestCase):
                 patch.object(namespace, "NETNS_DIR", netns),
                 patch.object(namespace.config, "RUNTIME_DIR", root),
             ):
+
                 def fake_ip(args, **_kwargs):
                     if args == ["ip", "netns", "add", name]:
                         (netns / name).touch()
+
                 run.side_effect = fake_ip
                 namespace.create_namespace(
                     name, parse_wireguard(wireguard_fixture()), "203.0.113.8:51820"
                 )
                 commands = [call.args[0] for call in run.call_args_list]
-                add_index = next(i for i, command in enumerate(commands)
-                                 if command[:3] == ["ip", "link", "add"])
+                add_index = next(
+                    i for i, command in enumerate(commands) if command[:3] == ["ip", "link", "add"]
+                )
                 move_index = commands.index(["ip", "link", "set", "dev", name, "netns", name])
                 nft_index = next(i for i, command in enumerate(commands) if "nft" in command)
                 route_index = next(i for i, command in enumerate(commands) if "route" in command)
@@ -56,6 +59,7 @@ class NamespaceTests(unittest.TestCase):
                 patch.object(namespace.config, "RUNTIME_DIR", root),
                 patch.object(namespace, "_remove_host_device") as remove_host,
             ):
+
                 def fake_ip(args, **_kwargs):
                     if args == ["ip", "netns", "add", name]:
                         (netns / name).touch()
@@ -63,6 +67,7 @@ class NamespaceTests(unittest.TestCase):
                         raise VpnError("test failure")
                     if args == ["ip", "netns", "delete", name]:
                         (netns / name).unlink()
+
                 run.side_effect = fake_ip
                 with self.assertRaises(VpnError):
                     namespace.create_namespace(

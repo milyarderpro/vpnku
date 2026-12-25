@@ -28,8 +28,11 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def parser() -> ArgumentParser:
-    main = ArgumentParser(prog="vpn", description="VPN Manager · WireGuard and SOCKS5",
-                          epilog="Installed CLI: vpn update | vpn uninstall (keeps profiles)")
+    main = ArgumentParser(
+        prog="vpn",
+        description="VPN Manager · WireGuard and SOCKS5",
+        epilog="Installed CLI: vpn update | vpn uninstall (keeps profiles)",
+    )
     main.add_argument("--json", action="store_true", help="Print JSON")
     main.add_argument("--verbose", action="store_true", help="Show details")
     main.add_argument("--no-color", action="store_true", help="Disable colors")
@@ -39,10 +42,13 @@ def parser() -> ArgumentParser:
     commands.add_parser("list", help="List profiles")
     status = commands.add_parser("status", help="Check connection health")
     status.add_argument(
-        "--host-ip", action="store_true",
+        "--host-ip",
+        action="store_true",
         help="Check host IPv4 via api.ipify.org",
     )
-    preview = commands.add_parser("main", help="Preview or activate the main VPN", allow_abbrev=False)
+    preview = commands.add_parser(
+        "main", help="Preview or activate the main VPN", allow_abbrev=False
+    )
     preview.add_argument("profile")
     mode = preview.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Preview without applying changes")
@@ -50,12 +56,16 @@ def parser() -> ArgumentParser:
     public_access = commands.add_parser("public-access", help="Manage the Public Access mode")
     access_actions = public_access.add_subparsers(dest="public_access_action", required=True)
     access_actions.add_parser("show", help="Show the current or saved mode")
-    set_mode = access_actions.add_parser("set", help="Change the Public Access mode", allow_abbrev=False)
+    set_mode = access_actions.add_parser(
+        "set", help="Change the Public Access mode", allow_abbrev=False
+    )
     set_mode.add_argument("mode", choices=PUBLIC_ACCESS_MODES)
     access_change = set_mode.add_mutually_exclusive_group(required=True)
     access_change.add_argument("--dry-run", action="store_true", help="Preview without changes")
     access_change.add_argument("--apply", action="store_true", help="Apply with automatic rollback")
-    public_admin = commands.add_parser("public-admin", help="Allow bounded public SSH or XRDP replies")
+    public_admin = commands.add_parser(
+        "public-admin", help="Allow bounded public SSH or XRDP replies"
+    )
     public_actions = public_admin.add_subparsers(dest="public_admin_action", required=True)
     public_actions.add_parser("list", help="Show both services and their saved grants")
     for action in ("enable", "disable"):
@@ -65,11 +75,17 @@ def parser() -> ArgumentParser:
             service.add_argument("--interface", required=True, help="Physical IPv4 uplink")
             service.add_argument("--local", required=True, help="Private IPv4 on the uplink")
             service.add_argument("--port", type=int, required=True, help="Local TCP listener port")
-            service.add_argument("--source", action="append", required=True,
-                                 help="Approved remote IPv4 or CIDR; repeat for more sources")
+            service.add_argument(
+                "--source",
+                action="append",
+                required=True,
+                help="Approved remote IPv4 or CIDR; repeat for more sources",
+            )
         service_mode = service.add_mutually_exclusive_group(required=True)
         service_mode.add_argument("--dry-run", action="store_true", help="Preview without changes")
-        service_mode.add_argument("--apply", action="store_true", help="Apply with automatic rollback")
+        service_mode.add_argument(
+            "--apply", action="store_true", help="Apply with automatic rollback"
+        )
     for name, help_text in PROFILE_COMMANDS.items():
         command = commands.add_parser(name, help=help_text)
         command.add_argument("profile")
@@ -78,22 +94,28 @@ def parser() -> ArgumentParser:
     autostart = commands.add_parser("autostart", help="Manage automatic boot connections")
     autostart.add_argument("profile")
     autostart.add_argument("setting", choices=("on", "off", "status"))
-    import_config = commands.add_parser("import", help="Import a WireGuard file", allow_abbrev=False)
+    import_config = commands.add_parser(
+        "import", help="Import a WireGuard file", allow_abbrev=False
+    )
     import_config.add_argument("file")
     import_config.add_argument("profile")
     import_config.add_argument("--label", default="")
     import_config.add_argument("--port")
     key_source = import_config.add_mutually_exclusive_group()
-    key_source.add_argument("--key", action="append", metavar="NAME",
-                            help="Use a saved key if the file has none")
-    key_source.add_argument("--new-key", action="append", metavar="NAME",
-                            help="Enter a new key if the file has none")
+    key_source.add_argument(
+        "--key", action="append", metavar="NAME", help="Use a saved key if the file has none"
+    )
+    key_source.add_argument(
+        "--new-key", action="append", metavar="NAME", help="Enter a new key if the file has none"
+    )
     keys = commands.add_parser("keys", help="Manage saved WireGuard private keys")
     key_actions = keys.add_subparsers(dest="key_action", required=True)
     key_actions.add_parser("list", help="List keys and their profile references")
     for action, help_text in (
-        ("add", "Save a key from hidden input"), ("info", "Show a key and its references"),
-        ("rename", "Rename a saved key"), ("delete", "Delete an unused key"),
+        ("add", "Save a key from hidden input"),
+        ("info", "Show a key and its references"),
+        ("rename", "Rename a saved key"),
+        ("delete", "Delete an unused key"),
     ):
         command = key_actions.add_parser(action, help=help_text)
         command.add_argument("name")
@@ -102,28 +124,41 @@ def parser() -> ArgumentParser:
     replace_config = commands.add_parser("replace", help="Replace a configuration")
     replace_config.add_argument("profile")
     replace_config.add_argument("file")
-    location = commands.add_parser("change-location", help="Change an additional profile's server",
-                                   allow_abbrev=False)
+    location = commands.add_parser(
+        "change-location", help="Change an additional profile's server", allow_abbrev=False
+    )
     location.add_argument("profile")
     location.add_argument("file")
     location.add_argument("--label", help="Update the profile label")
     location_key = location.add_mutually_exclusive_group()
-    location_key.add_argument("--keep-key", dest="key_source", action="store_const", const="current",
-                              help="Keep the profile's current private key")
-    location_key.add_argument("--use-file-key", dest="key_source", action="store_const", const="file",
-                              help="Use the private key in the new file")
+    location_key.add_argument(
+        "--keep-key",
+        dest="key_source",
+        action="store_const",
+        const="current",
+        help="Keep the profile's current private key",
+    )
+    location_key.add_argument(
+        "--use-file-key",
+        dest="key_source",
+        action="store_const",
+        const="file",
+        help="Use the private key in the new file",
+    )
     location_key.add_argument("--key", metavar="NAME", help="Use a saved private key")
-    change_key = commands.add_parser("change-key", help="Assign a saved key to an additional profile",
-                                     allow_abbrev=False)
+    change_key = commands.add_parser(
+        "change-key", help="Assign a saved key to an additional profile", allow_abbrev=False
+    )
     change_key.add_argument("profile")
     change_key.add_argument("key", metavar="KEY")
     for command in (location, change_key):
         mode = command.add_mutually_exclusive_group(required=True)
         mode.add_argument("--dry-run", action="store_true", help="Preview without changes")
         mode.add_argument("--apply", action="store_true", help="Apply with rollback on failure")
-        command.add_argument("--confirm", metavar="TOKEN", help="Confirm an online change from a preview")
-    for action, text in (("ip", "Show public IP"),
-                         ("ready", "Check readiness")):
+        command.add_argument(
+            "--confirm", metavar="TOKEN", help="Confirm an online change from a preview"
+        )
+    for action, text in (("ip", "Show public IP"), ("ready", "Check readiness")):
         check_profile = commands.add_parser(action, help=text)
         check_profile.add_argument("profile")
         if action == "ready":
@@ -162,7 +197,9 @@ def parser() -> ArgumentParser:
     warning = "Emergency recovery may restore the original public IP."
     recovery_commands.add_parser("emergency", help=warning, description=warning)
     release = recovery_commands.add_parser(
-        "release", help="Release confirmed main VPN protection", description=warning,
+        "release",
+        help="Release confirmed main VPN protection",
+        description=warning,
         allow_abbrev=False,
     )
     release.add_argument("--allow-direct", action="store_true", help=warning)
@@ -180,13 +217,19 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         options.new_key = options.new_key[0] if options.new_key else None
     if options.command == "main" and not (options.dry_run or options.apply):
         raise InputError("Use vpn main PROFILE --dry-run or --apply.")
-    if options.command in PROFILE_CHANGES and options.confirm is not None and (
-        not options.apply or len(options.confirm) != 16
-        or any(char not in "0123456789abcdef" for char in options.confirm)
+    if (
+        options.command in PROFILE_CHANGES
+        and options.confirm is not None
+        and (
+            not options.apply
+            or len(options.confirm) != 16
+            or any(char not in "0123456789abcdef" for char in options.confirm)
+        )
     ):
         raise InputError("Use --confirm TOKEN from the preview with --apply.")
     if (
-        options.command == "recovery" and options.recovery_action == "release"
+        options.command == "recovery"
+        and options.recovery_action == "release"
         and not options.allow_direct
     ):
         raise InputError("Releasing protection may expose your public IP. Use --allow-direct.")

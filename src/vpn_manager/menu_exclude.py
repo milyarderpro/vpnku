@@ -15,18 +15,31 @@ def exclusions(ui: Terminal, request: Request, change: Request) -> None:
         report = request("exclude", "list")
         rules = {str(rule["id"]): rule for rule in report["exclusions"]}
         ui.draw(title("EXCLUDE"), report["warning"], *(["No rules"] if not rules else []))
-        choices = [(identifier,
-                    f"{identifier}  {KINDS[rule['type']]}  {_target(rule, apps)}  "
-                    f"·  {_status(rule)}") for identifier, rule in rules.items()]
-        action = ui.choose([*choices, (":app", "+ Add application"), (":ip", "+ Add IP address"),
-                            (":subnet", "+ Add subnet"), (":back", "Back")],
-                           search=len(choices) > 10)
+        choices = [
+            (
+                identifier,
+                (f"{identifier}  {KINDS[rule['type']]}  {_target(rule, apps)}  ·  {_status(rule)}"),
+            )
+            for identifier, rule in rules.items()
+        ]
+        action = ui.choose(
+            [
+                *choices,
+                (":app", "+ Add application"),
+                (":ip", "+ Add IP address"),
+                (":subnet", "+ Add subnet"),
+                (":back", "Back"),
+            ],
+            search=len(choices) > 10,
+        )
         if action is None or action == ":back":
             return
         if action in rules:
             _rule_action(ui, request, change, rules[action], apps, report["warning"])
         else:
-            _add_rule(ui, request, change, action[1:], apps, list(rules.values()), report["warning"])
+            _add_rule(
+                ui, request, change, action[1:], apps, list(rules.values()), report["warning"]
+            )
 
 
 def _target(rule: Report, apps: dict[str, Report]) -> str:
@@ -56,11 +69,15 @@ def _app_choice(ui: Terminal, apps: dict[str, Report]) -> str | None:
 
 
 def _add_rule(
-    ui: Terminal, request: Request, change: Request, kind: str, apps: dict[str, Report],
-    rows: list[Report], warning: str,
+    ui: Terminal,
+    request: Request,
+    change: Request,
+    kind: str,
+    apps: dict[str, Report],
+    rows: list[Report],
+    warning: str,
 ) -> None:
-    target = (_app_choice(ui, apps) if kind == "app" else
-              ui.input(f"IPv4 {KINDS[kind].lower()}"))
+    target = _app_choice(ui, apps) if kind == "app" else ui.input(f"IPv4 {KINDS[kind].lower()}")
     if target is None:
         return
     target = target.strip()
@@ -73,15 +90,23 @@ def _add_rule(
     if kind == "subnet":
         network = rule.network()
         assert network is not None
-        values.update({"Range": f"{network.network_address} – {network.broadcast_address}",
-                       "Addresses": network.num_addresses})
+        values.update(
+            {
+                "Range": f"{network.network_address} – {network.broadcast_address}",
+                "Addresses": network.num_addresses,
+            }
+        )
     if ui.confirm("ADD DIRECT RULE", "Add", fields(values), warning):
         result = change("exclude", "add", kind, target)
         _result(ui, request, result, restart_app=kind == "app")
 
 
 def _rule_action(
-    ui: Terminal, request: Request, change: Request, rule: Report, apps: dict[str, Report],
+    ui: Terminal,
+    request: Request,
+    change: Request,
+    rule: Report,
+    apps: dict[str, Report],
     warning: str,
 ) -> None:
     toggle = "disable" if rule["enabled"] else "enable"
@@ -93,18 +118,35 @@ def _rule_action(
     action = ui.choose([(toggle, toggle.capitalize()), ("remove", "Remove"), ("back", "Back")])
     if action not in {toggle, "remove"}:
         return
-    notes = (["Save your work first. A running Direct application may close."]
-             if rule["type"] == "app" and rule["enabled"] else [])
-    if ui.confirm(f"{action.capitalize()} Direct rule {rule['id']}?", action.capitalize(),
-                  name, warning, *notes):
+    notes = (
+        ["Save your work first. A running Direct application may close."]
+        if rule["type"] == "app" and rule["enabled"]
+        else []
+    )
+    if ui.confirm(
+        f"{action.capitalize()} Direct rule {rule['id']}?",
+        action.capitalize(),
+        name,
+        warning,
+        *notes,
+    ):
         result = change("exclude", action, str(rule["id"]))
         _result(ui, request, result, restart_app=rule["type"] == "app" and action == "enable")
 
 
 def _result(ui: Terminal, request: Request, result: Report, *, restart_app: bool) -> None:
     if result.get("transaction_state") == "pending":
-        decide(ui, request, result, subject="Direct rules",
-               instructions="Check the affected connection before saving.")
+        decide(
+            ui,
+            request,
+            result,
+            subject="Direct rules",
+            instructions="Check the affected connection before saving.",
+        )
     else:
-        notes = ["Close existing processes, then reopen the app from the XFCE menu."] if restart_app else []
+        notes = (
+            ["Close existing processes, then reopen the app from the XFCE menu."]
+            if restart_app
+            else []
+        )
         ui.message("Direct rules saved", *notes)

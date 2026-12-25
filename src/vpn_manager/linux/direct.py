@@ -19,8 +19,8 @@ from vpn_manager.linux.commands import run
 LINK = "198.18.255.248/30"
 GATEWAY = "198.18.255.249"
 PEER = "198.18.255.250"
-APP_POOL = IPv4Network('198.19.240.0/20')
-APP_NAME = re.compile(r'vpd[0-3][0-9a-f]{11}')
+APP_POOL = IPv4Network("198.19.240.0/20")
+APP_NAME = re.compile(r"vpd[0-3][0-9a-f]{11}")
 NAME = re.compile(r"vpd[0-9a-f]{12}")
 UPLINK = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
 FORWARDING = Path("/proc/sys/net/ipv4/ip_forward")
@@ -49,34 +49,49 @@ def desktop(uid: int, environment: dict[str, str]) -> Desktop:
             directory = runtime.lstat()
             socket = (runtime / wayland).lstat()
             if (
-                directory.st_uid != uid or not stat.S_ISDIR(directory.st_mode)
+                directory.st_uid != uid
+                or not stat.S_ISDIR(directory.st_mode)
                 or directory.st_mode & 0o077
-                or socket.st_uid != uid or not stat.S_ISSOCK(socket.st_mode)
+                or socket.st_uid != uid
+                or not stat.S_ISSOCK(socket.st_mode)
             ):
                 raise ValueError
-            return Desktop((f"XDG_RUNTIME_DIR={runtime}", f"WAYLAND_DISPLAY={wayland}",
-                            "MOZ_ENABLE_WAYLAND=1"))
+            return Desktop(
+                (f"XDG_RUNTIME_DIR={runtime}", f"WAYLAND_DISPLAY={wayland}", "MOZ_ENABLE_WAYLAND=1")
+            )
         match = X11_DISPLAY.fullmatch(display)
         if match is None:
             raise ValueError
         socket_path = X11_DIR / ("X" + match["number"])
         directory = X11_DIR.lstat()
         socket = socket_path.lstat()
-        authority = Path(environment.get("XAUTHORITY") or
-                         (Path(pwd.getpwuid(uid).pw_dir) / ".Xauthority"))
+        authority = Path(
+            environment.get("XAUTHORITY") or (Path(pwd.getpwuid(uid).pw_dir) / ".Xauthority")
+        )
         if not authority.is_absolute() or not str(authority).isprintable():
             raise ValueError
         cookie = authority.stat()
         if (
-            directory.st_uid != 0 or not stat.S_ISDIR(directory.st_mode)
+            directory.st_uid != 0
+            or not stat.S_ISDIR(directory.st_mode)
             or not directory.st_mode & stat.S_ISVTX
-            or socket.st_uid not in (0, uid) or not stat.S_ISSOCK(socket.st_mode)
-            or cookie.st_uid != uid or not stat.S_ISREG(cookie.st_mode)
-            or cookie.st_mode & 0o077 or not cookie.st_mode & stat.S_IRUSR
+            or socket.st_uid not in (0, uid)
+            or not stat.S_ISSOCK(socket.st_mode)
+            or cookie.st_uid != uid
+            or not stat.S_ISREG(cookie.st_mode)
+            or cookie.st_mode & 0o077
+            or not cookie.st_mode & stat.S_IRUSR
         ):
             raise ValueError
-        return Desktop((f"DISPLAY={display.removeprefix('unix')}", f"XAUTHORITY={authority}",
-                        "MOZ_ENABLE_WAYLAND=0", "GDK_BACKEND=x11"), socket_path)
+        return Desktop(
+            (
+                f"DISPLAY={display.removeprefix('unix')}",
+                f"XAUTHORITY={authority}",
+                "MOZ_ENABLE_WAYLAND=0",
+                "GDK_BACKEND=x11",
+            ),
+            socket_path,
+        )
     except (KeyError, OSError, ValueError):
         raise VpnError("Start Direct from the owner's local XFCE or Wayland session.") from None
 
@@ -112,8 +127,11 @@ def installed_apps() -> dict[str, str]:
     for path in sorted(config.RUNTIME_DIR.glob("vpd*.app.json")):
         name = path.name.removesuffix(".app.json")
         record = config.read_json(path)
-        if (not APP_NAME.fullmatch(name) or not isinstance(record, dict)
-                or not isinstance(record.get("target"), str)):
+        if (
+            not APP_NAME.fullmatch(name)
+            or not isinstance(record, dict)
+            or not isinstance(record.get("target"), str)
+        ):
             raise VpnError("Invalid installed-app namespace state.")
         apps[name] = record["target"]
     if len({app_addresses(name)[1] for name in apps}) != len(apps):
@@ -175,14 +193,18 @@ def _binary(target: str) -> Path:
 def _app_command(target: str, name: str) -> list[str]:
     if target == "chrome":
         return [
-            str(_binary(target)), f"--user-data-dir=/run/{name}",
-            "--no-first-run", "--no-default-browser-check",
+            str(_binary(target)),
+            f"--user-data-dir=/run/{name}",
+            "--no-first-run",
+            "--no-default-browser-check",
         ]
     return [str(_binary(target)), "--no-remote", "--profile", f"/run/{name}"]
 
 
 def prepare(
-    target: str, uplinks: tuple[str, ...], environment: dict[str, str],
+    target: str,
+    uplinks: tuple[str, ...],
+    environment: dict[str, str],
 ) -> tuple[str, int, str, str, Desktop]:
     application(target)
     uid = config.owner_uid()
@@ -214,7 +236,8 @@ def create(name: str, dns: str, target: str) -> None:
 
 
 def prepare_app(
-    uplinks: tuple[str, ...], environment: dict[str, str],
+    uplinks: tuple[str, ...],
+    environment: dict[str, str],
 ) -> tuple[str, int, str, str, Desktop]:
     uid = config.owner_uid()
     if FORWARDING.read_text().strip() != "1":
@@ -243,8 +266,11 @@ def _journals() -> list[Path]:
 
 def _forward_record(journal: Path) -> tuple[str, str, bool]:
     record = config.read_json(journal)
-    if (not isinstance(record, dict) or set(record) != {"name", "uplink"}
-            or not all(isinstance(value, str) for value in record.values())):
+    if (
+        not isinstance(record, dict)
+        or set(record) != {"name", "uplink"}
+        or not all(isinstance(value, str) for value in record.values())
+    ):
         raise VpnError("Invalid Direct forwarding journal.")
     name, uplink = record["name"], record["uplink"]
     installed = journal != _forwarding_journal()
@@ -258,9 +284,11 @@ def _forward_chain() -> list[str]:
     if entries is None:
         raise VpnError("Cannot inspect the Direct forwarding firewall.")
     if not any(
-        chain.get("family") == "ip" and chain.get("table") == "filter"
+        chain.get("family") == "ip"
+        and chain.get("table") == "filter"
         and chain.get("name") == "FORWARD"
-        for entry in entries if (chain := entry.get("chain"))
+        for entry in entries
+        if (chain := entry.get("chain"))
     ):
         return []
     return _iptables("-S", "FORWARD").stdout.decode("ascii", "replace").splitlines()
@@ -276,18 +304,44 @@ def _forward_rules(name: str, uplink: str, installed: bool = False) -> tuple[lis
     peer = app_addresses(name)[1] if installed else PEER
     tag = ["-m", "comment", "--comment", f"vpn-manager-direct-{name}", "-j", "ACCEPT"]
     return (
-        ["-i", name, "-o", uplink, "-s", peer + "/32",
-         "-m", "conntrack", "--ctstate", "NEW,ESTABLISHED,RELATED", *tag],
-        ["-i", uplink, "-o", name, "-d", peer + "/32",
-         "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "--ctdir", "REPLY", *tag],
+        [
+            "-i",
+            name,
+            "-o",
+            uplink,
+            "-s",
+            peer + "/32",
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "NEW,ESTABLISHED,RELATED",
+            *tag,
+        ],
+        [
+            "-i",
+            uplink,
+            "-o",
+            name,
+            "-d",
+            peer + "/32",
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "ESTABLISHED,RELATED",
+            "--ctdir",
+            "REPLY",
+            *tag,
+        ],
     )
 
 
 def _change_forward_rules(action: str, rules: list[list[str]]) -> None:
     if rules:
         lines = ["*filter", *(shlex.join([action, "FORWARD", *rule]) for rule in rules), "COMMIT"]
-        run(["iptables-nft-restore", "--wait", "3", "--noflush"],
-            data=("\n".join(lines) + "\n").encode("ascii"))
+        run(
+            ["iptables-nft-restore", "--wait", "3", "--noflush"],
+            data=("\n".join(lines) + "\n").encode("ascii"),
+        )
 
 
 def allow_forwarding(name: str, uplink: str, *, installed: bool = False) -> None:
@@ -362,31 +416,54 @@ def clear_stale_forwarding() -> None:
 
 
 def launch(
-    name: str, uid: int, target: str, session: Desktop,
-    *, command: list[str] | None = None, app_environment: dict[str, str] | None = None,
+    name: str,
+    uid: int,
+    target: str,
+    session: Desktop,
+    *,
+    command: list[str] | None = None,
+    app_environment: dict[str, str] | None = None,
 ) -> None:
     installed = command is not None
     if not installed:
         application(target)
-    if not NAME.fullmatch(name) or uid <= 0 or uid != config.owner_uid() or not namespace.namespace_exists(name):
+    if (
+        not NAME.fullmatch(name)
+        or uid <= 0
+        or uid != config.owner_uid()
+        or not namespace.namespace_exists(name)
+    ):
         raise VpnError("Direct user or namespace could not be verified.")
     # systemd applies the namespace, mounts and UID before exec.
     resolver = config.RUNTIME_DIR / (name + ".dns") / "resolv.conf"
     binds = f"{resolver}:/etc/resolv.conf {NSS}:/etc/nsswitch.conf"
     service = [
-        "systemd-run", "--collect", "--service-type=exec", f"--uid={uid}",
-        "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes",
+        "systemd-run",
+        "--collect",
+        "--service-type=exec",
+        f"--uid={uid}",
+        "--property=NoNewPrivileges=yes",
+        "--property=PrivateTmp=yes",
         "--property=KillMode=control-group",
         f"--property=NetworkNamespacePath={namespace.NETNS_DIR / name}",
-        ("--property=InaccessiblePaths=-/run/dbus -/run/nscd "
-         f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus "
-         f"-/run/user/{uid}/systemd/private"),
+        (
+            "--property=InaccessiblePaths=-/run/dbus -/run/nscd "
+            f"-/run/systemd/resolve/io.systemd.Resolve -/run/user/{uid}/bus "
+            f"-/run/user/{uid}/systemd/private"
+        ),
     ]
     deny_net = "--property=RestrictNamespaces=~net"
-    probes.verify_direct([
-        *service, deny_net, f"--property=BindReadOnlyPaths={binds}",
-        "--wait", "--pipe", "--quiet", "--",
-    ])
+    probes.verify_direct(
+        [
+            *service,
+            deny_net,
+            f"--property=BindReadOnlyPaths={binds}",
+            "--wait",
+            "--pipe",
+            "--quiet",
+            "--",
+        ]
+    )
     # Chrome's sandbox creates an empty child network namespace for renderers.
     # It can create namespaces, but cannot join one with setns.
     service.append(
@@ -397,36 +474,48 @@ def launch(
         # Expose only the selected filesystem socket inside PrivateTmp.
         binds += f" {session.x11_socket}"
     service.append(f"--property=BindReadOnlyPaths={binds}")
-    arguments = _app_command(target, name) if command is None else [
-        "/usr/bin/python3", "-IB",
-        "/usr/local/lib/vpn-manager/vpn_manager/linux/direct_exec.py",
-    ]
+    arguments = (
+        _app_command(target, name)
+        if command is None
+        else [
+            "/usr/bin/python3",
+            "-IB",
+            "/usr/local/lib/vpn-manager/vpn_manager/linux/direct_exec.py",
+        ]
+    )
     launch_file = config.RUNTIME_DIR / (name + ".launch")
     if installed:
-        service.extend((
-            f"--property=StandardInput=file:{launch_file}",
-            "--property=ExitType=cgroup",
-        ))
+        service.extend(
+            (
+                f"--property=StandardInput=file:{launch_file}",
+                "--property=ExitType=cgroup",
+            )
+        )
         config.write_file(launch_file, json.dumps([command, app_environment]))
     try:
-        run([
-            *service,
-            "--unit=" + _unit(name),
-            "--property=StandardOutput=null",
-            "--property=StandardError=null",
-            f"--property=RuntimeDirectory={name}",
-            "--property=RuntimeDirectoryMode=0700",
-            ("--property=ExecStopPost=+/usr/bin/systemctl --no-block start "
-             f"vpn-manager-direct-cleanup@{name}.service"),
-            *(f"--setenv={entry}" for entry in session.environment),
-            *(
-                [f"--setenv=XDG_RUNTIME_DIR={USER_RUNTIME / str(uid)}"]
-                if installed and (USER_RUNTIME / str(uid)).is_dir() else []
-            ),
-            "--setenv=DBUS_SESSION_BUS_ADDRESS=disabled:",
-            "--",
-            *arguments,
-        ])
+        run(
+            [
+                *service,
+                "--unit=" + _unit(name),
+                "--property=StandardOutput=null",
+                "--property=StandardError=null",
+                f"--property=RuntimeDirectory={name}",
+                "--property=RuntimeDirectoryMode=0700",
+                (
+                    "--property=ExecStopPost=+/usr/bin/systemctl --no-block start "
+                    f"vpn-manager-direct-cleanup@{name}.service"
+                ),
+                *(f"--setenv={entry}" for entry in session.environment),
+                *(
+                    [f"--setenv=XDG_RUNTIME_DIR={USER_RUNTIME / str(uid)}"]
+                    if installed and (USER_RUNTIME / str(uid)).is_dir()
+                    else []
+                ),
+                "--setenv=DBUS_SESSION_BUS_ADDRESS=disabled:",
+                "--",
+                *arguments,
+            ]
+        )
     finally:
         if installed:
             # ExecStopPost also opens StandardInput. Keep an empty file until cleanup.

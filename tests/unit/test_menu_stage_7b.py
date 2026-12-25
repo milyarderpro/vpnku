@@ -30,12 +30,20 @@ class MenuStage7BTests(unittest.TestCase):
         self.data = wireguard_fixture(endpoint="demo.example:51820")
         self.secret = parse_wireguard(self.data).private_key
         self.read_config = Mock(return_value=self.data)
-        self.choose_file = self.enterContext(patch(
-            "vpn_manager.menu_import.choose_file", return_value=Path("/other/sg-sng.conf"),
-        ))
-        self.preview = {"profile": "vpn02", "label": "sg sng", "proxy_port": 1082,
-                        "key_name": KEY["name"], "client_public_key": KEY["public_key"],
-                        "endpoint": "demo.example:51820"}
+        self.choose_file = self.enterContext(
+            patch(
+                "vpn_manager.menu_import.choose_file",
+                return_value=Path("/other/sg-sng.conf"),
+            )
+        )
+        self.preview = {
+            "profile": "vpn02",
+            "label": "sg sng",
+            "proxy_port": 1082,
+            "key_name": KEY["name"],
+            "client_public_key": KEY["public_key"],
+            "endpoint": "demo.example:51820",
+        }
         self.request = Mock(side_effect=self.reply)
 
     def reply(self, *args, **kwargs):
@@ -53,15 +61,30 @@ class MenuStage7BTests(unittest.TestCase):
         import_profile(self.ui, self.request, self.change, self.read_config, set())
 
     def test_file_key_is_automatic_and_edit_retains_values(self):
-        self.ui.choose.side_effect = ["continue", "edit", "label", "port", "back", "continue", "save"]
+        self.ui.choose.side_effect = [
+            "continue",
+            "edit",
+            "label",
+            "port",
+            "back",
+            "continue",
+            "save",
+        ]
         self.ui.input.side_effect = ["Singapore", ""]
         self.change.return_value = {"profile": "vpn02"}
         self.import_file()
         self.read_config.assert_called_once_with("/other/sg-sng.conf")
         self.ui.secret.assert_not_called()
         self.change.assert_called_once_with(
-            "menu-data", "import-save", KEY["public_key"], "Back", "import", "-", "vpn02",
-            "--label=Singapore", data=self.data,
+            "menu-data",
+            "import-save",
+            KEY["public_key"],
+            "Back",
+            "import",
+            "-",
+            "vpn02",
+            "--label=Singapore",
+            data=self.data,
         )
         self.ui.message.assert_called_once_with("Profile saved", "vpn02")
         self.assertNotIn(self.secret, str(self.ui.mock_calls))
@@ -82,8 +105,15 @@ class MenuStage7BTests(unittest.TestCase):
         self.read_config.return_value = placeholder
         self.import_file()
         self.request.assert_called_with(
-            "menu-data", "import-preview", "import", "-", "vpn02", "--label=sg sng", "--port=1082",
-            "--new-key=test-key", data=self.secret.encode() + b"\n" + placeholder,
+            "menu-data",
+            "import-preview",
+            "import",
+            "-",
+            "vpn02",
+            "--label=sg sng",
+            "--port=1082",
+            "--new-key=test-key",
+            data=self.secret.encode() + b"\n" + placeholder,
         )
         self.change.assert_not_called()
         self.assertNotIn(self.secret, str(self.ui.draw.call_args_list))
@@ -105,7 +135,9 @@ class MenuStage7BTests(unittest.TestCase):
         self.read_config.return_value = missing
         self.change.return_value = {"profile": "vpn02"}
         self.import_file()
-        self.ui.confirm.assert_called_once_with("Private key already saved", "Use existing key", "Back")
+        self.ui.confirm.assert_called_once_with(
+            "Private key already saved", "Use existing key", "Back"
+        )
         self.assertEqual(self.change.call_args.args[-1], "--key=Back")
         self.assertEqual(self.change.call_args.kwargs["data"], missing)
 
@@ -119,16 +151,25 @@ class MenuStage7BTests(unittest.TestCase):
 
     def test_back_key_and_back_navigation_are_distinct_in_gum_options(self):
         terminal = Terminal("unused", no_color=True)
-        with (patch.object(terminal, "draw"), patch.object(terminal.console, "print"),
-              patch.object(terminal, "_widget") as widget):
+        with (
+            patch.object(terminal, "draw"),
+            patch.object(terminal.console, "print"),
+            patch.object(terminal, "_widget") as widget,
+        ):
+
             def choose(args, **kwargs):
                 self.assertEqual(len(args), len(set(args)))
                 return next(label for label in args if label.startswith("Back  ·"))
+
             widget.side_effect = choose
-            self.assertEqual(select_key(terminal, self.request, set(), heading="KEYS"), ("saved", KEY))
+            self.assertEqual(
+                select_key(terminal, self.request, set(), heading="KEYS"), ("saved", KEY)
+            )
             widget.side_effect = None
             widget.return_value = "Back"
-            self.assertEqual(select_key(terminal, self.request, set(), heading="KEYS"), ("back", None))
+            self.assertEqual(
+                select_key(terminal, self.request, set(), heading="KEYS"), ("back", None)
+            )
 
     def test_duplicate_key_can_use_existing_without_write(self):
         self.ui.input.return_value = "duplicate"
@@ -145,12 +186,17 @@ class MenuStage7BTests(unittest.TestCase):
                 self.ui.input.return_value = "NewName"
                 self.ui.confirm.return_value = True
                 private_keys(self.ui, self.request, self.change, set())
-                self.change.assert_called_with("menu-data", "key-manage", KEY["public_key"], "keys",
-                                               action, "Back", *expected)
+                self.change.assert_called_with(
+                    "menu-data", "key-manage", KEY["public_key"], "keys", action, "Back", *expected
+                )
 
     def test_exclude_search_shows_unavailable_app_without_mutation(self):
         self.request.side_effect = [
-            {"applications": [{"id": "demo.desktop", "name": "Demo", "unavailable": "Unsupported"}]},
+            {
+                "applications": [
+                    {"id": "demo.desktop", "name": "Demo", "unavailable": "Unsupported"}
+                ]
+            },
             {"exclusions": [], "warning": "Direct uses your real public IP."},
             {"exclusions": [], "warning": "Direct uses your real public IP."},
         ]
@@ -169,10 +215,19 @@ class MenuStage7BTests(unittest.TestCase):
                 transaction = "ab" * 16
                 responses = [{"applications": []}, report]
                 if command:
-                    responses.append({"transaction_state": "confirmed" if command == "confirm" else "rolled_back"})
+                    responses.append(
+                        {
+                            "transaction_state": "confirmed"
+                            if command == "confirm"
+                            else "rolled_back"
+                        }
+                    )
                 self.request.side_effect = [*responses, report]
-                self.change.return_value = {"transaction_state": "pending", "deadline_ns": deadline,
-                                            "transaction_id": transaction}
+                self.change.return_value = {
+                    "transaction_state": "pending",
+                    "deadline_ns": deadline,
+                    "transaction_id": transaction,
+                }
                 self.ui.choose.side_effect = [":subnet", decision, ":back"]
                 self.ui.confirm.return_value = True
                 self.ui.input.return_value = "198.51.100.0/24"
@@ -180,7 +235,8 @@ class MenuStage7BTests(unittest.TestCase):
                 self.change.assert_called_with("exclude", "add", "subnet", "198.51.100.0/24")
                 self.ui.countdown.assert_called_with(deadline)
                 self.assertLessEqual(
-                    self.ui.choose.call_args_list[-2].kwargs["timeout_seconds"], 6,
+                    self.ui.choose.call_args_list[-2].kwargs["timeout_seconds"],
+                    6,
                 )
                 calls = [call.args for call in self.request.call_args_list]
                 self.assertEqual(calls[2:-1], [(command, transaction)] if command else [])
@@ -202,8 +258,10 @@ class MenuStage7BTests(unittest.TestCase):
     def test_diagnostics_renders_actionable_failures_without_raising(self):
         report = demo_report()
         report["duplicate_check"] = {
-            "state": "unverified", "active_profiles": ["vpn01", "vpnmain"],
-            "unverified_profiles": ["vpn01"], "duplicate_profiles": [],
+            "state": "unverified",
+            "active_profiles": ["vpn01", "vpnmain"],
+            "unverified_profiles": ["vpn01"],
+            "duplicate_profiles": [],
         }
         report["profiles"][0].update(public_ip=None, duplicates=[])
         report["profiles"][2].update(duplicates=[])
@@ -212,8 +270,10 @@ class MenuStage7BTests(unittest.TestCase):
         menu = Menu(self.ui, route, Mock(), Mock())
         self.ui.choose.side_effect = ["health", "public", "duplicate", "back"]
         diagnostics(self.ui, menu.request, report)
-        self.assertEqual([call.args[0] for call in self.ui.page.call_args_list],
-                         ["VPN HEALTH", "PUBLIC IP", "DUPLICATE IPS"])
+        self.assertEqual(
+            [call.args[0] for call in self.ui.page.call_args_list],
+            ["VPN HEALTH", "PUBLIC IP", "DUPLICATE IPS"],
+        )
         self.assertIn("Unverified", str(self.ui.page.call_args.args))
         self.assertNotIn("vpn02", str(self.ui.page.call_args.args))
         route.return_value = ({"message": "VPN busy."}, 4)
@@ -223,17 +283,40 @@ class MenuStage7BTests(unittest.TestCase):
     def test_diagnostics_dependencies_proxy_list_and_log_refresh(self):
         dashboard = demo_report()
         self.request.side_effect = [
-            {"missing_packages": ["wireguard-tools"], "os": "Ubuntu 24.04", "wireguard": "unknown",
-             "network_namespace": "detected", "docker": "inactive", "tailscale": "active",
-             "dns": "local_resolver", "hints": ["Check WireGuard."]},
+            {
+                "missing_packages": ["wireguard-tools"],
+                "os": "Ubuntu 24.04",
+                "wireguard": "unknown",
+                "network_namespace": "detected",
+                "docker": "inactive",
+                "tailscale": "active",
+                "dns": "local_resolver",
+                "hints": ["Check WireGuard."],
+            },
             {"profiles": [dashboard["profiles"][0]]},
-            {"entries": []}, {"entries": []},
+            {"entries": []},
+            {"entries": []},
         ]
-        self.ui.choose.side_effect = ["dependencies", "proxy", "logs", "vpnmain", "refresh", "back", "back"]
+        self.ui.choose.side_effect = [
+            "dependencies",
+            "proxy",
+            "logs",
+            "vpnmain",
+            "refresh",
+            "back",
+            "back",
+        ]
         diagnostics(self.ui, self.request, dashboard)
-        self.assertEqual([call.args[0] for call in self.ui.page.call_args_list],
-                         ["DEPENDENCIES", "PROXY LIST"])
-        self.assertIn("Install missing packages with sudo apt install wireguard-tools",
-                      self.ui.page.call_args_list[0].args)
-        self.assertEqual(self.request.call_args_list[-2].args, ("menu-data", "main", "logs", "vpnmain"))
-        self.assertEqual(self.request.call_args_list[-1].args, ("menu-data", "main", "logs", "vpnmain"))
+        self.assertEqual(
+            [call.args[0] for call in self.ui.page.call_args_list], ["DEPENDENCIES", "PROXY LIST"]
+        )
+        self.assertIn(
+            "Install missing packages with sudo apt install wireguard-tools",
+            self.ui.page.call_args_list[0].args,
+        )
+        self.assertEqual(
+            self.request.call_args_list[-2].args, ("menu-data", "main", "logs", "vpnmain")
+        )
+        self.assertEqual(
+            self.request.call_args_list[-1].args, ("menu-data", "main", "logs", "vpnmain")
+        )

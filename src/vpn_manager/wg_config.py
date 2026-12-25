@@ -43,17 +43,23 @@ class WireGuardConfig:
         lines.extend(("[Peer]", f"PublicKey = {self.peer_key}"))
         if self.preshared_key:
             lines.append(f"PresharedKey = {self.preshared_key}")
-        lines.extend([
-            f"AllowedIPs = {', '.join(self.allowed_ips)}",
-            f"Endpoint = {numeric_endpoint}",
-            f"PersistentKeepalive = {self.keepalive}",
-        ])
+        lines.extend(
+            [
+                f"AllowedIPs = {', '.join(self.allowed_ips)}",
+                f"Endpoint = {numeric_endpoint}",
+                f"PersistentKeepalive = {self.keepalive}",
+            ]
+        )
         return ("\n".join(lines) + "\n").encode("ascii")
 
     def without_private_key(self) -> str:
         lines = (line.split("#", 1)[0].strip() for line in self.source.splitlines())
-        return "\n".join(line for line in lines if line and
-                         line.partition("=")[0].strip() != "PrivateKey") + "\n"
+        return (
+            "\n".join(
+                line for line in lines if line and line.partition("=")[0].strip() != "PrivateKey"
+            )
+            + "\n"
+        )
 
 
 def _parse_fields(source: str) -> dict[str, dict[str, str]]:
@@ -111,8 +117,11 @@ def validate_proxy_port(value: str | int) -> int:
 
 def _usable_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return not (
-        address.is_unspecified or address.is_loopback or address.is_multicast
-        or address.is_link_local or address.is_reserved
+        address.is_unspecified
+        or address.is_loopback
+        or address.is_multicast
+        or address.is_link_local
+        or address.is_reserved
         or (isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped)
     )
 
@@ -127,9 +136,13 @@ def _endpoint(value: str) -> tuple[str, int]:
         ip = ipaddress.ip_address(host)
     except ValueError:
         labels = host.rstrip(".").split(".")
-        if ipv6 or len(host.rstrip(".")) > 253 or len(labels) < 2 or not all(
-            HOST_LABEL.fullmatch(label) for label in labels
-        ) or all(char in "0123456789." for char in host):
+        if (
+            ipv6
+            or len(host.rstrip(".")) > 253
+            or len(labels) < 2
+            or not all(HOST_LABEL.fullmatch(label) for label in labels)
+            or all(char in "0123456789." for char in host)
+        ):
             raise InputError("Nama server WireGuard tidak valid.") from None
     else:
         if not _usable_address(ip):
@@ -146,8 +159,9 @@ def _validate_networks(
         if any("/" not in address or "%" in address for address in raw_addresses):
             raise ValueError
         addresses = tuple(ipaddress.ip_interface(value.strip()) for value in raw_addresses)
-        servers = tuple(ipaddress.ip_address(value.strip())
-                        for value in interface.get("DNS", "").split(","))
+        servers = tuple(
+            ipaddress.ip_address(value.strip()) for value in interface.get("DNS", "").split(",")
+        )
         raw_allowed = peer.get("AllowedIPs", "").split(",")
         if any("/" not in network for network in raw_allowed):
             raise ValueError
@@ -192,9 +206,15 @@ def parse_wireguard(data: bytes, *, allow_missing_key: bool = False) -> WireGuar
     else:
         private_key = validate_private_key(private_key)
     return WireGuardConfig(
-        source, private_key, validate_public_key(peer.get("PublicKey", "")),
+        source,
+        private_key,
+        validate_public_key(peer.get("PublicKey", "")),
         _key(peer["PresharedKey"], "PresharedKey") if "PresharedKey" in peer else None,
-        addresses, nameservers, allowed, host, port,
+        addresses,
+        nameservers,
+        allowed,
+        host,
+        port,
         _integer(peer.get("PersistentKeepalive", "0"), "PersistentKeepalive", 0, 65535),
         mtu,
     )

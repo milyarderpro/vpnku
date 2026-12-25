@@ -14,7 +14,7 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.arguments import parse_arguments
-from vpn_manager.errors import BusyError, InputError, VpnError
+from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.services import automatic, connections, main_vpn
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
@@ -26,15 +26,26 @@ class PrivateKeyTests(unittest.TestCase):
         directory = self.root / "profiles"
         directory.mkdir(mode=0o700)
         self.store = ProfileStore(directory)
-        self.enterContext(patch.multiple(
-            config, PROFILES_DIR=directory, RUNTIME_DIR=self.root, LOCK_FILE=self.root / "changes.lock",
-        ))
+        self.enterContext(
+            patch.multiple(
+                config,
+                PROFILES_DIR=directory,
+                RUNTIME_DIR=self.root,
+                LOCK_FILE=self.root / "changes.lock",
+            )
+        )
         self.data = wireguard_fixture()
         self.secret = parse_wireguard(self.data).private_key
-        self.placeholder = self.data.replace(self.secret.encode(), b"<insert_your_private_key_here>")
+        self.placeholder = self.data.replace(
+            self.secret.encode(), b"<insert_your_private_key_here>"
+        )
         self.empty = self.data.replace(self.secret.encode(), b"")
-        self.missing = b"\n".join(line for line in self.data.splitlines()
-                                  if not line.startswith(b"PrivateKey")) + b"\n"
+        self.missing = (
+            b"\n".join(
+                line for line in self.data.splitlines() if not line.startswith(b"PrivateKey")
+            )
+            + b"\n"
+        )
 
     def command(self, *arguments, data=b""):
         output = io.StringIO()
@@ -64,10 +75,14 @@ class PrivateKeyTests(unittest.TestCase):
             patch.object(cli, "_call_admin", side_effect=invoke) as call,
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(cli.main(["import", str(path), "first", "--port", "1081", "--json"]), 0)
+            self.assertEqual(
+                cli.main(["import", str(path), "first", "--port", "1081", "--json"]), 0
+            )
         self.assertNotIn(str(path), call.call_args.args[0])
         self.assertNotIn(self.secret, " ".join(call.call_args.args[0]))
-        self.assertEqual(path.read_bytes(), self.data + b"# copied key " + self.secret.encode() + b"\n")
+        self.assertEqual(
+            path.read_bytes(), self.data + b"# copied key " + self.secret.encode() + b"\n"
+        )
         path.unlink()
         first = self.store.get("first")
         second = self.store.add("second", self.data, "", "1082")
@@ -76,20 +91,32 @@ class PrivateKeyTests(unittest.TestCase):
         self.assertEqual(first.port, 1081)
         self.assertEqual(len(self.store.keys.list()), 1)
         self.assertNotIn(self.secret, (self.store.directory / "first.json").read_text())
-        key_file, = self.store.keys.directory.iterdir()
+        (key_file,) = self.store.keys.directory.iterdir()
         self.assertEqual(stat.S_IMODE(key_file.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(key_file.parent.stat().st_mode), 0o700)
 
     def test_saved_or_new_key_for_missing_empty_and_placeholder(self):
-        reply, code = self.command("import", "-", "first", "--new-key", "office",
-                                   data=self.secret.encode() + b"\n" + self.placeholder)
+        reply, code = self.command(
+            "import",
+            "-",
+            "first",
+            "--new-key",
+            "office",
+            data=self.secret.encode() + b"\n" + self.placeholder,
+        )
         self.assertEqual(code, 0, reply)
-        for name, data in [("second", self.empty), ("third", self.missing), ("fourth", self.placeholder)]:
+        for name, data in [
+            ("second", self.empty),
+            ("third", self.missing),
+            ("fourth", self.placeholder),
+        ]:
             reply, code = self.command("import", "-", name, "--key", "office", data=data)
             self.assertEqual(code, 0, reply)
             self.assertEqual(self.store.get(name).wireguard.private_key, self.secret)
-        self.assertEqual(self.command("keys", "info", "office")[0]["key"]["profiles"],
-                         ["first", "fourth", "second", "third"])
+        self.assertEqual(
+            self.command("keys", "info", "office")[0]["key"]["profiles"],
+            ["first", "fourth", "second", "third"],
+        )
 
     def test_menu_import_preview_does_not_write_and_save_rechecks_key_and_port(self):
         base = ["import", "-", "first", "--port=1081", "--new-key=office"]
@@ -222,16 +249,22 @@ class PrivateKeyTests(unittest.TestCase):
     def test_migration_failure_preserves_old_tree_then_retry_deduplicates_and_keeps_backup(self):
         sources = {}
         for name, data in (
-            ("first", self.data), ("second", self.data), ("first.previous", wireguard_fixture(2)),
+            ("first", self.data),
+            ("second", self.data),
+            ("first.previous", wireguard_fixture(2)),
         ):
             path = self.store.directory / f"{name}.json"
-            config.write_json(path, {"wireguard": data.decode(), "port": None, "label": "Old label"})
+            config.write_json(
+                path, {"wireguard": data.decode(), "port": None, "label": "Old label"}
+            )
             sources[path] = path.read_bytes()
         self.assertIsNone(self.store.get("first").key_id)
         for dependency in ("write_file", "exchange_directories"):
-            with patch.object(config, dependency, side_effect=VpnError("write failed")):
-                with self.assertRaisesRegex(VpnError, "write failed"):
-                    self.store.migrate()
+            with (
+                patch.object(config, dependency, side_effect=VpnError("write failed")),
+                self.assertRaisesRegex(VpnError, "write failed"),
+            ):
+                self.store.migrate()
             self.assertEqual({path: path.read_bytes() for path in sources}, sources)
             self.assertEqual(self.store.keys.list(), [])
         self.store.migrate()
@@ -255,16 +288,27 @@ class SharedKeyActivationTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.store = ProfileStore(root)
         self.profile = self.store.add("office", wireguard_fixture(), "", None)
-        self.peer = self.store.add("travel", wireguard_fixture(endpoint="203.0.113.9:51820"), "", None)
+        self.peer = self.store.add(
+            "travel", wireguard_fixture(endpoint="203.0.113.9:51820"), "", None
+        )
         netns = root / "netns"
         netns.mkdir()
         (netns / "vpm-travel").touch()
         self.enterContext(patch.object(connections.namespace, "NETNS_DIR", netns))
-        self.enterContext(patch.multiple(
-            config, RUNTIME_DIR=root, STATE_DIR=root, LOCK_FILE=root / "changes.lock",
-        ))
-        self.command = self.enterContext(patch.object(connections, "run", side_effect=self.live_keys))
-        self.enterContext(patch.object(connections, "_profile_endpoint", return_value="203.0.113.8:51820"))
+        self.enterContext(
+            patch.multiple(
+                config,
+                RUNTIME_DIR=root,
+                STATE_DIR=root,
+                LOCK_FILE=root / "changes.lock",
+            )
+        )
+        self.command = self.enterContext(
+            patch.object(connections, "run", side_effect=self.live_keys)
+        )
+        self.enterContext(
+            patch.object(connections, "_profile_endpoint", return_value="203.0.113.8:51820")
+        )
         self.create = self.enterContext(patch.object(connections.namespace, "create_namespace"))
 
     def live_keys(self, args, **kwargs):
@@ -285,9 +329,11 @@ class SharedKeyActivationTests(unittest.TestCase):
     def test_main_device_conflicts_with_isolated_profile(self):
         response = f"{main_vpn.main_guard.DEVICE}\t{self.profile.key_id}\n".encode()
         self.command.side_effect = lambda args, **kwargs: CompletedProcess(args, 0, stdout=response)
-        with patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="primary")):
-            with self.assertRaisesRegex(BusyError, "primary"):
-                connections.check_key_available(self.profile)
+        with (
+            patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="primary")),
+            self.assertRaisesRegex(BusyError, "primary"),
+        ):
+            connections.check_key_available(self.profile)
 
     def test_manual_autostart_and_reconnect_leave_other_services_alone(self):
         options = parse_arguments(["restart", "office"])

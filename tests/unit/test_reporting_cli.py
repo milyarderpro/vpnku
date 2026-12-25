@@ -22,10 +22,14 @@ class ReportingCLITests(unittest.TestCase):
         self.runtime = Path(temporary)
         self.store = ProfileStore(self.runtime)
         self.reports = {}
-        self.enterContext(patch.multiple(
-            config, RUNTIME_DIR=self.runtime, STATE_DIR=self.runtime,
-            LOCK_FILE=self.runtime / "changes.lock",
-        ))
+        self.enterContext(
+            patch.multiple(
+                config,
+                RUNTIME_DIR=self.runtime,
+                STATE_DIR=self.runtime,
+                LOCK_FILE=self.runtime / "changes.lock",
+            )
+        )
         self.enterContext(patch.object(admin, "check_owner"))
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(health, "measure", side_effect=self.measure))
@@ -34,9 +38,14 @@ class ReportingCLITests(unittest.TestCase):
     def profile(self, name, key, address, *, desired=True, unit="active"):
         self.store.add(name, wireguard_fixture(key), "", None)
         self.reports[name] = {
-            "profile": name, "public_ip": address, "ready": bool(address),
-            "tunnel_unit": unit, "desired_up": desired,
-            "reasons": [] if address else ["tunnel_ip_unverified" if desired else "tunnel_inactive"],
+            "profile": name,
+            "public_ip": address,
+            "ready": bool(address),
+            "tunnel_unit": unit,
+            "desired_up": desired,
+            "reasons": []
+            if address
+            else ["tunnel_ip_unverified" if desired else "tunnel_inactive"],
         }
 
     def measure(self, profile):
@@ -62,10 +71,12 @@ class ReportingCLITests(unittest.TestCase):
         self.profile("primary", 1, "8.8.8.8")
         self.profile("extra", 2, None)
         main = SimpleNamespace(profile="primary", token="mock-token")
-        with (patch.object(admin.main_vpn, "current", return_value=main) as current,
-              patch.object(main_guard, "index") as index,
-              patch.object(systemd, "service_state", return_value="inactive") as unit,
-              patch.object(admin.main_vpn, "status") as status):
+        with (
+            patch.object(admin.main_vpn, "current", return_value=main) as current,
+            patch.object(main_guard, "index") as index,
+            patch.object(systemd, "service_state", return_value="inactive") as unit,
+            patch.object(admin.main_vpn, "status") as status,
+        ):
             payload, code = self.run_cli("list")
             self.assertEqual(code, 0)
             self.assertEqual(payload["profiles"], [p.public() for p in self.store.list()])
@@ -78,7 +89,9 @@ class ReportingCLITests(unittest.TestCase):
                     index.return_value = link
                     unit.reset_mock()
                     self.assertEqual(cli.main(["list", "--no-color"]), 0)
-                    primary = next(line for line in output.getvalue().splitlines() if "primary" in line)
+                    primary = next(
+                        line for line in output.getvalue().splitlines() if "primary" in line
+                    )
                     self.assertIn(expected, primary)
                     index.assert_called_once_with(main.token)
                     unit.assert_called_once_with("vpn-manager@extra.service")
@@ -88,10 +101,18 @@ class ReportingCLITests(unittest.TestCase):
     @patch.object(admin.main_vpn, "status")
     def test_no_host_probe_after_rollback(self, status, probe):
         self.profile("primary", 1, "8.8.8.8")
-        status.side_effect = [{
-            "profile": "primary", "connection": "verified", "protection": "active",
-            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
-        }, None]
+        status.side_effect = [
+            {
+                "profile": "primary",
+                "connection": "verified",
+                "protection": "active",
+                "link_up": True,
+                "public_ip": "8.8.8.8",
+                "dns_check": "passed",
+                "checked_at": "then",
+            },
+            None,
+        ]
         result, code = self.run_cli("status", "--host-ip")
         probe.assert_not_called()
         self.assertEqual(code, 4)
@@ -104,8 +125,13 @@ class ReportingCLITests(unittest.TestCase):
         self.profile("primary", 1, "8.8.8.8")
         self.profile("other", 2, "9.9.9.9")
         main = {
-            "profile": "primary", "connection": "verified", "protection": "active",
-            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+            "profile": "primary",
+            "connection": "verified",
+            "protection": "active",
+            "link_up": True,
+            "public_ip": "8.8.8.8",
+            "dns_check": "passed",
+            "checked_at": "then",
         }
 
         def measure(profile):
@@ -212,9 +238,14 @@ class ReportingCLITests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(output["host_network"], "jaringan bawaan")
         self.assertEqual(output["host_network_status"], "unverified")
-        self.assertEqual(output["host_ip_check"], {
-            "state": "not_checked", "public_ip": None, "checked_at": None,
-        })
+        self.assertEqual(
+            output["host_ip_check"],
+            {
+                "state": "not_checked",
+                "public_ip": None,
+                "checked_at": None,
+            },
+        )
         probe.assert_not_called()
 
     @patch.object(probes, "host_public_ip", return_value="9.9.9.9")
@@ -251,8 +282,13 @@ class ReportingCLITests(unittest.TestCase):
     def test_main_host_check_uses_normal_route_and_requires_matching_ip(self, read, status):
         self.profile("primary", 1, "8.8.8.8")
         main = {
-            "profile": "primary", "connection": "verified", "protection": "active",
-            "link_up": True, "public_ip": "8.8.8.8", "dns_check": "passed", "checked_at": "then",
+            "profile": "primary",
+            "connection": "verified",
+            "protection": "active",
+            "link_up": True,
+            "public_ip": "8.8.8.8",
+            "dns_check": "passed",
+            "checked_at": "then",
         }
         status.return_value = main
         for raw, expected, observed in (

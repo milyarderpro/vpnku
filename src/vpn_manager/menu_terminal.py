@@ -35,7 +35,9 @@ def remaining_seconds(deadline_ns: int) -> float:
 class Terminal:
     def __init__(self, gum: str, *, no_color: bool = False) -> None:
         self.gum = gum
-        self.environment = {key: value for key, value in os.environ.items() if not key.startswith("GUM_")}
+        self.environment = {
+            key: value for key, value in os.environ.items() if not key.startswith("GUM_")
+        }
         no_color = no_color or "NO_COLOR" in self.environment
         color = "6" if not no_color else ""
         self.color = color
@@ -49,7 +51,9 @@ class Terminal:
         if os.geteuid() == 0:
             raise PermissionError("Run vpn menu as the owner without sudo.")
         if not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
-            raise InputError("Run vpn menu in an interactive terminal. See vpn --help for CLI commands.")
+            raise InputError(
+                "Run vpn menu in an interactive terminal. See vpn --help for CLI commands."
+            )
         if not (gum := shutil.which("gum")):
             raise InputError(f"Gum is required for vpn menu. {INSTALL_HINT}")
         terminal = cls(gum, no_color=no_color)
@@ -82,8 +86,14 @@ class Terminal:
             self.console.print(line)
 
     def choose(
-        self, choices: list[Choice], *, selected: str = "", search: bool = False,
-        hint: str = "Esc Back", header: str = "", timeout_seconds: float = INTERACTION_TIMEOUT,
+        self,
+        choices: list[Choice],
+        *,
+        selected: str = "",
+        search: bool = False,
+        hint: str = "Esc Back",
+        header: str = "",
+        timeout_seconds: float = INTERACTION_TIMEOUT,
     ) -> str | None:
         self.console.print(Text(f"↑↓ Move   Enter Select   {hint}", style="dim"))
         if header:
@@ -91,25 +101,46 @@ class Terminal:
         # Reserve rows for the widget's prompt and pagination. Options use stable IDs.
         height = max(2, min(12, self.console.height // 2, len(choices)))
         if search:
-            flags = ["filter", "--strict", f"--indicator.foreground={self.color}",
-                     f"--match.foreground={self.color}", "--placeholder=Search…"]
+            flags = [
+                "filter",
+                "--strict",
+                f"--indicator.foreground={self.color}",
+                f"--match.foreground={self.color}",
+                "--placeholder=Search…",
+            ]
             data = None
         else:
-            flags = ["choose", "--header=", "--cursor=› ", f"--cursor.foreground={self.color}",
-                     f"--selected.foreground={self.color}"]
+            flags = [
+                "choose",
+                "--header=",
+                "--cursor=› ",
+                f"--cursor.foreground={self.color}",
+                f"--selected.foreground={self.color}",
+            ]
             data = next((label for key, label in choices if key == selected), None)
-        flags += [f"--height={height}", "--no-show-help", f"--timeout={max(1, int(timeout_seconds * 1000))}ms"]
+        flags += [
+            f"--height={height}",
+            "--no-show-help",
+            f"--timeout={max(1, int(timeout_seconds * 1000))}ms",
+        ]
         labels = {label: key for key, label in choices}
-        selected_label = self._widget([*flags, "--", *labels], data=data,
-                                      timeout_seconds=timeout_seconds + 1)
+        selected_label = self._widget(
+            [*flags, "--", *labels], data=data, timeout_seconds=timeout_seconds + 1
+        )
         return labels.get(selected_label) if selected_label is not None else None
 
     def input(self, title: str, *, value: str = "", placeholder: str = "") -> str | None:
         self.draw(Text(title, style="bold"), Text("Enter Continue   Esc Cancel", style="dim"))
-        return self._widget([
-            "input", "--no-show-help", "--char-limit=0", f"--width={max(10, self.console.width - 3)}",
-            f"--value={value}", f"--placeholder={placeholder}",
-        ])
+        return self._widget(
+            [
+                "input",
+                "--no-show-help",
+                "--char-limit=0",
+                f"--width={max(10, self.console.width - 3)}",
+                f"--value={value}",
+                f"--placeholder={placeholder}",
+            ]
+        )
 
     def secret(self, title: str) -> str | None:
         descriptor = sys.stdin.fileno()
@@ -131,7 +162,9 @@ class Terminal:
 
     def confirm(self, title: str, action: str, *details: object) -> bool:
         self.draw(Text(title, style="bold yellow"), *details)
-        return self.choose([("cancel", "Cancel"), ("confirm", action)], hint="Esc Cancel") == "confirm"
+        return (
+            self.choose([("cancel", "Cancel"), ("confirm", action)], hint="Esc Cancel") == "confirm"
+        )
 
     def message(self, title: str, *details: object) -> None:
         self.draw(Text(title, style="bold"), *details)
@@ -149,7 +182,7 @@ class Terminal:
         while True:
             heading = title if pages == 1 else f"{title} · {index + 1}/{pages}"
             start = index * size
-            self.draw(Text(heading, style="bold"), *lines[start:start + size])
+            self.draw(Text(heading, style="bold"), *lines[start : start + size])
             choices = []
             if index + 1 < pages:
                 choices.append(("next", "Next page"))
@@ -231,12 +264,20 @@ class Terminal:
             ticker.join()
 
     def _widget(
-        self, arguments: list[str], *, data: str | None = None,
+        self,
+        arguments: list[str],
+        *,
+        data: str | None = None,
         timeout_seconds: float = INTERACTION_TIMEOUT,
     ) -> str | None:
         try:
-            result = run_terminal(self.gum, arguments, timeout_seconds=timeout_seconds,
-                                  environment=self.environment, data=data)
+            result = run_terminal(
+                self.gum,
+                arguments,
+                timeout_seconds=timeout_seconds,
+                environment=self.environment,
+                data=data,
+            )
         except subprocess.TimeoutExpired:
             return None
         if result.returncode in (1, 124, 130, -2):

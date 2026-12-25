@@ -32,15 +32,20 @@ class ShutdownTests(unittest.TestCase):
         profile = store.add("lab", wireguard_fixture(), "", "18001")
         (runtime / "lab.wanted").touch()
         (runtime / "lab.proxy").touch()
-        self.enterContext(patch.multiple(connections.config, RUNTIME_DIR=runtime, STATE_DIR=runtime))
-        link = self.enterContext(patch.object(connections.namespace, "link_is_up",
-                                              return_value=False))
-        self.enterContext(patch.object(connections.namespace, "namespace_exists",
-                                       return_value=False))
+        self.enterContext(
+            patch.multiple(connections.config, RUNTIME_DIR=runtime, STATE_DIR=runtime)
+        )
+        link = self.enterContext(
+            patch.object(connections.namespace, "link_is_up", return_value=False)
+        )
+        self.enterContext(
+            patch.object(connections.namespace, "namespace_exists", return_value=False)
+        )
         probe = self.enterContext(patch("vpn_manager.linux.probes.public_ip"))
         run = self.enterContext(patch("vpn_manager.linux.systemd.run"))
-        active = dict.fromkeys((connections.network_unit(profile.name),
-                                *proxy.proxy_units(profile.name)), True)
+        active = dict.fromkeys(
+            (connections.network_unit(profile.name), *proxy.proxy_units(profile.name)), True
+        )
 
         def system_command(argv, **_kwargs):
             if argv[1] == "stop":
@@ -67,8 +72,11 @@ class ShutdownTests(unittest.TestCase):
     def test_journal_keeps_manager_timeouts_and_filters_raw_data(self, run):
         unit = "vpn-manager-proxy@lab.service"
         events = [
-            {"MESSAGE": f"{unit}: State 'stop-sigterm' timed out. Killing.",
-             "UNIT": unit, "_PID": "1"},
+            {
+                "MESSAGE": f"{unit}: State 'stop-sigterm' timed out. Killing.",
+                "UNIT": unit,
+                "_PID": "1",
+            },
             {"MESSAGE": "raw secret", "UNIT_RESULT": "timeout", "UNIT": unit, "_PID": "1"},
             {"MESSAGE": "VPN Manager: proxy siap.", "_SYSTEMD_UNIT": unit},
             {"MESSAGE": "raw secret", "_SYSTEMD_UNIT": unit},
@@ -77,8 +85,11 @@ class ShutdownTests(unittest.TestCase):
         ]
         data = "\n".join(map(json.dumps, events)) + "\ninvalid json"
         run.return_value = subprocess.CompletedProcess([], 0, stdout=data.encode())
-        self.assertEqual(systemd.read_journal(unit), [
-            f"{unit} — systemd: Penghentian layanan melewati batas waktu.",
-            f"{unit} — systemd: Layanan melewati batas waktu.",
-            "VPN Manager: proxy siap.",
-        ])
+        self.assertEqual(
+            systemd.read_journal(unit),
+            [
+                f"{unit} — systemd: Penghentian layanan melewati batas waktu.",
+                f"{unit} — systemd: Layanan melewati batas waktu.",
+                "VPN Manager: proxy siap.",
+            ],
+        )

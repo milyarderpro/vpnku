@@ -9,7 +9,13 @@ from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.linux import main_guard, namespace, systemd, wireguard
 from vpn_manager.linux.commands import run
 from vpn_manager.services import proxy
-from vpn_manager.services.profiles import PROFILE_NAME, RESOURCE_PREFIX, Profile, ProfileStore, resource_name
+from vpn_manager.services.profiles import (
+    PROFILE_NAME,
+    RESOURCE_PREFIX,
+    Profile,
+    ProfileStore,
+    resource_name,
+)
 from vpn_manager.wg_config import parse_wireguard
 
 
@@ -40,9 +46,15 @@ def check_key_available(profile: Profile, *, main: bool = False) -> None:
             from vpn_manager.services import main_vpn
 
             state = main_vpn.current()
-            raise BusyError(f"Private key is already active on {state.profile if state else 'the main VPN'}.")
+            raise BusyError(
+                f"Private key is already active on {state.profile if state else 'the main VPN'}."
+            )
         other = name.removeprefix(RESOURCE_PREFIX)
-        if name != current_device and name.startswith(RESOURCE_PREFIX) and PROFILE_NAME.fullmatch(other):
+        if (
+            name != current_device
+            and name.startswith(RESOURCE_PREFIX)
+            and PROFILE_NAME.fullmatch(other)
+        ):
             raise BusyError(f"Private key is already active on {other}.")
 
     for path in sorted(namespace.NETNS_DIR.glob(RESOURCE_PREFIX + "*")):
@@ -69,13 +81,18 @@ def inspect(profile: Profile) -> dict[str, Any]:
     unit_state = systemd.service_state(network_unit(profile.name))
     link_up = namespace.link_is_up(resource_name(profile.name))
     return {
-        **profile.public(), "desired_up": requested(profile.name), "tunnel_unit": unit_state,
+        **profile.public(),
+        "desired_up": requested(profile.name),
+        "tunnel_unit": unit_state,
         "tunnel_link": "up" if link_up else "down",
     }
 
 
 def start(
-    profile: Profile, *, start_proxy: bool = True, retain_proxy_request: bool = False,
+    profile: Profile,
+    *,
+    start_proxy: bool = True,
+    retain_proxy_request: bool = False,
 ) -> None:
     name = profile.name
     unit = network_unit(name)
@@ -120,7 +137,9 @@ def require_offline(name: str) -> None:
     try:
         _assert_stopped(name)
     except VpnError:
-        raise BusyError("Cannot verify that the profile is offline. Refresh the dashboard.") from None
+        raise BusyError(
+            "Cannot verify that the profile is offline. Refresh the dashboard."
+        ) from None
 
 
 def _stop_for_replacement(name: str) -> None:
@@ -211,16 +230,23 @@ def prepare_replacement(store: ProfileStore, candidate: Profile) -> ReplacementS
     proxy_state = None
     if candidate.port is not None:
         proxy_state = systemd.service_state(proxy.proxy_units(candidate.name)[0])
-    if active and requested and proxy_state is not None:
-        if proxy_state not in {"active", "inactive", "failed"}:
-            raise BusyError("The proxy service is changing state. Retry after it settles.")
+    if (
+        active
+        and requested
+        and proxy_state is not None
+        and proxy_state not in {"active", "inactive", "failed"}
+    ):
+        raise BusyError("The proxy service is changing state. Retry after it settles.")
     if active:
         check_key_available(candidate)
     return ReplacementState(state, proxy_state, requested)
 
 
 def replace_profile(
-    store: ProfileStore, previous: Profile, candidate: Profile, state: ReplacementState,
+    store: ProfileStore,
+    previous: Profile,
+    candidate: Profile,
+    state: ReplacementState,
     verify: Callable[[Profile, bool], bool],
 ) -> Profile:
     store.begin_replacement(previous, candidate)
@@ -261,9 +287,12 @@ def replace_profile(
                 ) from None
         _finish_replacement(store, previous.name)
         restored_status = " Koneksi lama terverifikasi." if state.active else ""
-        raise VpnError("Penggantian gagal. Konfigurasi sebelumnya dipulihkan." + restored_status) from None
+        raise VpnError(
+            "Penggantian gagal. Konfigurasi sebelumnya dipulihkan." + restored_status
+        ) from None
     _finish_replacement(store, previous.name)
     return candidate
+
 
 def _profile_endpoint(profile: Profile) -> str:
     settings = profile.wireguard

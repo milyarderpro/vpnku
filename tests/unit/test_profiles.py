@@ -63,15 +63,22 @@ class WireGuardValidationTests(unittest.TestCase):
             self.assertEqual(shared.key_id, first.key_id)
             with self.assertRaises(InputError):
                 store.add("../bad", wireguard_fixture(3), "", None)
-            self.assertEqual([item.name for item in store.list()], ["profile-a", "profile-b", "profile-c"])
+            self.assertEqual(
+                [item.name for item in store.list()], ["profile-a", "profile-b", "profile-c"]
+            )
 
     @patch("vpn_manager.services.connections._stop_for_replacement")
     @patch("vpn_manager.services.connections.check_key_available")
     @patch("vpn_manager.services.connections.start")
     @patch("vpn_manager.services.connections.systemd.service_state", return_value="active")
-    def test_replacement_preserves_old_file_if_service_start_fails(self, _state, start, _key, _stop):
+    def test_replacement_preserves_old_file_if_service_start_fails(
+        self, _state, start, _key, _stop
+    ):
         for proxy_wanted in (False, True):
-            with self.subTest(proxy_wanted=proxy_wanted), tempfile.TemporaryDirectory() as directory:
+            with (
+                self.subTest(proxy_wanted=proxy_wanted),
+                tempfile.TemporaryDirectory() as directory,
+            ):
                 start.reset_mock()
                 start.side_effect = [VpnError("setup failed"), None]
                 workspace = Path(directory)
@@ -87,5 +94,7 @@ class WireGuardValidationTests(unittest.TestCase):
                 ):
                     connections.replace_config(store, old, wireguard_fixture(2), lambda *_: True)
                 self.assertEqual(store.get("profile-a"), old)
-                self.assertEqual([call.kwargs["start_proxy"] for call in start.call_args_list],
-                                 [proxy_wanted, proxy_wanted])
+                self.assertEqual(
+                    [call.kwargs["start_proxy"] for call in start.call_args_list],
+                    [proxy_wanted, proxy_wanted],
+                )

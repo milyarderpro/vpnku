@@ -10,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.arguments import DISPLAY_FLAGS, PROFILE_CHANGES, SESSION_KEYS, parse_arguments, parser
+from vpn_manager.arguments import (
+    DISPLAY_FLAGS,
+    PROFILE_CHANGES,
+    SESSION_KEYS,
+    parse_arguments,
+    parser,
+)
 from vpn_manager.errors import BusyError, InputError, PermissionError, VpnError
 from vpn_manager.linux import desktop_apps, xfce_shortcuts
 from vpn_manager.linux.commands import run
@@ -23,12 +29,20 @@ ADMIN_EXECUTABLE = "/usr/local/libexec/vpn-manager-admin"
 ADMIN_TIMEOUT_SECONDS = 420
 
 
-def emit(payload: dict[str, Any], json_output: bool, exit_code: int, *,
-         action: str = "", verbose: bool = False, no_color: bool = False) -> int:
+def emit(
+    payload: dict[str, Any],
+    json_output: bool,
+    exit_code: int,
+    *,
+    action: str = "",
+    verbose: bool = False,
+    no_color: bool = False,
+) -> int:
     if json_output:
         print(json.dumps({"schema_version": 1, **payload}, ensure_ascii=False))
     else:
         from vpn_manager.output import display
+
         display(action, payload, exit_code, verbose=verbose, no_color=no_color)
     return exit_code
 
@@ -54,7 +68,9 @@ def _call_admin(arguments: list[str], data: bytes | None) -> tuple[dict[str, Any
         raise VpnError("Komponen admin belum terpasang. Jalankan bash scripts/install.sh.")
     response = run(
         ["sudo", "-n", "--", ADMIN_EXECUTABLE, *arguments],
-        check=False, timeout_seconds=ADMIN_TIMEOUT_SECONDS, data=data,
+        check=False,
+        timeout_seconds=ADMIN_TIMEOUT_SECONDS,
+        data=data,
     )
     try:
         payload = json.loads(response.stdout)
@@ -72,16 +88,25 @@ def _call_admin(arguments: list[str], data: bytes | None) -> tuple[dict[str, Any
 def _desktop_change(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     action = options.exclude_action
     target = None
-    if action == "add" and options.kind == "app" and desktop_apps.DESKTOP_ID.fullmatch(options.target):
+    if (
+        action == "add"
+        and options.kind == "app"
+        and desktop_apps.DESKTOP_ID.fullmatch(options.target)
+    ):
         target = options.target
     elif action in {"enable", "disable", "remove"}:
         report, code = _call_admin(["exclude", "list"], None)
         if code:
             return report, code
         for rule in report["exclusions"]:
-            if (options.id.isascii() and options.id.isdecimal() and len(options.id) <= 18
-                    and rule["id"] == int(options.id) and rule["type"] == "app"
-                    and desktop_apps.DESKTOP_ID.fullmatch(rule["target"])):
+            if (
+                options.id.isascii()
+                and options.id.isdecimal()
+                and len(options.id) <= 18
+                and rule["id"] == int(options.id)
+                and rule["type"] == "app"
+                and desktop_apps.DESKTOP_ID.fullmatch(rule["target"])
+            ):
                 target = rule["target"]
                 break
     if target is None:
@@ -131,8 +156,12 @@ def _choose_key(keys: list[dict[str, Any]]) -> tuple[str | None, str | None]:
         for index, key in enumerate(keys, 1):
             profiles = ", ".join(key["profiles"]) or "unused"
             print(f"{index}. {key['name']} ({profiles})", file=sys.stderr)
-        print("Choose a saved key number, 'n' for a new key, or Enter to cancel: ",
-              end="", file=sys.stderr, flush=True)
+        print(
+            "Choose a saved key number, 'n' for a new key, or Enter to cancel: ",
+            end="",
+            file=sys.stderr,
+            flush=True,
+        )
         choice = input().strip()
         if choice == "n":
             print("New key name (Enter to cancel): ", end="", file=sys.stderr, flush=True)
@@ -199,7 +228,9 @@ def _change_profile(options: Any) -> tuple[dict[str, Any], int]:
             return report, code
         if report["reconnect"]:
             if options.json or not sys.stdin.isatty():
-                raise InputError("Run --dry-run --json and pass its confirmation token with --apply --confirm TOKEN.")
+                raise InputError(
+                    "Run --dry-run --json and pass its confirmation token with --apply --confirm TOKEN."
+                )
             emit(report, False, 0, action=options.command, no_color=options.no_color)
             try:
                 approved = input("Apply and reconnect? [y/N] ").strip().lower()
@@ -231,13 +262,15 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
             command = app.validate_command(command)
             if existing_process(command[0]):
                 raise BusyError("Close the running application before opening it via Direct.")
-            data = json.dumps({
-                "command": command,
-                "session": {key: os.environ[key] for key in SESSION_KEYS if key in os.environ},
-                "environment": {
-                    key: os.environ[key] for key in desktop_apps.APP_ENV if key in os.environ
-                },
-            }).encode()
+            data = json.dumps(
+                {
+                    "command": command,
+                    "session": {key: os.environ[key] for key in SESSION_KEYS if key in os.environ},
+                    "environment": {
+                        key: os.environ[key] for key in desktop_apps.APP_ENV if key in os.environ
+                    },
+                }
+            ).encode()
             return _call_admin(["exclude", "open", options.target], data)
         if action in {"add", "enable", "disable", "remove"}:
             args = [arg for arg in arguments if arg != "--json"]
@@ -256,7 +289,9 @@ def _route(options: Any, arguments: list[str]) -> tuple[dict[str, Any], int]:
     elif options.command == "run" or (
         options.command == "exclude" and options.exclude_action == "launch"
     ):
-        data = json.dumps({key: os.environ[key] for key in SESSION_KEYS if key in os.environ}).encode()
+        data = json.dumps(
+            {key: os.environ[key] for key in SESSION_KEYS if key in os.environ}
+        ).encode()
     if options.command not in {"logs", "list"}:
         arguments = [arg for arg in arguments if arg != "--json"]
     if getattr(options, "menu_role", None) == "report":
@@ -269,7 +304,7 @@ def main(arguments: list[str] | None = None) -> int:
     app_command = []
     if arguments[:2] == ["exclude", "open"] and "--" in arguments:
         separator = arguments.index("--")
-        arguments, app_command = arguments[:separator], arguments[separator + 1:]
+        arguments, app_command = arguments[:separator], arguments[separator + 1 :]
     json_output = "--json" in arguments
     try:
         if json_output:
@@ -295,11 +330,21 @@ def main(arguments: list[str] | None = None) -> int:
         action = options.command
         if action == "proxy":
             action = f"proxy-{options.proxy_action}"
-        return emit(payload, json_output, code, action=action, verbose=options.verbose,
-                    no_color=options.no_color)
+        return emit(
+            payload,
+            json_output,
+            code,
+            action=action,
+            verbose=options.verbose,
+            no_color=options.no_color,
+        )
     except VpnError as error:
-        return emit({"message": str(error)}, json_output, error.exit_code,
-                    no_color="--no-color" in arguments)
+        return emit(
+            {"message": str(error)},
+            json_output,
+            error.exit_code,
+            no_color="--no-color" in arguments,
+        )
 
 
 if __name__ == "__main__":

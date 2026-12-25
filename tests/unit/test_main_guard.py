@@ -59,25 +59,42 @@ class GuardTests(unittest.TestCase):
             table = main_guard.DNS_TABLE if name == "dns_output" else main_guard.TABLE
             base = {"family": "inet", "table": table}
             kind, hook, priority, policy = main_guard.HOOKS[name]
-            self.tables[table].append({"chain": {
-                **base, "name": name, "type": kind, "hook": hook,
-                "prio": priority, "policy": policy,
-            }})
+            self.tables[table].append(
+                {
+                    "chain": {
+                        **base,
+                        "name": name,
+                        "type": kind,
+                        "hook": hook,
+                        "prio": priority,
+                        "policy": policy,
+                    }
+                }
+            )
             rules = [{**base, "chain": name, "expr": [{"accept": None}]} for _ in lines]
             self.rules[name] = rules
             self.tables[table].extend({"rule": rule} for rule in rules)
         self.entries = [entry for table in self.tables.values() for entry in table]
         self.output = self.rules["host_output"]
         self.output[3]["expr"] = [
-            {"match": {"op": "==", "left": {"payload": {"protocol": "udp", "field": "dport"}},
-                       "right": {"set": [53, 853, 5353, 5355]}}},
+            {
+                "match": {
+                    "op": "==",
+                    "left": {"payload": {"protocol": "udp", "field": "dport"}},
+                    "right": {"set": [53, 853, 5353, 5355]},
+                }
+            },
             {"drop": None},
         ]
         self.rules["bridge_post"][0]["expr"] = [{"masquerade": None}]
         data = json.dumps({"nftables": self.entries}).encode()
-        self.run = self.enterContext(patch.object(
-            main_guard, "run", return_value=CompletedProcess([], 0, data, b""),
-        ))
+        self.run = self.enterContext(
+            patch.object(
+                main_guard,
+                "run",
+                return_value=CompletedProcess([], 0, data, b""),
+            )
+        )
         self.enterContext(patch.object(main_guard, "_table", side_effect=self.tables.get))
 
     def protected(self):
@@ -90,7 +107,13 @@ class GuardTests(unittest.TestCase):
     @patch.object(main_guard, "_discard_device")
     @patch.object(main_guard, "_boot_gateways")
     def test_release_removes_owned_policy_when_firewall_is_absent(
-        self, gateways, discard, local, policy, _owned_tables, delete,
+        self,
+        gateways,
+        discard,
+        local,
+        policy,
+        _owned_tables,
+        delete,
     ):
         self.run.reset_mock()
         main_guard.release(self.guard, self.token)
@@ -109,46 +132,86 @@ class GuardTests(unittest.TestCase):
             {"priority": 32766, "src": "all", "table": "main", "protocol": "kernel"},
         ]
         main_guard._policy(remove=True)
-        self.assertEqual([call.args[0] for call in rows.call_args_list], [
-            ["ip", "-j", "-d", family, "rule", "show"] for family in ("-4", "-6")
-        ])
-        self.assertEqual([call.args[0] for call in self.run.call_args_list], [
-            ["ip", family, "rule", "del", "pref", "32762", "unreachable", "protocol", "kernel"]
-            for family in ("-4", "-6")
-        ])
+        self.assertEqual(
+            [call.args[0] for call in rows.call_args_list],
+            [["ip", "-j", "-d", family, "rule", "show"] for family in ("-4", "-6")],
+        )
+        self.assertEqual(
+            [call.args[0] for call in self.run.call_args_list],
+            [
+                ["ip", family, "rule", "del", "pref", "32762", "unreachable", "protocol", "kernel"]
+                for family in ("-4", "-6")
+            ],
+        )
 
     @patch.object(main_guard.main_network, "rows", return_value=[])
     def test_boot_policy_uses_protocol_preserved_by_networkd(self, _rows):
         main_guard._policy()
         self.assertEqual(self.run.call_count, 38)
-        self.assertTrue(all(call.args[0][-2:] == ["protocol", "kernel"]
-                            for call in self.run.call_args_list))
+        self.assertTrue(
+            all(call.args[0][-2:] == ["protocol", "kernel"] for call in self.run.call_args_list)
+        )
 
     @patch.object(main_guard.main_network, "rows", return_value=[])
     def test_boot_gateway_lookup_is_bound_and_has_no_broader_fallback(self, rows):
         guard = main_guard.Guard(
-            ("eth0",), (("eth0", "10.0.2.0/24"), ("docker0", "172.17.0.0/16")), False, False,
+            ("eth0",),
+            (("eth0", "10.0.2.0/24"), ("docker0", "172.17.0.0/16")),
+            False,
+            False,
         )
         main_guard._boot_gateways(guard)
-        self.run.assert_called_once_with([
-            "ip", "-4", "rule", "add", "pref", "32758", "iif", "lo", "oif", "eth0",
-            "to", "10.0.2.0/24", "lookup", "main", "suppress_prefixlength", "23",
-            "protocol", "kernel",
-        ])
+        self.run.assert_called_once_with(
+            [
+                "ip",
+                "-4",
+                "rule",
+                "add",
+                "pref",
+                "32758",
+                "iif",
+                "lo",
+                "oif",
+                "eth0",
+                "to",
+                "10.0.2.0/24",
+                "lookup",
+                "main",
+                "suppress_prefixlength",
+                "23",
+                "protocol",
+                "kernel",
+            ]
+        )
         self.run.reset_mock()
-        rows.side_effect = [[{
-            "priority": 32758, "src": "all", "iif": "lo", "oif": "eth0",
-            "dst": "10.0.2.0", "dstlen": 24, "table": "main",
-            "suppress_prefixlen": 23, "protocol": "kernel",
-        }], []]
+        rows.side_effect = [
+            [
+                {
+                    "priority": 32758,
+                    "src": "all",
+                    "iif": "lo",
+                    "oif": "eth0",
+                    "dst": "10.0.2.0",
+                    "dstlen": 24,
+                    "table": "main",
+                    "suppress_prefixlen": 23,
+                    "protocol": "kernel",
+                }
+            ],
+            [],
+        ]
         main_guard._boot_gateways(guard, remove=True)
         self.assertEqual(self.run.call_args.args[0][3], "del")
 
     def test_dns_selector_handles_iproute_output_without_protocol_database(self):
         rule = next(rule for rule in main_guard.ROUTE_RULES if rule[1] == "5111")
         row = {
-            "priority": 5111, "src": "all", "iif": "lo", "table": main_guard.ROUTE_TABLE,
-            "protocol": "kernel", "dport": 53,
+            "priority": 5111,
+            "src": "all",
+            "iif": "lo",
+            "table": main_guard.ROUTE_TABLE,
+            "protocol": "kernel",
+            "dport": 53,
         }
         for protocol in ("ipproto-17", "17", "udp"):
             self.assertTrue(main_guard._owned_rule(dict(row, ipproto=protocol), rule))
@@ -159,14 +222,20 @@ class GuardTests(unittest.TestCase):
         stops = []
         for lookup in (rule for rule in main_guard.ROUTE_RULES if 5111 <= int(rule[1]) <= 5117):
             (stop,) = (
-                rule for rule in main_guard.ROUTE_RULES
+                rule
+                for rule in main_guard.ROUTE_RULES
                 if rule[2:8] == lookup[2:8] and rule[-1] == "unreachable"
             )
             self.assertLess(int(lookup[1]), int(stop[1]))
             self.assertLess(int(stop[1]), 32756)
             row = {
-                "priority": int(stop[1]), "src": "all", "iif": "lo", "protocol": "kernel",
-                "ipproto": lookup[5], "dport": int(lookup[7]), "action": "unreachable",
+                "priority": int(stop[1]),
+                "src": "all",
+                "iif": "lo",
+                "protocol": "kernel",
+                "ipproto": lookup[5],
+                "dport": int(lookup[7]),
+                "action": "unreachable",
             }
             self.assertTrue(main_guard._owned_rule(row, stop))
             self.assertFalse(main_guard._owned_rule(dict(row, iif="vpd-lab"), stop))
@@ -178,16 +247,25 @@ class GuardTests(unittest.TestCase):
         self.run.reset_mock()
         with patch.object(main_guard.main_network, "rows", return_value=rows):
             main_guard._policy(remove=True)
-        self.assertEqual([call.args[0] for call in self.run.call_args_list], [
-            ["ip", family, "rule", "del", *stop, "protocol", "kernel"] for family in ("-4", "-6")
-            for stop in stops
-        ])
+        self.assertEqual(
+            [call.args[0] for call in self.run.call_args_list],
+            [
+                ["ip", family, "rule", "del", *stop, "protocol", "kernel"]
+                for family in ("-4", "-6")
+                for stop in stops
+            ],
+        )
 
     @patch.object(main_guard.main_network, "rows")
     def test_legacy_unrestricted_rule_is_removed_without_reinstalling_it(self, rows):
         rows.return_value = [
-            {"priority": 32760, "src": "all", "table": "main", "protocol": "kernel",
-             "suppress_prefixlen": 0},
+            {
+                "priority": 32760,
+                "src": "all",
+                "table": "main",
+                "protocol": "kernel",
+                "suppress_prefixlen": 0,
+            },
         ]
         main_guard._policy()
         changes = [call.args[0] for call in self.run.call_args_list if "32760" in call.args[0]]
@@ -195,22 +273,37 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(all(command[3] == "del" for command in changes))
 
     @patch.object(main_guard, "_route_rows", return_value=[])
-    @patch.object(main_guard.main_network, "host_links", return_value={"eth0": "ether", "br0": "bridge"})
+    @patch.object(
+        main_guard.main_network, "host_links", return_value={"eth0": "ether", "br0": "bridge"}
+    )
     def test_copies_only_saved_lan_and_pins_bridge_return_routes(self, _links, _routes):
         guard = main_guard.Guard(
-            ("eth0",), (("eth0", "10.0.0.0/24"), ("br0", "172.17.0.0/16")), False, False,
+            ("eth0",),
+            (("eth0", "10.0.0.0/24"), ("br0", "172.17.0.0/16")),
+            False,
+            False,
         )
         main_guard._local_policy(guard, guard)
-        self.assertEqual([(call.args[0][4], call.args[0][6], call.args[0][10])
-                          for call in self.run.call_args_list], [
-            ("10.0.0.0/24", "eth0", main_guard.LAN_TABLE),
-            ("172.17.0.0/16", "br0", main_guard.LAN_TABLE),
-            ("172.17.0.0/16", "br0", main_guard.BRIDGE_TABLE),
-        ])
+        self.assertEqual(
+            [
+                (call.args[0][4], call.args[0][6], call.args[0][10])
+                for call in self.run.call_args_list
+            ],
+            [
+                ("10.0.0.0/24", "eth0", main_guard.LAN_TABLE),
+                ("172.17.0.0/16", "br0", main_guard.LAN_TABLE),
+                ("172.17.0.0/16", "br0", main_guard.BRIDGE_TABLE),
+            ],
+        )
 
     def test_equal_count_does_not_hide_rule_changes(self):
-        for chain, pos in (("host_output", 3), ("host_input", 1),
-                           ("bridge_forward", 0), ("bridge_post", 0), ("dns_output", 3)):
+        for chain, pos in (
+            ("host_output", 3),
+            ("host_input", 1),
+            ("bridge_forward", 0),
+            ("bridge_post", 0),
+            ("dns_output", 3),
+        ):
             with self.subTest(chain=chain):
                 rule = self.rules[chain][pos]
                 original = rule["expr"]

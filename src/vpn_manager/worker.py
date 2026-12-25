@@ -94,8 +94,10 @@ def main() -> int:
             "network-down": "VPN Manager: pembersihan gagal.",
         }
         message = messages.get(action, "VPN Manager: proxy gagal.")
-        if action == "automatic" and isinstance(error, VpnError) or (
-            action == "network-up" and isinstance(error, BusyError)
+        if (
+            action == "automatic"
+            and isinstance(error, VpnError)
+            or (action == "network-up" and isinstance(error, BusyError))
         ):
             print(str(error), file=sys.stderr)
         if str(error) in socks.PROXY_FAILURE_MESSAGES:

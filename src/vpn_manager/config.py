@@ -72,8 +72,11 @@ def profile_confirmation_key(*, create: bool = False) -> bytes:
             write_file(path, secrets.token_hex(32) + "\n")
     try:
         details = path.lstat()
-        if (not stat.S_ISREG(details.st_mode) or stat.S_IMODE(details.st_mode) != 0o600
-                or details.st_uid != geteuid()):
+        if (
+            not stat.S_ISREG(details.st_mode)
+            or stat.S_IMODE(details.st_mode) != 0o600
+            or details.st_uid != geteuid()
+        ):
             raise ValueError
         with path.open(encoding="ascii") as stream:
             data = stream.read(66)
@@ -84,7 +87,9 @@ def profile_confirmation_key(*, create: bool = False) -> bytes:
             raise ValueError
         return key
     except (OSError, ValueError):
-        raise VpnError("Profile confirmation key is unavailable. Check storage and rerun the installer.") from None
+        raise VpnError(
+            "Profile confirmation key is unavailable. Check storage and rerun the installer."
+        ) from None
 
 
 def exchange_directories(first: Path, second: Path) -> None:
@@ -126,7 +131,10 @@ def save_public_access_default(mode: str | None) -> None:
 
 @contextmanager
 def change_lock(
-    path: Path = LOCK_FILE, *, shared: bool = False, create: bool = True,
+    path: Path = LOCK_FILE,
+    *,
+    shared: bool = False,
+    create: bool = True,
     wait_seconds: float = 0,
 ) -> Iterator[None]:
     """Keep readers and writers synchronized when the lock file is present."""
@@ -134,7 +142,9 @@ def change_lock(
         lock = path.open("a" if create else "r", encoding="ascii")
     except FileNotFoundError:
         if create:
-            raise VpnError("Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager.") from None
+            raise VpnError(
+                "Kunci perubahan tidak tersedia. Periksa instalasi VPN Manager."
+            ) from None
         # After boot the first writer creates the runtime lock before changing state.
         yield
         if path.exists():
@@ -158,6 +168,8 @@ def change_lock(
                 if remaining > 0:
                     time.sleep(min(0.05, remaining))
                 if time.monotonic() >= deadline:
-                    raise BusyError("VPN lock timeout. Request not started. Refresh and retry.") from None
+                    raise BusyError(
+                        "VPN lock timeout. Request not started. Refresh and retry."
+                    ) from None
         # Never retry the operation itself, including errors from nested locks.
         yield

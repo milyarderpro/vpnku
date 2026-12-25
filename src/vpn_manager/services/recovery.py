@@ -94,8 +94,10 @@ def _read_pending() -> Transaction | None:
         marker = changes["test_marker"]
         before = marker["before"]
         if (
-            type(before) is not bool or marker["after"] is not (not before)
-            or set(changes) != {"test_marker"} or set(marker) != {"before", "after"}
+            type(before) is not bool
+            or marker["after"] is not (not before)
+            or set(changes) != {"test_marker"}
+            or set(marker) != {"before", "after"}
         ):
             raise ValueError
     except (KeyError, TypeError, ValueError):
@@ -109,8 +111,10 @@ def observation() -> Iterator[None]:
     with config.change_lock(_lock(), shared=True):
         pending = _read_pending()
         # Leave enough time for the bounded probe and guard verification.
-        if pending and (pending.boot_id != _boot_id()
-                        or pending.deadline_ns - time.monotonic_ns() < 30_000_000_000):
+        if pending and (
+            pending.boot_id != _boot_id()
+            or pending.deadline_ns - time.monotonic_ns() < 30_000_000_000
+        ):
             raise BusyError("Recovery deadline near. Retry the status check.")
         yield
 
@@ -195,8 +199,13 @@ def start_main(apply: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
         return start_network({"main": True}, apply)
 
 
-def start_network(changes: dict[str, Any], apply: Callable[[str], dict[str, Any]],
-                  *, confirm: bool = True, include_deadline: bool = False) -> dict[str, Any]:
+def start_network(
+    changes: dict[str, Any],
+    apply: Callable[[str], dict[str, Any]],
+    *,
+    confirm: bool = True,
+    include_deadline: bool = False,
+) -> dict[str, Any]:
     """Caller holds main_operation. Journal before any network mutation."""
     if _present(_marker()):
         raise BusyError("A recovery test marker exists. Review local recovery.")

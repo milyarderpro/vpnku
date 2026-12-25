@@ -68,12 +68,16 @@ def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
     state = _state(name)
     setting = _setting(name)
     return {
-        "profile": name, "autostart": setting,
+        "profile": name,
+        "autostart": setting,
         "autostart_armed": bool(setting and systemd.timer_enabled(_timer(name))),
         "reconnect": (
-            "idle" if state is None or state.mode == "down"
-            else "exhausted" if state.attempts >= len(DELAYS)
-            else "waiting" if state.due
+            "idle"
+            if state is None or state.mode == "down"
+            else "exhausted"
+            if state.attempts >= len(DELAYS)
+            else "waiting"
+            if state.due
             else "monitoring"
         ),
         "reconnect_attempts": state.attempts if state else 0,
@@ -93,7 +97,8 @@ def _healthy(profile: Profile) -> bool:
     name = resource_name(profile.name)
     if not (
         systemd.service_state(connections.network_unit(profile.name)) == "active"
-        and namespace.link_is_up(name) and probes.route_guard_present(name)
+        and namespace.link_is_up(name)
+        and probes.route_guard_present(name)
     ):
         return False
     if proxy.requested(profile.name):
@@ -112,7 +117,12 @@ def _reconnect(profile: Profile) -> None:
 
 
 def _check(
-    name: str, state: Retry, healthy: bool, reconnect: Callable[[], None], *, immediate: bool = False,
+    name: str,
+    state: Retry,
+    healthy: bool,
+    reconnect: Callable[[], None],
+    *,
+    immediate: bool = False,
 ) -> None:
     if healthy:
         if state.attempts or state.due:
@@ -187,10 +197,20 @@ def tick(name: str) -> None:
                 if main.profile != name:
                     return
                 link, healthy = main_vpn.automatic_health(main)
-                _check(name, state, healthy, lambda: main_vpn.reconnect(main, profile),
-                       immediate=boot or not link)
+                _check(
+                    name,
+                    state,
+                    healthy,
+                    lambda: main_vpn.reconnect(main, profile),
+                    immediate=boot or not link,
+                )
         else:
             if boot and profile.port is not None:
                 proxy.record_request(profile)
-            _check(name, state, not boot and _healthy(profile),
-                   lambda: _reconnect(profile), immediate=boot)
+            _check(
+                name,
+                state,
+                not boot and _healthy(profile),
+                lambda: _reconnect(profile),
+                immediate=boot,
+            )

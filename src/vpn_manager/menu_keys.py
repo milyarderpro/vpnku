@@ -9,17 +9,24 @@ from vpn_manager.wg_config import validate_private_key
 
 def _key_choices(keys: list[Report], online: set[str], current: str | None = None) -> list[Choice]:
     return [
-        (key["public_key"],
-         f"{key['name']}  ·  {key['public_key'][:8]}  ·  "
-         f"{len(key['profiles'])} profiles / {len(online.intersection(key['profiles']))} active"
-         + ("  (current)" if key["name"] == current else ""))
+        (
+            key["public_key"],
+            f"{key['name']}  ·  {key['public_key'][:8]}  ·  "
+            f"{len(key['profiles'])} profiles / {len(online.intersection(key['profiles']))} active"
+            + ("  (current)" if key["name"] == current else ""),
+        )
         for key in keys
     ]
 
 
 def select_key(
-    ui: Terminal, request: Request, online: set[str], *, heading: str,
-    current: str | None = None, allow_add: bool = True,
+    ui: Terminal,
+    request: Request,
+    online: set[str],
+    *,
+    heading: str,
+    current: str | None = None,
+    allow_add: bool = True,
 ) -> tuple[str, Report | None]:
     keys = request("keys", "list")["keys"]
     choices = _key_choices(keys, online, current)
@@ -58,12 +65,17 @@ def add_key(ui: Terminal, request: Request, change: Request) -> Report | None:
     key = preview["key"]
     if not preview["created"]:
         return key if use_existing_key(ui, key) else None
-    if not ui.confirm("SAVE PRIVATE KEY", "Save private key",
-                      fields({"Name": key["name"], "Key ID": key["public_key"][:8]})):
+    if not ui.confirm(
+        "SAVE PRIVATE KEY",
+        "Save private key",
+        fields({"Name": key["name"], "Key ID": key["public_key"][:8]}),
+    ):
         return None
     result = change("keys", "add", name, data=data)
     key = result["key"]
-    ui.message("Private key saved" if result["created"] else "Private key already saved", key["name"])
+    ui.message(
+        "Private key saved" if result["created"] else "Private key already saved", key["name"]
+    )
     return key
 
 
@@ -78,18 +90,28 @@ def private_keys(ui: Terminal, request: Request, change: Request, online: set[st
             _key_detail(ui, request, change, key, online)
 
 
-def _key_detail(ui: Terminal, request: Request, change: Request,
-                key: Report, online: set[str]) -> None:
+def _key_detail(
+    ui: Terminal, request: Request, change: Request, key: Report, online: set[str]
+) -> None:
     identity = key["public_key"]
     args = ("menu-data", "key-manage", identity, "keys")
     key = request(*args, "info", key["name"])["key"]
     name = key["name"]
     profiles = key["profiles"]
-    ui.draw(title(f"PRIVATE KEY · {name}"),
-            fields({"Key ID": identity[:8], "Profiles": len(profiles),
-                    "Active": len(online.intersection(profiles))}),
-            *(f"{profile} · {'Online' if profile in online else 'Not verified online'}"
-              for profile in profiles))
+    ui.draw(
+        title(f"PRIVATE KEY · {name}"),
+        fields(
+            {
+                "Key ID": identity[:8],
+                "Profiles": len(profiles),
+                "Active": len(online.intersection(profiles)),
+            }
+        ),
+        *(
+            f"{profile} · {'Online' if profile in online else 'Not verified online'}"
+            for profile in profiles
+        ),
+    )
     options = [("rename", "Rename")]
     if not profiles:
         options.append(("delete", "Delete"))
@@ -101,7 +123,8 @@ def _key_detail(ui: Terminal, request: Request, change: Request,
         if value is not None and (new_name := validate_name(value.strip())) != name:
             change(*args, "rename", name, new_name)
             ui.message("Private key renamed", new_name)
-    elif option == "delete" and ui.confirm(f"Delete private key {name}?", "Delete private key",
-                                            fields({"Key ID": identity[:8]})):
+    elif option == "delete" and ui.confirm(
+        f"Delete private key {name}?", "Delete private key", fields({"Key ID": identity[:8]})
+    ):
         change(*args, "delete", name)
         ui.message("Private key deleted", name)

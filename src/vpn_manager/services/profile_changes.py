@@ -32,11 +32,15 @@ def _summary(profile: Profile, key: PrivateKey) -> dict[str, Any]:
 
 def _effective_settings(settings: WireGuardConfig) -> dict[str, Any]:
     # The parsed fields determine the connection. The original file text does not.
-    return {field.name: getattr(settings, field.name) for field in fields(settings) if field.compare}
+    return {
+        field.name: getattr(settings, field.name) for field in fields(settings) if field.compare
+    }
 
 
 def _confirmation_token(
-    report: dict[str, Any], before: WireGuardConfig, after: WireGuardConfig,
+    report: dict[str, Any],
+    before: WireGuardConfig,
+    after: WireGuardConfig,
     state: connections.ReplacementState,
 ) -> str:
     # Authenticate the complete state with a separate server-side secret. Only the tag leaves admin.
@@ -51,18 +55,29 @@ def _confirmation_token(
 
 
 def change(
-    store: ProfileStore, previous: Profile, verify: Callable[[Profile, bool], bool], *,
-    data: bytes | None = None, saved_key: str | None = None, key_source: str | None = None,
-    label: str | None = None, dry_run: bool, confirmation: str | None = None,
+    store: ProfileStore,
+    previous: Profile,
+    verify: Callable[[Profile, bool], bool],
+    *,
+    data: bytes | None = None,
+    saved_key: str | None = None,
+    key_source: str | None = None,
+    label: str | None = None,
+    dry_run: bool,
+    confirmation: str | None = None,
 ) -> dict[str, Any]:
     """Build the same candidate and preflight for both preview and apply under the change lock."""
-    current, _ = store.keys.prepare(previous.wireguard.private_key, previous.name, automatic_name=True)
+    current, _ = store.keys.prepare(
+        previous.wireguard.private_key, previous.name, automatic_name=True
+    )
     settings = previous.wireguard if data is None else parse_wireguard(data, allow_missing_key=True)
     if saved_key is not None:
         key = store.keys.by_name(saved_key)
     elif key_source == "current" or not settings.private_key:
         if key_source == "file":
-            raise InputError("The location file has no private key. Choose --keep-key or --key NAME.")
+            raise InputError(
+                "The location file has no private key. Choose --keep-key or --key NAME."
+            )
         key = current
     else:
         key, _ = store.keys.prepare(settings.private_key, previous.name, automatic_name=True)
@@ -72,7 +87,9 @@ def change(
             )
 
     candidate = replace(
-        previous, wireguard=replace(settings, private_key=key.value), key_id=key.public_key,
+        previous,
+        wireguard=replace(settings, private_key=key.value),
+        key_id=key.public_key,
         label=previous.label if label is None else validate_label(label),
     )
     state = connections.prepare_replacement(store, candidate)

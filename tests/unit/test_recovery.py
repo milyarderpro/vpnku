@@ -28,7 +28,9 @@ class RecoveryTests(unittest.TestCase):
         self.enterContext(patch.object(cli, "_call_admin", side_effect=self.call_admin))
         self.scheduled = set()
         self.expected_before = False
-        self.systemctl = self.enterContext(patch.object(systemd, "run", side_effect=self.run_systemd))
+        self.systemctl = self.enterContext(
+            patch.object(systemd, "run", side_effect=self.run_systemd)
+        )
 
     def run_systemd(self, args):
         action, unit = args[1], args[-1]

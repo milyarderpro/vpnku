@@ -27,10 +27,18 @@ LINKS = ("ip", "-j", "-d", "link", "show")
 FIREWALL = ("nft", "-j", "list", "ruleset")
 SOCKETS = ("ss", "-H", "-n", "-t", "-a", "-p")
 TAILSCALE = (
-    "systemctl", "list-units", "--all", "--plain", "--no-legend", "tailscaled.service",
+    "systemctl",
+    "list-units",
+    "--all",
+    "--plain",
+    "--no-legend",
+    "tailscaled.service",
 )
 NFTABLES_SERVICE = (
-    "systemctl", "show", "--property=LoadState,ActiveState,UnitFileState", "nftables.service",
+    "systemctl",
+    "show",
+    "--property=LoadState,ActiveState,UnitFileState",
+    "nftables.service",
 )
 BOOT_REQUIRES = ("systemctl", "show", "--property=Requires", "--value", "network-pre.target")
 BOOT_ENABLED = ("systemctl", "is-enabled", "--quiet", systemd.RECOVERY_BOOT_UNIT)
@@ -58,14 +66,22 @@ class MainPreviewTests(unittest.TestCase):
         self.data = wireguard_fixture(endpoint="198.51.100.10:51820")
         self.profile = self.store.add("primary", self.data, "Test profile", None)
         self.store.add("proxy", wireguard_fixture(2), "", "1081")
-        self.enterContext(patch.multiple(
-            config, RUNTIME_DIR=self.runtime, LOCK_FILE=self.lock, STATE_DIR=self.state,
-            SETTINGS_FILE=self.workspace / "settings.json",
-        ))
-        self.enterContext(patch.multiple(
-            namespace, NETNS_DIR=self.workspace / "netns",
-            NETNS_CONFIG_DIR=self.workspace / "etc-netns",
-        ))
+        self.enterContext(
+            patch.multiple(
+                config,
+                RUNTIME_DIR=self.runtime,
+                LOCK_FILE=self.lock,
+                STATE_DIR=self.state,
+                SETTINGS_FILE=self.workspace / "settings.json",
+            )
+        )
+        self.enterContext(
+            patch.multiple(
+                namespace,
+                NETNS_DIR=self.workspace / "netns",
+                NETNS_CONFIG_DIR=self.workspace / "etc-netns",
+            )
+        )
         self.enterContext(patch.object(inspection, "RESOLVER_FILE", self.resolver))
         self.enterContext(patch.object(main_network, "LEGACY_TABLES", (self.workspace / "legacy",)))
         units = self.workspace / "units"
@@ -87,10 +103,16 @@ class MainPreviewTests(unittest.TestCase):
         self.enterContext(patch.object(admin.os, "geteuid", return_value=0))
         self.enterContext(patch.dict("os.environ", {"SUDO_UID": "1000"}))
         self.enterContext(patch.object(config, "owner_uid", return_value=1000))
-        self.bridge = self.enterContext(patch.object(cli, "_call_admin", side_effect=self.call_admin))
-        self.commands = self.enterContext(patch.object(
-            commands.subprocess, "run", side_effect=self.run_command,
-        ))
+        self.bridge = self.enterContext(
+            patch.object(cli, "_call_admin", side_effect=self.call_admin)
+        )
+        self.commands = self.enterContext(
+            patch.object(
+                commands.subprocess,
+                "run",
+                side_effect=self.run_command,
+            )
+        )
         self.enterContext(patch.object(commands, "executable", lambda program: program))
         self.enterContext(patch.object(inspection, "executable", lambda program: program))
         self.responses = {
@@ -147,7 +169,9 @@ class MainPreviewTests(unittest.TestCase):
 
         with (
             patch.object(Path, "open", read_only),
-            patch.object(Path, "mkdir", side_effect=AssertionError("Unexpected directory creation")),
+            patch.object(
+                Path, "mkdir", side_effect=AssertionError("Unexpected directory creation")
+            ),
             patch.object(Path, "unlink", side_effect=AssertionError("Unexpected file removal")),
             patch.object(config, "write_file", side_effect=AssertionError("Unexpected file write")),
             patch("socket.create_connection", side_effect=AssertionError("Unexpected connection")),
@@ -164,13 +188,15 @@ class MainPreviewTests(unittest.TestCase):
 
     def test_saved_direct_conflicts_block_preview(self):
         self.responses[("ip", "-j", "-4", "route", "show", "table", "main")] = [
-            DEFAULT_ROUTE, {"dst": "172.18.0.0/16", "dev": "docker0", "protocol": "kernel"}
+            DEFAULT_ROUTE,
+            {"dst": "172.18.0.0/16", "dev": "docker0", "protocol": "kernel"},
         ]
         for address in ("10.20.0.1", "10.20.0.2", "198.51.100.10", "172.18.1.2"):
             with self.subTest(address=address):
-                config.write_json(self.state / "exclusions.json", {
-                    "next_id": 2, "rules": [{"id": 1, "type": "ip", "target": address}]
-                })
+                config.write_json(
+                    self.state / "exclusions.json",
+                    {"next_id": 2, "rules": [{"id": 1, "type": "ip", "target": address}]},
+                )
                 report = self.run_cli(code=1)
                 self.assertEqual(report["preview_state"], "blocked")
                 self.assertEqual(report["reasons"][0]["check"], "direct")
@@ -179,10 +205,15 @@ class MainPreviewTests(unittest.TestCase):
         config.write_json(config.SETTINGS_FILE, {"owner_uid": 1000, "public_access": "automatic"})
         self.responses[("ip", "-j", "-d", "-4", "rule", "show")] = RULES
         addresses = ("ip", "-j", "-4", "address", "show", "dev", "test-eth")
-        self.responses[addresses] = [{"ifname": "test-eth", "addr_info": [
-            {"local": "10.0.2.15", "scope": "global", "family": "inet"},
-            {"local": "10.0.2.16", "scope": "global", "family": "inet"},
-        ]}]
+        self.responses[addresses] = [
+            {
+                "ifname": "test-eth",
+                "addr_info": [
+                    {"local": "10.0.2.15", "scope": "global", "family": "inet"},
+                    {"local": "10.0.2.16", "scope": "global", "family": "inet"},
+                ],
+            }
+        ]
         report = self.run_cli()
         self.assertEqual(report["public_access"], "automatic")
         self.assertIn("TCP and UDP", report["warning"])
@@ -195,20 +226,25 @@ class MainPreviewTests(unittest.TestCase):
             {"ifname": "docker0", "linkinfo": {"info_kind": "bridge"}},
             {"ifname": "veth1", "linkinfo": {"info_kind": "veth", "info_slave_kind": "bridge"}},
         ]
-        self.responses[SOCKETS] = 'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=9,fd=3))\n'
+        self.responses[SOCKETS] = (
+            'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=9,fd=3))\n'
+        )
         result = self.run_cli()
         self.assertIs(result["dry_run"], True)
         self.assertEqual(result["preview_state"], "available")
         self.assertEqual(result["reasons"], [])
-        self.assertEqual(result["impact"], {
-            "host": "Main tunnel, blocked if down",
-            "dns": "Use profile DNS through tunnel",
-            "ipv6": "Block internet IPv6",
-            "docker_bridge": "Main tunnel, blocked if down",
-            "ssh": "Keep existing listeners and access",
-            "tailscale": "No service or interface detected",
-            "proxy": "Keep 1 SOCKS5 profile(s) isolated",
-        })
+        self.assertEqual(
+            result["impact"],
+            {
+                "host": "Main tunnel, blocked if down",
+                "dns": "Use profile DNS through tunnel",
+                "ipv6": "Block internet IPv6",
+                "docker_bridge": "Main tunnel, blocked if down",
+                "ssh": "Keep existing listeners and access",
+                "tailscale": "No service or interface detected",
+                "proxy": "Keep 1 SOCKS5 profile(s) isolated",
+            },
+        )
         self.assertEqual(self.store.get("proxy").port, 1081)
         self.assertEqual(list(self.runtime.iterdir()), [])
         self.assertEqual(list(self.state.iterdir()), [])
@@ -234,9 +270,12 @@ class MainPreviewTests(unittest.TestCase):
             blocked = self.run_cli(code=1)
             self.assertEqual(blocked["preview_state"], "blocked")
             self.assertEqual(blocked["checks"]["private_key"], "blocked")
-            self.assertEqual(blocked["reasons"], [
-                {"check": "private_key", "state": "blocked", "message": message},
-            ])
+            self.assertEqual(
+                blocked["reasons"],
+                [
+                    {"check": "private_key", "state": "blocked", "message": message},
+                ],
+            )
             terminal = self.run_cli(code=1, flags=("--dry-run", "--no-color"))
             self.assertIn(message, terminal)
             self.assertNotIn(self.profile.wireguard.private_key, json.dumps(blocked) + terminal)
@@ -313,7 +352,8 @@ class MainPreviewTests(unittest.TestCase):
         self.responses[FIREWALL] = {"nftables": [{"flowtable": {"name": "fast", "family": "inet"}}]}
         result = self.run_cli(code=1)
         self.assertEqual(
-            {reason["check"] for reason in result["reasons"]}, {"firewall", "ssh", "tailscale"},
+            {reason["check"] for reason in result["reasons"]},
+            {"firewall", "ssh", "tailscale"},
         )
         self.assertNotIn("192.0.2.", json.dumps(result))
 
@@ -338,9 +378,15 @@ class MainPreviewTests(unittest.TestCase):
             dict(DEFAULT_ROUTE, flags=["onlink"]),
             {"dst": "default", "dev": "test-eth"},
         ):
-            with self.subTest(default=default), patch.dict(self.responses, {
-                ROUTES4: [default, LAN_ROUTE],
-            }):
+            with (
+                self.subTest(default=default),
+                patch.dict(
+                    self.responses,
+                    {
+                        ROUTES4: [default, LAN_ROUTE],
+                    },
+                ),
+            ):
                 preview = self.run_cli(code=1)
                 self.assertEqual(preview["checks"]["host_routes"], "gateway_unsupported")
                 applied, code = self.call_admin(["main", "primary", "--apply", "--json"], None)
@@ -350,8 +396,11 @@ class MainPreviewTests(unittest.TestCase):
                 self.assertFalse((self.state / "recovery.json").exists())
 
     def test_nftables_service_blocks_preview_and_apply(self):
-        for active, unit_file in (("active", "enabled"), ("inactive", "disabled"),
-                                  ("inactive", "masked-runtime")):
+        for active, unit_file in (
+            ("active", "enabled"),
+            ("inactive", "disabled"),
+            ("inactive", "masked-runtime"),
+        ):
             with self.subTest(active=active, unit_file=unit_file):
                 load = "masked" if unit_file == "masked-runtime" else "loaded"
                 self.responses[NFTABLES_SERVICE] = (
@@ -388,8 +437,7 @@ class MainPreviewTests(unittest.TestCase):
         self.assertEqual(report["checks"]["firewall_rules"], "unverified")
         self.assertEqual(
             {reason["check"] for reason in report["reasons"]},
-            {"firewall", "firewall_rules", "recovery_boot", "dns_stub", "proxy_transport",
-             "guard"},
+            {"firewall", "firewall_rules", "recovery_boot", "dns_stub", "proxy_transport", "guard"},
         )
 
     def test_disabled_boot_guard_refuses_preview_and_apply(self):
@@ -421,12 +469,18 @@ class MainPreviewTests(unittest.TestCase):
         self.store.add("hostname", config_text.encode(), "", None, stored_key="primary")
         result = self.run_cli(profile="hostname")
         self.assertEqual(result["checks"]["endpoint"], "hostname")
-        self.assertTrue(all(call.args[0] != list(ENDPOINT) for call in self.commands.call_args_list))
+        self.assertTrue(
+            all(call.args[0] != list(ENDPOINT) for call in self.commands.call_args_list)
+        )
 
     def test_rejects_tailscale_exit_node_even_with_recognized_mesh_rules(self):
-        self.responses[LINKS] = [*HOST_LINKS, {
-            "ifname": "tailscale0", "linkinfo": {"info_kind": "tun"},
-        }]
+        self.responses[LINKS] = [
+            *HOST_LINKS,
+            {
+                "ifname": "tailscale0",
+                "linkinfo": {"info_kind": "tun"},
+            },
+        ]
         mark = {"src": "all", "fwmark": "0x80000", "fwmask": "0xff0000"}
         self.responses[RULES4] = [
             *RULES,
@@ -435,9 +489,14 @@ class MainPreviewTests(unittest.TestCase):
             {**mark, "priority": 5250, "action": "unreachable"},
             {"priority": 5270, "src": "all", "table": "52"},
         ]
-        self.responses[ROUTES4] = [DEFAULT_ROUTE, {
-            "dst": "default", "table": "52", "dev": "tailscale0",
-        }]
+        self.responses[ROUTES4] = [
+            DEFAULT_ROUTE,
+            {
+                "dst": "default",
+                "table": "52",
+                "dev": "tailscale0",
+            },
+        ]
         result = self.run_cli(code=1)
         self.assertEqual(result["checks"]["tailscale"], "mesh")
         self.assertEqual(result["checks"]["host_routes"], "conflict")

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from vpn_manager import config
@@ -37,14 +38,24 @@ class ChromeLab:
         display, authority = (self.home / "lab-desktop").read_text().splitlines()
         assert int(display.removeprefix(":").split(".", 1)[0]) >= 10
         self.owner = [
-            "runuser", "-u", owner.pw_name, "--", "env", f"DISPLAY={display}",
-            f"XAUTHORITY={authority}", "XDG_SESSION_TYPE=x11",
+            "runuser",
+            "-u",
+            owner.pw_name,
+            "--",
+            "env",
+            f"DISPLAY={display}",
+            f"XAUTHORITY={authority}",
+            "XDG_SESSION_TYPE=x11",
         ]
         self.profile = self.home / ".config/google-chrome"
 
     def command(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [*self.owner, *args], check=check, text=True, capture_output=True, timeout=35,
+            [*self.owner, *args],
+            check=check,
+            text=True,
+            capture_output=True,
+            timeout=35,
         )
 
     def vpn(self, *args: str, refusal: str | None = None) -> dict:
@@ -53,7 +64,9 @@ class ChromeLab:
             assert result.returncode == 0, (args, result.stdout, result.stderr)
         else:
             assert result.returncode != 0 and refusal in (result.stdout + result.stderr), (
-                args, result.stdout, result.stderr,
+                args,
+                result.stdout,
+                result.stderr,
             )
         return json.loads(result.stdout)
 
@@ -63,15 +76,33 @@ class ChromeLab:
             database = f"sql:{path}"
             self.command("certutil", "-N", "--empty-password", "-d", database)
             self.command(
-                "certutil", "-A", "-d", database, "-n", "VPN lab", "-t", "C,,",
-                "-i", "/usr/local/share/ca-certificates/lab.crt",
+                "certutil",
+                "-A",
+                "-d",
+                database,
+                "-n",
+                "VPN lab",
+                "-t",
+                "C,,",
+                "-i",
+                "/usr/local/share/ca-certificates/lab.crt",
             )
 
     def window(self, pid: int) -> str:
         return wait_for(
-            lambda: next(iter(self.command(
-                "xdotool", "search", "--onlyvisible", "--pid", str(pid), check=False,
-            ).stdout.splitlines()), None),
+            lambda: next(
+                iter(
+                    self.command(
+                        "xdotool",
+                        "search",
+                        "--onlyvisible",
+                        "--pid",
+                        str(pid),
+                        check=False,
+                    ).stdout.splitlines()
+                ),
+                None,
+            ),
             f"No Chrome window on the XRDP display for PID {pid}",
         )
 
@@ -100,10 +131,16 @@ class ChromeLab:
 
     @contextmanager
     def ordinary(self):
-        with subprocess.Popen([
-            *self.owner, "google-chrome-stable", "--no-first-run", "--no-default-browser-check",
-            "about:blank",
-        ], stdout=subprocess.DEVNULL) as chrome:
+        with subprocess.Popen(
+            [
+                *self.owner,
+                "google-chrome-stable",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+        ) as chrome:
             try:
                 pid = wait_for(self.ordinary_pid, "Ordinary Chrome did not start")
                 yield self.window(pid)
@@ -119,10 +156,11 @@ class ChromeLab:
         for pid in self.command("pgrep", "-x", "chrome", check=False).stdout.splitlines():
             process = Path("/proc") / pid
             try:
-                if (process.stat().st_uid == self.uid
-                        and (process / "ns/net").stat().st_ino
-                        == Path("/proc/1/ns/net").stat().st_ino
-                        and b"--type=" not in (process / "cmdline").read_bytes()):
+                if (
+                    process.stat().st_uid == self.uid
+                    and (process / "ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
+                    and b"--type=" not in (process / "cmdline").read_bytes()
+                ):
                     return int(pid)
             except FileNotFoundError:
                 continue
@@ -131,7 +169,12 @@ class ChromeLab:
     def verify_proxies(self) -> None:
         for port, address in ((1080, "8.8.8.8"), (1081, "1.1.1.1")):
             response = self.command(
-                "curl", "-fsS", "--max-time", "4", "--socks5-hostname", f"127.0.0.1:{port}",
+                "curl",
+                "-fsS",
+                "--max-time",
+                "4",
+                "--socks5-hostname",
+                f"127.0.0.1:{port}",
                 "https://api.ipify.org/",
             )
             assert response.stdout.strip() == address
@@ -143,16 +186,22 @@ class ChromeLab:
 
 def forwarding_rules() -> list[str]:
     return subprocess.check_output(
-        ["iptables", "-w", "3", "-S", "FORWARD"], text=True, timeout=5,
+        ["iptables", "-w", "3", "-S", "FORWARD"],
+        text=True,
+        timeout=5,
     ).splitlines()
 
 
 def cleaned(name: str) -> None:
     start = time.monotonic()
     wait_for(
-        lambda: not direct.interface() and not namespace.resources_present(name)
-        and not Path("/run", name).exists() and not FORWARD_JOURNAL.exists()
-        and all(name not in rule for rule in forwarding_rules()),
+        lambda: (
+            not direct.interface()
+            and not namespace.resources_present(name)
+            and not Path("/run", name).exists()
+            and not FORWARD_JOURNAL.exists()
+            and all(name not in rule for rule in forwarding_rules())
+        ),
         "Direct namespace, temporary profile or forwarding rules remain",
         seconds=45,
     )
@@ -165,7 +214,8 @@ def session() -> tuple[str, int, Path]:
     unit = f"vpn-manager-{name}.service"
     properties = subprocess.check_output(
         ["systemctl", "show", "-p", "MainPID", "-p", "ControlGroup", unit],
-        text=True, timeout=5,
+        text=True,
+        timeout=5,
     )
     fields = dict(line.split("=", 1) for line in properties.splitlines())
     pid, group = fields["MainPID"], fields["ControlGroup"]
@@ -179,11 +229,16 @@ def sandboxed(browser: int, processes: Path) -> bool:
         try:
             if b"--type=renderer" not in (process / "cmdline").read_bytes():
                 continue
-            fields = dict(line.split(":", 1) for line in (process / "status").read_text().splitlines())
-            if (fields["Seccomp"].strip() == "2" and fields["NoNewPrivs"].strip() == "1"
-                    and len(fields["NSpid"].split()) > 1
-                    and (process / "ns/net").stat().st_ino
-                    != (Path("/proc") / str(browser) / "ns/net").stat().st_ino):
+            fields = dict(
+                line.split(":", 1) for line in (process / "status").read_text().splitlines()
+            )
+            if (
+                fields["Seccomp"].strip() == "2"
+                and fields["NoNewPrivs"].strip() == "1"
+                and len(fields["NSpid"].split()) > 1
+                and (process / "ns/net").stat().st_ino
+                != (Path("/proc") / str(browser) / "ns/net").stat().st_ino
+            ):
                 return True
         except (FileNotFoundError, ProcessLookupError):
             continue
@@ -198,22 +253,58 @@ def verify_direct(lab: ChromeLab) -> tuple[str, str]:
     assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
     assert (process / "root/run" / name).stat().st_uid == lab.uid
     assert os.readlink(process / "exe") == "/opt/google/chrome/chrome"
-    assert f"--user-data-dir=/run/{name}".encode() in (process / "cmdline").read_bytes().split(b"\0")
+    assert f"--user-data-dir=/run/{name}".encode() in (process / "cmdline").read_bytes().split(
+        b"\0"
+    )
     uplink = subprocess.check_output(
-        ["ip", "-j", "-4", "route", "show", "table", "main", "default"], text=True, timeout=5,
+        ["ip", "-j", "-4", "route", "show", "table", "main", "default"],
+        text=True,
+        timeout=5,
     )
     (route,) = json.loads(uplink)
     device = route["dev"]
     tag = ["-m", "comment", "--comment", f"vpn-manager-direct-{name}", "-j", "ACCEPT"]
     subprocess.run(
-        ["iptables", "-C", "FORWARD", "-i", name, "-o", device, "-s", "198.18.255.250/32",
-         "-m", "conntrack", "--ctstate", "NEW,ESTABLISHED,RELATED", *tag],
-        check=True, timeout=5,
+        [
+            "iptables",
+            "-C",
+            "FORWARD",
+            "-i",
+            name,
+            "-o",
+            device,
+            "-s",
+            "198.18.255.250/32",
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "NEW,ESTABLISHED,RELATED",
+            *tag,
+        ],
+        check=True,
+        timeout=5,
     )
     subprocess.run(
-        ["iptables", "-C", "FORWARD", "-i", device, "-o", name, "-d", "198.18.255.250/32",
-         "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "--ctdir", "REPLY", *tag],
-        check=True, timeout=5,
+        [
+            "iptables",
+            "-C",
+            "FORWARD",
+            "-i",
+            device,
+            "-o",
+            name,
+            "-d",
+            "198.18.255.250/32",
+            "-m",
+            "conntrack",
+            "--ctstate",
+            "ESTABLISHED,RELATED",
+            "--ctdir",
+            "REPLY",
+            *tag,
+        ],
+        check=True,
+        timeout=5,
     )
     assert len([line for line in forwarding_rules() if "vpn-manager-direct-" in line]) == 2
     assert config.read_json(FORWARD_JOURNAL) == {"name": name, "uplink": device}
@@ -229,8 +320,16 @@ def managed_session(target: str) -> tuple[str, int]:
         for name, value in direct.installed_apps().items():
             if target == value and direct.running(name):
                 pid = subprocess.check_output(
-                    ["systemctl", "show", "-p", "MainPID", "--value", f"vpn-manager-{name}.service"],
-                    text=True, timeout=5,
+                    [
+                        "systemctl",
+                        "show",
+                        "-p",
+                        "MainPID",
+                        "--value",
+                        f"vpn-manager-{name}.service",
+                    ],
+                    text=True,
+                    timeout=5,
                 ).strip()
                 if pid.isdecimal() and int(pid) > 0:
                     return name, int(pid)
@@ -268,7 +367,9 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             lab.command("gtk-launch", app.removesuffix(".desktop"))
             managed_session(app)
             wait_for(
-                lambda: lab.command("vpn", "exclude", "list", "--json", check=False).returncode == 0,
+                lambda: (
+                    lab.command("vpn", "exclude", "list", "--json", check=False).returncode == 0
+                ),
                 "Installed-app launch transaction did not finish",
             )
         viewer, viewer_pid = managed_session(toy)
@@ -279,10 +380,18 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             assert process.stat().st_uid == lab.uid
             assert (process / "ns/net").stat().st_ino == Path("/run/netns", name).stat().st_ino
             assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
+
         def browser_window():
             matching = lab.command(
-                "xdotool", "search", "--all", "--onlyvisible", "--pid", str(browser_pid),
-                "--class", "google-chrome", check=False,
+                "xdotool",
+                "search",
+                "--all",
+                "--onlyvisible",
+                "--pid",
+                str(browser_pid),
+                "--class",
+                "google-chrome",
+                check=False,
             ).stdout.splitlines()
             for candidate in matching:
                 title = lab.command("xdotool", "getwindowname", candidate, check=False).stdout
@@ -295,19 +404,41 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             lab.visit(window, "direct", "VPN lab host 9.9.9.9")
         except (AssertionError, subprocess.CalledProcessError):
             for candidate in lab.command(
-                "xdotool", "search", "--onlyvisible", "--pid", str(browser_pid), check=False,
+                "xdotool",
+                "search",
+                "--onlyvisible",
+                "--pid",
+                str(browser_pid),
+                check=False,
             ).stdout.splitlines()[:5]:
                 props = lab.command("xprop", "-id", candidate, "WM_CLASS", "WM_NAME", check=False)
                 print(props.stdout.strip(), flush=True)
-            probe = subprocess.run([
-                "nsenter", "-t", str(browser_pid), "-m", "-n", "--",
-                "curl", "-qfsS", "--max-time", "4", "https://direct.ipify.org/",
-            ], check=False, capture_output=True, text=True, timeout=6)
+            probe = subprocess.run(
+                [
+                    "nsenter",
+                    "-t",
+                    str(browser_pid),
+                    "-m",
+                    "-n",
+                    "--",
+                    "curl",
+                    "-qfsS",
+                    "--max-time",
+                    "4",
+                    "https://direct.ipify.org/",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=6,
+            )
             print(f"Browser namespace HTTPS probe exit: {probe.returncode}", flush=True)
             raise
         lab.verify_proxies()
         lab.vpn("exclude", "disable", ids[toy])
-        assert not namespace.resources_present(viewer) and not Path("/proc", str(viewer_pid)).exists()
+        assert (
+            not namespace.resources_present(viewer) and not Path("/proc", str(viewer_pid)).exists()
+        )
         assert direct.running(browser)
         assert lab.command("xdotool", "getwindowname", window).stdout.startswith("VPN lab host")
         lab.close(window)
@@ -331,7 +462,7 @@ def verify_installed_apps(lab: ChromeLab) -> None:
             assert "nameserver 10.0.2.2" in (process / "root/etc/resolv.conf").read_text()
             group = (process / "cgroup").read_text().strip().split("::")[-1]
             tasks = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.procs"
-            wait_for(lambda: sandboxed(browser_pid, tasks), f"Missing sandbox via {route}")
+            wait_for(partial(sandboxed, browser_pid, tasks), f"Missing sandbox via {route}")
             lab.verify_proxies()
             assert lab.command("curl", "-fsS", "https://api.ipify.org/").stdout.strip() == "8.8.4.4"
             lab.close(window)
@@ -341,26 +472,44 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         lab.vpn("exclude", "disable", ids[chrome])
         assert shortcut.read_bytes() == late.read_bytes() == original
         assert panel.read_bytes() == panel_original
-        subprocess.run([*lab.owner, "gio", "launch", str(shortcut)], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        subprocess.run(
+            [*lab.owner, "gio", "launch", str(shortcut)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
         pid = wait_for(lab.ordinary_pid, "Restored shortcut did not launch")
         ordinary = lab.window(pid)
         lab.visit(ordinary, "normal", "VPN lab primary 8.8.4.4")
         lab.vpn("exclude", "enable", ids[chrome])
         template = shlex.split(desktop_apps.system_entry(chrome).fields["Exec"])
-        refused = lab.command("vpn", "exclude", "open", chrome, "--json", "--",
-                              *(arg for arg in template if arg != "%U"), check=False)
+        refused = lab.command(
+            "vpn",
+            "exclude",
+            "open",
+            chrome,
+            "--json",
+            "--",
+            *(arg for arg in template if arg != "%U"),
+            check=False,
+        )
         assert refused.returncode == 4 and "Close the running application" in refused.stdout
         lab.close(ordinary)
         wait_for(lambda: not lab.ordinary_pid(), "Old Chrome process remains")
         lab.vpn("exclude", "remove", ids.pop(chrome))
         assert shortcut.read_bytes() == late.read_bytes() == original
         assert panel.read_bytes() == panel_original
-        print("PASS XFCE desktop entries, Chrome public IP, selective revocation and cleanup",
-              flush=True)
+        print(
+            "PASS XFCE desktop entries, Chrome public IP, selective revocation and cleanup",
+            flush=True,
+        )
     except Exception as exc:
-        print(f"::error file=tests/vm/chrome_probe.py,line={exc.__traceback__.tb_lineno}::"
-              f"XFCE {route} failed ({type(exc).__name__})", file=sys.stderr)
+        print(
+            f"::error file=tests/vm/chrome_probe.py,line={exc.__traceback__.tb_lineno}::"
+            f"XFCE {route} failed ({type(exc).__name__})",
+            file=sys.stderr,
+        )
         raise
     finally:
         for identifier in ids.values():
@@ -381,8 +530,10 @@ def main() -> None:
         assert not list(Path("/run").glob("vpd*"))
         assert not FORWARD_JOURNAL.exists()
         assert all("vpn-manager-direct-" not in rule for rule in forwarding_rules())
-        print("PASS external nft drop blocks Direct and failed launch removes both allow rules",
-              flush=True)
+        print(
+            "PASS external nft drop blocks Direct and failed launch removes both allow rules",
+            flush=True,
+        )
         return
 
     print(lab.command("google-chrome-stable", "--version").stdout.strip(), flush=True)
@@ -413,14 +564,23 @@ def main() -> None:
         lab.vpn("down", "primary")
         try:
             result = lab.command(
-                "curl", "-fsS", "--max-time", "3", "--noproxy", "*",
-                "--resolve", "api.ipify.org:443:93.184.215.14", "https://api.ipify.org/",
+                "curl",
+                "-fsS",
+                "--max-time",
+                "3",
+                "--noproxy",
+                "*",
+                "--resolve",
+                "api.ipify.org:443:93.184.215.14",
+                "https://api.ipify.org/",
                 check=False,
             )
             assert result.returncode in (7, 28), result.stdout
             lab.visit(direct_window, "direct-down", "VPN lab host 9.9.9.9")
             lab.verify_proxies()
-            print("PASS main kill switch blocks host with Direct and SOCKS5 still online", flush=True)
+            print(
+                "PASS main kill switch blocks host with Direct and SOCKS5 still online", flush=True
+            )
         finally:
             lab.vpn("up", "primary")
         lab.close(ordinary)
@@ -463,8 +623,9 @@ def main() -> None:
     name, window = verify_direct(lab)
     lab.close(window)
     cleaned(name)
-    print("PASS next Direct launch recovered stale forwarding after interrupted cleanup",
-          flush=True)
+    print(
+        "PASS next Direct launch recovered stale forwarding after interrupted cleanup", flush=True
+    )
 
 
 if __name__ == "__main__":

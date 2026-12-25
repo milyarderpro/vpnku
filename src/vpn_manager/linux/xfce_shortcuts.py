@@ -14,8 +14,10 @@ from vpn_manager.linux import desktop_apps as apps
 from vpn_manager.linux.commands import start_shortcut_monitor
 
 PREFIX = f"{apps.LAUNCHER} exclude open "
-AUTOSTART = ("[Desktop Entry]\nType=Application\nName=VPN Manager shortcuts\n"
-             f"Exec={apps.LAUNCHER} --watch-shortcuts\nOnlyShowIn=XFCE;\n")
+AUTOSTART = (
+    "[Desktop Entry]\nType=Application\nName=VPN Manager shortcuts\n"
+    f"Exec={apps.LAUNCHER} --watch-shortcuts\nOnlyShowIn=XFCE;\n"
+)
 LIMIT = 256 * 1024
 
 
@@ -52,8 +54,13 @@ def _copies():
 def _read(path: Path) -> tuple[os.stat_result, str] | None:
     try:
         info = path.lstat()
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_nlink != 1 or info.st_size > LIMIT or info.st_mode & 0o002):
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or info.st_size > LIMIT
+            or info.st_mode & 0o002
+        ):
             return None
         fd = os.open(path, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY)
         with os.fdopen(fd, "rb") as stream:
@@ -95,8 +102,11 @@ def _command(text: str) -> str | None:
             if key in fields:
                 return None
             fields[key] = value
-    if (fields.get("Type") != "Application" or "Path" in fields
-            or any(fields.get(k, "").lower() == "true" for k in ("DBusActivatable", "Terminal"))):
+    if (
+        fields.get("Type") != "Application"
+        or "Path" in fields
+        or any(fields.get(k, "").lower() == "true" for k in ("DBusActivatable", "Terminal"))
+    ):
         return None
     return fields.get("Exec")
 
@@ -106,7 +116,7 @@ def _rewrite(text: str, active: dict[str, list[str]], withdrawn: str | None) -> 
     if not command:
         return text
     if command.startswith(PREFIX):
-        identifier, sep, original = command[len(PREFIX):].partition(" -- ")
+        identifier, sep, original = command[len(PREFIX) :].partition(" -- ")
         if not sep or identifier != withdrawn or not original:
             return text
         if apps._managed(text):
@@ -131,9 +141,9 @@ def _rewrite(text: str, active: dict[str, list[str]], withdrawn: str | None) -> 
         if line.startswith("["):
             main = line.rstrip() == "[Desktop Entry]"
         elif main and line.startswith("Exec="):
-            lines[index] = "Exec=" + replacement + line[5 + len(command):]
+            lines[index] = "Exec=" + replacement + line[5 + len(command) :]
         elif main and line.startswith(action_key):
-            lines[index] = action_value + line[len(action_key):]
+            lines[index] = action_value + line[len(action_key) :]
     return "".join(lines)
 
 
@@ -147,7 +157,7 @@ def sync(withdrawn: str | None = None) -> bool:
             command = _command(item[1]) or ""
             prefix = f"{PREFIX}{path.name} -- "
             if command.startswith(prefix):
-                active[path.name] = shlex.split(command[len(prefix):])
+                active[path.name] = shlex.split(command[len(prefix) :])
     for path in _copies():
         item = _read(path)
         if item:

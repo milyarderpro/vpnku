@@ -25,9 +25,13 @@ class ReplacementTests(unittest.TestCase):
         self.stop = self.enterContext(patch.object(connections, "_stop_for_replacement"))
         self.start = self.enterContext(patch.object(connections, "start"))
         self.enterContext(patch.object(connections, "check_key_available"))
-        self.exists = self.enterContext(patch.object(
-            connections.namespace, "namespace_exists", return_value=False,
-        ))
+        self.exists = self.enterContext(
+            patch.object(
+                connections.namespace,
+                "namespace_exists",
+                return_value=False,
+            )
+        )
 
     def test_double_failure_preserves_previous_profile_and_never_starts_it_early(self):
         self.stop.side_effect = [None, VpnError("stop failed")]
@@ -81,7 +85,9 @@ class ReplacementTests(unittest.TestCase):
         self.stop.side_effect = lambda _name: events.append("stop")
         self.start.side_effect = lambda profile, **_args: events.append(profile.wireguard)
         with self.assertRaisesRegex(VpnError, "dipulihkan"):
-            connections.replace_config(self.store, self.old, self.data, Mock(side_effect=[False, True]))
+            connections.replace_config(
+                self.store, self.old, self.data, Mock(side_effect=[False, True])
+            )
         self.assertEqual(events, ["stop", parse_wireguard(self.data), "stop", self.old.wireguard])
         self.assertEqual(self.store.get(self.old.name), self.old)
 
@@ -100,9 +106,14 @@ class ReplacementTests(unittest.TestCase):
         self.start.assert_not_called()
 
     def test_success_keeps_name_port_and_removes_backup(self):
-        candidate = connections.replace_config(self.store, self.old, self.data, Mock(
-            return_value=True,
-        ))
+        candidate = connections.replace_config(
+            self.store,
+            self.old,
+            self.data,
+            Mock(
+                return_value=True,
+            ),
+        )
         self.assertEqual(self.store.get(self.old.name), candidate)
         self.assertEqual(candidate.port, self.old.port)
         self.assertFalse(candidate.replacement_pending)

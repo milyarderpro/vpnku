@@ -25,8 +25,10 @@ def _in_namespace(name: str, *arguments: str) -> None:
 
 
 def _configure_device(name: str, wireguard: WireGuardConfig, endpoint: str) -> None:
-    run(["ip", "netns", "exec", name, "wg", "setconf", name, "/dev/stdin"],
-        data=wireguard.setconf(endpoint, fwmark=TRANSPORT_MARK))
+    run(
+        ["ip", "netns", "exec", name, "wg", "setconf", name, "/dev/stdin"],
+        data=wireguard.setconf(endpoint, fwmark=TRANSPORT_MARK),
+    )
     _in_namespace(name, "link", "set", "dev", "lo", "up")
     _in_namespace(name, "link", "set", "dev", name, "addrgenmode", "none")
     if wireguard.mtu:
@@ -114,9 +116,12 @@ def create_namespace(name: str, wireguard: WireGuardConfig, endpoint: str) -> No
         NETNS_CONFIG_DIR.mkdir(exist_ok=True)
         resolver_dir.mkdir(mode=0o700)
         resolver_link.symlink_to(resolver_dir, target_is_directory=True)
-        config.write_file(resolver_dir / "resolv.conf", "".join(
-            f"nameserver {server}\n" for server in wireguard.nameservers
-        ) + "options timeout:2 attempts:1\n", mode=0o644)
+        config.write_file(
+            resolver_dir / "resolv.conf",
+            "".join(f"nameserver {server}\n" for server in wireguard.nameservers)
+            + "options timeout:2 attempts:1\n",
+            mode=0o644,
+        )
         run(["ip", "netns", "add", name])
         resources["namespace"] = _inode(ns)
         config.write_json(marker, resources)
@@ -127,7 +132,6 @@ def create_namespace(name: str, wireguard: WireGuardConfig, endpoint: str) -> No
     except (OSError, VpnError):
         _remove_resources(name, resources, marker)
         raise
-
 
 
 def resources_present(name: str) -> bool:
@@ -175,7 +179,9 @@ def create_direct(name: str, gateway: str, peer: str, dns: str) -> None:
     _in_namespace(name, "address", "add", peer + "/30", "dev", "eth0")
     _in_namespace(name, "link", "set", "eth0", "up")
     _in_namespace(name, "route", "add", "default", "via", gateway)
-    run(["ip", "netns", "exec", name, "nft", "-f", "-"], data=b"""
+    run(
+        ["ip", "netns", "exec", name, "nft", "-f", "-"],
+        data=b"""
 table inet vpn_manager {
     chain output {
         type filter hook output priority filter; policy drop;
@@ -183,4 +189,5 @@ table inet vpn_manager {
         meta nfproto ipv4 oifname "eth0" accept
     }
 }
-""")
+""",
+    )

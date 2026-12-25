@@ -25,7 +25,7 @@ class ProfileWaitTests(unittest.TestCase):
             with self.subTest(action=action), ExitStack() as holder:
                 holder.enter_context(config.change_lock(self.path, shared=action == "up"))
 
-                def release(delay):
+                def release(delay, action=action):
                     handler = self.read if action == "info" else self.change
                     handler.assert_not_called()
                     holder.close()

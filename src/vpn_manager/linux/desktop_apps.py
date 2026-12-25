@@ -20,10 +20,32 @@ LAUNCHER = "/usr/local/bin/vpn"
 SYSTEM_APP_DIRS = (Path("/usr/local/share/applications"), Path("/usr/share/applications"))
 OPEN_FIELDS = {"%f", "%F", "%u", "%U"}
 DEPRECATED_FIELDS = {"%d", "%D", "%n", "%N", "%v", "%m"}
-INDIRECT = {"bash", "dash", "sh", "zsh", "env", "snap", "flatpak", "gtk-launch",
-            "xdg-open", "gio", "dbus-send", "systemctl", "systemd-run"}
-APP_ENV = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
-           "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "LANG", "LC_ALL", "XDG_CURRENT_DESKTOP")
+INDIRECT = {
+    "bash",
+    "dash",
+    "sh",
+    "zsh",
+    "env",
+    "snap",
+    "flatpak",
+    "gtk-launch",
+    "xdg-open",
+    "gio",
+    "dbus-send",
+    "systemctl",
+    "systemd-run",
+}
+APP_ENV = (
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    "LANG",
+    "LC_ALL",
+    "XDG_CURRENT_DESKTOP",
+)
 
 
 def app_dir() -> Path:
@@ -46,7 +68,8 @@ class Entry:
     def command_template(self) -> list[str]:
         command = shlex.split(self.fields.get("Exec", ""))
         if (
-            not command or "%" in command[0]
+            not command
+            or "%" in command[0]
             or sum(token in OPEN_FIELDS for token in command[1:]) > 1
             or any(
                 token not in OPEN_FIELDS | DEPRECATED_FIELDS | {"%c", "%i"}
@@ -69,10 +92,13 @@ class Entry:
                 if icon := self.fields.get("Icon"):
                     fields.extend((("--icon",), (icon,)))
             elif token == "%c":
-                fields.append(tuple(
-                    value for key, value in self.fields.items()
-                    if key == "Name" or key.startswith("Name[") and key.endswith("]")
-                ))
+                fields.append(
+                    tuple(
+                        value
+                        for key, value in self.fields.items()
+                        if key == "Name" or key.startswith("Name[") and key.endswith("]")
+                    )
+                )
             elif token in OPEN_FIELDS:
                 fields.append(token)
             elif token not in DEPRECATED_FIELDS:
@@ -91,7 +117,7 @@ class Entry:
             else:
                 valid = (field.isupper() or extra <= 1) and all(
                     _file_or_url(arg, allow_url=field in {"%u", "%U"})
-                    for arg in arguments[position:position + extra]
+                    for arg in arguments[position : position + extra]
                 )
                 position += extra
             if not valid:
@@ -138,8 +164,12 @@ def executable(program: str) -> str:
     if path is None or not Path(path).is_absolute():
         raise InputError("Desktop executable unavailable.")
     resolved = Path(path).resolve()
-    if (Path(path).name in INDIRECT or resolved.name in INDIRECT
-            or Path(path).is_relative_to("/snap") or resolved.is_relative_to("/snap")):
+    if (
+        Path(path).name in INDIRECT
+        or resolved.name in INDIRECT
+        or Path(path).is_relative_to("/snap")
+        or resolved.is_relative_to("/snap")
+    ):
         raise InputError("Desktop executable uses an external launcher.")
     return path
 
@@ -182,18 +212,31 @@ def trusted_path(path: Path, *, symlinks: int = 0) -> Path:
 
 
 def entries(*, system: bool = False, target: str | None = None) -> dict[str, Entry]:
-    roots = list(SYSTEM_APP_DIRS) if system else [app_dir(), *(
-        Path(value) / "applications"
-        for value in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
-        if value.startswith("/")
-    )]
+    roots = (
+        list(SYSTEM_APP_DIRS)
+        if system
+        else [
+            app_dir(),
+            *(
+                Path(value) / "applications"
+                for value in (
+                    os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+                ).split(":")
+                if value.startswith("/")
+            ),
+        ]
+    )
     result = {}
     seen = set()
     for root in roots:
         for path in sorted(root.rglob("*.desktop")):
             identifier = path.relative_to(root).as_posix().replace("/", "-")
-            if (identifier in seen or not DESKTOP_ID.fullmatch(identifier)
-                    or target is not None and identifier != target):
+            if (
+                identifier in seen
+                or not DESKTOP_ID.fullmatch(identifier)
+                or target is not None
+                and identifier != target
+            ):
                 continue
             try:
                 source = trusted_path(path) if system else path
@@ -262,7 +305,9 @@ def publish(app: Entry) -> None:
             os.link(stream.name, path)
         except FileExistsError:
             if path.is_symlink() or not _managed(path.read_text(encoding="utf-8")):
-                raise VpnError("Desktop launcher changed. Review the user launcher before enabling.")
+                raise VpnError(
+                    "Desktop launcher changed. Review the user launcher before enabling."
+                )
             config.write_file(path, content, mode=0o644)
         config.sync_directory(directory)
 
@@ -284,7 +329,8 @@ def _launcher_records() -> set[Path]:
         return set()
     paths = config.read_json(journal)
     if not isinstance(paths, list) or any(
-        not isinstance(value, str) or not value.isprintable()
+        not isinstance(value, str)
+        or not value.isprintable()
         or not Path(value).is_absolute()
         or not DESKTOP_ID.fullmatch(Path(value).name)
         for value in paths
@@ -295,8 +341,11 @@ def _launcher_records() -> set[Path]:
 
 def remember_launcher(directory: str, identifier: str) -> None:
     path = Path(directory)
-    if (not directory.isprintable() or not path.is_absolute()
-            or not DESKTOP_ID.fullmatch(identifier)):
+    if (
+        not directory.isprintable()
+        or not path.is_absolute()
+        or not DESKTOP_ID.fullmatch(identifier)
+    ):
         raise InputError("Invalid desktop applications directory.")
     launchers = _launcher_records()
     launcher = path / identifier

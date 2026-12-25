@@ -53,22 +53,35 @@ async def start_process(arguments: Sequence[str]) -> asyncio.subprocess.Process:
     if path is None:
         raise VpnError(f"Program {program} belum tersedia. Jalankan vpn doctor.")
     return await asyncio.create_subprocess_exec(
-        path, *arguments[1:], env=SYSTEM_ENV,
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        path,
+        *arguments[1:],
+        env=SYSTEM_ENV,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
 
 
 def run_terminal(
-    path: str, arguments: Sequence[str], *, timeout_seconds: float,
-    environment: dict[str, str], data: str | None = None,
+    path: str,
+    arguments: Sequence[str],
+    *,
+    timeout_seconds: float,
+    environment: dict[str, str],
+    data: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Capture the widget's result while it renders directly to the owner's terminal."""
     if os.geteuid() == 0:
         raise PermissionError("Run vpn menu as the owner without sudo.")
     try:
         return subprocess.run(
-            [path, *arguments], input=data, stdout=subprocess.PIPE, text=True,
-            timeout=timeout_seconds, env=environment, check=False,
+            [path, *arguments],
+            input=data,
+            stdout=subprocess.PIPE,
+            text=True,
+            timeout=timeout_seconds,
+            env=environment,
+            check=False,
         )
     except OSError:
         raise VpnError("Cannot run Gum. Check your installation.") from None
@@ -77,6 +90,9 @@ def run_terminal(
 def start_shortcut_monitor(launcher: str) -> None:
     """Keep the owner's XFCE environment, independent of terminal lifetime."""
     subprocess.Popen(
-        [launcher, "--watch-shortcuts"], start_new_session=True,
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        [launcher, "--watch-shortcuts"],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )

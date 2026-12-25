@@ -14,34 +14,68 @@ from vpn_manager.services import main_vpn, public_admin, recovery
 class PublicAdminTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.multiple(config, STATE_DIR=root, RUNTIME_DIR=root,
-                                         LOCK_FILE=root / "changes.lock", SETTINGS_FILE=root / "settings.json"))
+        self.enterContext(
+            patch.multiple(
+                config,
+                STATE_DIR=root,
+                RUNTIME_DIR=root,
+                LOCK_FILE=root / "changes.lock",
+                SETTINGS_FILE=root / "settings.json",
+            )
+        )
         config.write_json(config.SETTINGS_FILE, {"owner_uid": 1000})
         self.enterContext(patch.object(main_guard, "index", return_value=None))
         self.enterContext(patch.object(main_guard, "protected", return_value=True))
         self.enterContext(patch.object(main_guard, "require_uplink_rp_filter"))
         self.enterContext(patch.object(main_network, "public_admin_path", return_value=True))
-        self.bindings = self.enterContext(patch.object(
-            main_network, "automatic_public_bindings", return_value=(("eth0", "10.1.2.9"),),
-        ))
-        self.listener = self.enterContext(patch.object(main_network, "admin_listener", return_value=True))
+        self.bindings = self.enterContext(
+            patch.object(
+                main_network,
+                "automatic_public_bindings",
+                return_value=(("eth0", "10.1.2.9"),),
+            )
+        )
+        self.listener = self.enterContext(
+            patch.object(main_network, "admin_listener", return_value=True)
+        )
         self.firewall = self.enterContext(patch.object(main_guard, "firewall"))
         self.timer = self.enterContext(patch.object(systemd, "arm_recovery_timer"))
         self.enterContext(patch.object(systemd, "cancel_recovery_timer"))
         self.enterContext(patch.object(recovery, "BOOT_ID_FILE", root / "boot_id"))
         (root / "boot_id").write_text("b" * 32, encoding="ascii")
         self.route = False
-        self.enterContext(patch.object(main_guard, "public_admin_route_present", side_effect=lambda: self.route))
-        self.enterContext(patch.object(main_guard, "public_admin_route", side_effect=self.set_route))
-        self.state = main_vpn.MainVPN("main", "a" * 32, "192.0.2.7", main_guard.Guard(
-            ("eth0",), (("eth0", "10.1.2.0/24"),), True, False,
-        ))
+        self.enterContext(
+            patch.object(main_guard, "public_admin_route_present", side_effect=lambda: self.route)
+        )
+        self.enterContext(
+            patch.object(main_guard, "public_admin_route", side_effect=self.set_route)
+        )
+        self.state = main_vpn.MainVPN(
+            "main",
+            "a" * 32,
+            "192.0.2.7",
+            main_guard.Guard(
+                ("eth0",),
+                (("eth0", "10.1.2.0/24"),),
+                True,
+                False,
+            ),
+        )
         # A state written before this feature must keep the exact default-off policy.
-        config.write_json(root / "main.json", {"profile": self.state.profile, "token": self.state.token,
-                          "endpoint": self.state.endpoint, "guard": {
-                              "uplinks": ["eth0"], "local": [["eth0", "10.1.2.0/24"]],
-                              "tailscale": True, "ipv6": False,
-                          }})
+        config.write_json(
+            root / "main.json",
+            {
+                "profile": self.state.profile,
+                "token": self.state.token,
+                "endpoint": self.state.endpoint,
+                "guard": {
+                    "uplinks": ["eth0"],
+                    "local": [["eth0", "10.1.2.0/24"]],
+                    "tailscale": True,
+                    "ipv6": False,
+                },
+            },
+        )
 
     def set_route(self, value):
         self.route = value
@@ -50,8 +84,19 @@ class PublicAdminTests(unittest.TestCase):
         return public_admin.execute(parse_arguments(["public-admin", *args]))
 
     def grant(self, mode, *, source="198.51.100.3", port="2022"):
-        return self.execute("enable", "ssh", "--local", "10.1.2.9", "--interface", "eth0",
-                            "--port", port, "--source", source, mode)
+        return self.execute(
+            "enable",
+            "ssh",
+            "--local",
+            "10.1.2.9",
+            "--interface",
+            "eth0",
+            "--port",
+            port,
+            "--source",
+            source,
+            mode,
+        )
 
     def access(self, *args):
         return public_admin.execute(parse_arguments(["public-access", *args]))
@@ -148,11 +193,14 @@ class PublicAdminTests(unittest.TestCase):
         self.assertIn('iifname "eth0" ip daddr { 10.1.2.9 }', ingress)
         self.assertIn("meta l4proto { tcp, udp } ct direction original", ingress)
         self.assertNotIn("dport", ingress)
-        for rule, (protocol, ports) in zip(rules["public_admin_output"], main_guard.DNS_DESTINATIONS, strict=True):
+        for rule, (protocol, ports) in zip(
+            rules["public_admin_output"], main_guard.DNS_DESTINATIONS, strict=True
+        ):
             self.assertIn("ct direction reply ct state established ct status confirmed", rule)
             self.assertIn(f"{protocol} dport != {ports}", rule)
-        self.assertTrue(all(rule.startswith('oifname "eth0"') for rule in
-                            rules["public_admin_post"][:-1]))
+        self.assertTrue(
+            all(rule.startswith('oifname "eth0"') for rule in rules["public_admin_post"][:-1])
+        )
         self.assertTrue(rules["public_admin_post"][-1].endswith("drop"))
 
     def test_preview_does_not_arm_timer_or_update_legacy_state(self):
@@ -160,7 +208,9 @@ class PublicAdminTests(unittest.TestCase):
         before = path.read_bytes()
         self.assertEqual(main_vpn.current(), self.state)
         self.assertEqual(self.execute("list"), {"public_admin": []})
-        self.assertEqual(self.grant("--dry-run")["public_admin"][0]["sources"], ("198.51.100.3/32",))
+        self.assertEqual(
+            self.grant("--dry-run")["public_admin"][0]["sources"], ("198.51.100.3/32",)
+        )
         self.assertEqual(path.read_bytes(), before)
         self.firewall.assert_not_called()
         self.timer.assert_not_called()
@@ -172,10 +222,17 @@ class PublicAdminTests(unittest.TestCase):
         self.listener.return_value = False
         with self.assertRaisesRegex(VpnError, "not listening"):
             self.grant("--apply")
-        with (patch.object(main_guard, "routes_match", return_value=True),
-              patch.object(main_vpn, "require", return_value=replace(self.state, guard=replace(
-                  self.state.guard, destinations=("198.51.100.0/24",)))),
-              self.assertRaisesRegex(InputError, "Direct")):
+        with (
+            patch.object(main_guard, "routes_match", return_value=True),
+            patch.object(
+                main_vpn,
+                "require",
+                return_value=replace(
+                    self.state, guard=replace(self.state.guard, destinations=("198.51.100.0/24",))
+                ),
+            ),
+            self.assertRaisesRegex(InputError, "Direct"),
+        ):
             self.grant("--apply")
         self.firewall.assert_not_called()
         self.timer.assert_not_called()
@@ -183,14 +240,27 @@ class PublicAdminTests(unittest.TestCase):
     def test_persist_confirm_revoke_and_restore_independently(self):
         first = self.grant("--apply")["transaction_id"]
         recovery.finish(first, confirm=True)
-        rdp = self.execute("enable", "xrdp", "--local", "10.1.2.9", "--interface", "eth0",
-                           "--port", "3389", "--source", "203.0.113.5", "--apply")
+        rdp = self.execute(
+            "enable",
+            "xrdp",
+            "--local",
+            "10.1.2.9",
+            "--interface",
+            "eth0",
+            "--port",
+            "3389",
+            "--source",
+            "203.0.113.5",
+            "--apply",
+        )
         recovery.finish(rdp["transaction_id"], confirm=True)
         self.assertTrue(self.route)
         revoke = self.execute("disable", "ssh", "--apply")
         self.assertEqual([item["service"] for item in revoke["public_admin"]], ["xrdp"])
         self.assertTrue(recovery.restore_pending(revoke["transaction_id"]))
-        self.assertEqual([item["service"] for item in self.execute("list")["public_admin"]], ["ssh", "xrdp"])
+        self.assertEqual(
+            [item["service"] for item in self.execute("list")["public_admin"]], ["ssh", "xrdp"]
+        )
 
     def test_failed_publication_rolls_back_and_keeps_tagged_sessions_blocked(self):
         self.firewall.side_effect = (VpnError("nft failed"), None)
@@ -207,11 +277,15 @@ class PublicAdminTests(unittest.TestCase):
         rules = main_guard._rules(guard, 5)
         mark = main_guard.PUBLIC_ADMIN_MARK
         self.assertFalse(int(mark, 16) & int(wireguard.TRANSPORT_MARK, 16))
-        self.assertIn('iifname "eth0" ip saddr { 198.51.100.3/32 } ip daddr 10.1.2.9 tcp dport 2022 '
-                      f'ct direction original ct state {{ new, established }} ct mark set ct mark | {mark} accept',
-                      rules["host_input"])
-        self.assertIn(f"ct direction reply ct state established ct mark & {mark} == {mark}",
-                      rules["public_admin_output"][0])
+        self.assertIn(
+            'iifname "eth0" ip saddr { 198.51.100.3/32 } ip daddr 10.1.2.9 tcp dport 2022 '
+            f"ct direction original ct state {{ new, established }} ct mark set ct mark | {mark} accept",
+            rules["host_input"],
+        )
+        self.assertIn(
+            f"ct direction reply ct state established ct mark & {mark} == {mark}",
+            rules["public_admin_output"][0],
+        )
         self.assertIn('oifname "eth0" ip saddr 10.1.2.9', rules["public_admin_post"][0])
         self.assertIn("tcp dport != { 53, 853, 5355 }", rules["host_output"][2])
         self.assertNotIn(mark, " ".join(rules["dns_output"]))

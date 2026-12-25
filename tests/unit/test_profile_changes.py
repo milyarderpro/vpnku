@@ -11,7 +11,7 @@ from unittest.mock import patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import BusyError
 from vpn_manager.services import automatic, connections, main_vpn, proxy
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
@@ -28,24 +28,41 @@ class ProfileChangeTests(unittest.TestCase):
         self.source.parent.mkdir()
         self.new_data = wireguard_fixture(2, endpoint="location.example:51821")
         self.source.write_bytes(self.new_data)
-        self.enterContext(patch.multiple(
-            config, RUNTIME_DIR=root, LOCK_FILE=root / "changes.lock", STATE_DIR=root,
-        ))
+        self.enterContext(
+            patch.multiple(
+                config,
+                RUNTIME_DIR=root,
+                LOCK_FILE=root / "changes.lock",
+                STATE_DIR=root,
+            )
+        )
         config.profile_confirmation_key(create=True)
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(admin, "check_owner"))
         self.enterContext(patch.object(cli.os, "geteuid", return_value=1000))
-        self.enterContext(patch.object(connections.namespace, "namespace_exists", return_value=False))
+        self.enterContext(
+            patch.object(connections.namespace, "namespace_exists", return_value=False)
+        )
         self.main = self.enterContext(patch.object(main_vpn, "current", return_value=None))
         self.states = {}
-        self.enterContext(patch.object(connections.systemd, "service_state", side_effect=(
-            lambda unit: self.states.get(unit, "inactive")
-        )))
-        self.services = self.enterContext(patch.object(
-            connections.systemd, "change_services", side_effect=self.service_change,
-        ))
+        self.enterContext(
+            patch.object(
+                connections.systemd,
+                "service_state",
+                side_effect=(lambda unit: self.states.get(unit, "inactive")),
+            )
+        )
+        self.services = self.enterContext(
+            patch.object(
+                connections.systemd,
+                "change_services",
+                side_effect=self.service_change,
+            )
+        )
         self.available = self.enterContext(patch.object(connections, "check_key_available"))
-        self.verify = self.enterContext(patch.object(admin, "_verify_replacement", return_value=True))
+        self.verify = self.enterContext(
+            patch.object(admin, "_verify_replacement", return_value=True)
+        )
         self.enterContext(patch.object(cli, "_call_admin", side_effect=self.via_admin))
 
     def service_change(self, action, *units):
@@ -84,16 +101,30 @@ class ProfileChangeTests(unittest.TestCase):
             for unit in proxy.proxy_units("lab"):
                 self.states[unit] = "active"
         proxy.record_request(self.original)
-        self.enterContext(patch.object(proxy, "start", side_effect=lambda profile: (
-            connections.systemd.change_services("start", *proxy.proxy_units(profile.name))
-        )))
+        self.enterContext(
+            patch.object(
+                proxy,
+                "start",
+                side_effect=lambda profile: connections.systemd.change_services(
+                    "start", *proxy.proxy_units(profile.name)
+                ),
+            )
+        )
 
     def test_empty_missing_placeholder_and_matching_keys_keep_current_key(self):
         original_key = self.original.wireguard.private_key.encode()
-        base = self.new_data.replace(parse_wireguard(self.new_data).private_key.encode(), original_key)
-        missing = b"\n".join(line for line in base.splitlines() if not line.startswith(b"PrivateKey"))
-        for data in (base, base.replace(original_key, b""), missing,
-                     base.replace(original_key, b"<insert_your_private_key_here>")):
+        base = self.new_data.replace(
+            parse_wireguard(self.new_data).private_key.encode(), original_key
+        )
+        missing = b"\n".join(
+            line for line in base.splitlines() if not line.startswith(b"PrivateKey")
+        )
+        for data in (
+            base,
+            base.replace(original_key, b""),
+            missing,
+            base.replace(original_key, b"<insert_your_private_key_here>"),
+        ):
             with self.subTest(source_type=len(data)):
                 self.source.write_bytes(data)
                 preview, code = self.run_cli(*self.location("--dry-run", "--label", "New office"))
@@ -105,8 +136,9 @@ class ProfileChangeTests(unittest.TestCase):
                 self.assertEqual(self.store.get("lab"), self.original)
         self.assertEqual(self.run_cli(*self.location("--apply", "--label", "New office"))[1], 0)
         saved = self.store.get("lab")
-        self.assertEqual((saved.key_id, saved.port, saved.label),
-                         (self.original.key_id, 1081, "New office"))
+        self.assertEqual(
+            (saved.key_id, saved.port, saved.label), (self.original.key_id, 1081, "New office")
+        )
         self.assertEqual(saved.wireguard.endpoint_host, "location.example")
         self.services.assert_not_called()
 
@@ -190,22 +222,44 @@ class ProfileChangeTests(unittest.TestCase):
         psk_before = parse_wireguard(wireguard_fixture(3)).private_key
         psk_after = parse_wireguard(wireguard_fixture(4)).private_key
         candidate_data = self.new_data.replace(
-            b"[Peer]\n", f"[Peer]\nPresharedKey = {psk_before}\n".encode(),
+            b"[Peer]\n",
+            f"[Peer]\nPresharedKey = {psk_before}\n".encode(),
         )
         args = self.location("--keep-key")
         cases = (
-            ("candidate DNS", original_data,
-             candidate_data.replace(b"DNS = 10.20.0.1", b"DNS = 10.20.0.3")),
-            ("current DNS", original_data.replace(b"DNS = 10.20.0.1", b"DNS = 10.20.0.3"),
-             candidate_data),
-            ("address", original_data,
-             candidate_data.replace(b"Address = 10.20.0.2/32", b"Address = 10.20.0.5/32")),
-            ("allowed IPs", original_data,
-             candidate_data.replace(b"AllowedIPs = 0.0.0.0/0", b"AllowedIPs = 0.0.0.0/0, 10.51.0.0/24")),
-            ("MTU", original_data.replace(b"[Interface]\n", b"[Interface]\nMTU = 1400\n"),
-             candidate_data),
+            (
+                "candidate DNS",
+                original_data,
+                candidate_data.replace(b"DNS = 10.20.0.1", b"DNS = 10.20.0.3"),
+            ),
+            (
+                "current DNS",
+                original_data.replace(b"DNS = 10.20.0.1", b"DNS = 10.20.0.3"),
+                candidate_data,
+            ),
+            (
+                "address",
+                original_data,
+                candidate_data.replace(b"Address = 10.20.0.2/32", b"Address = 10.20.0.5/32"),
+            ),
+            (
+                "allowed IPs",
+                original_data,
+                candidate_data.replace(
+                    b"AllowedIPs = 0.0.0.0/0", b"AllowedIPs = 0.0.0.0/0, 10.51.0.0/24"
+                ),
+            ),
+            (
+                "MTU",
+                original_data.replace(b"[Interface]\n", b"[Interface]\nMTU = 1400\n"),
+                candidate_data,
+            ),
             ("keepalive", original_data, candidate_data + b"PersistentKeepalive = 25\n"),
-            ("preshared key", original_data, candidate_data.replace(psk_before.encode(), psk_after.encode())),
+            (
+                "preshared key",
+                original_data,
+                candidate_data.replace(psk_before.encode(), psk_after.encode()),
+            ),
         )
         for field, current_data, changed_data in cases:
             with self.subTest(field=field):
@@ -213,7 +267,9 @@ class ProfileChangeTests(unittest.TestCase):
                 self.source.write_bytes(candidate_data)
                 preview, code = self.run_cli(*args, "--dry-run")
                 self.assertEqual(code, 0, preview)
-                current = self.store.save(replace(self.original, wireguard=parse_wireguard(current_data)))
+                current = self.store.save(
+                    replace(self.original, wireguard=parse_wireguard(current_data))
+                )
                 self.source.write_bytes(changed_data)
                 result, code = self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])
                 self.assertEqual(code, 4, result)
@@ -231,14 +287,18 @@ class ProfileChangeTests(unittest.TestCase):
         applied, code = self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])
         self.assertEqual(code, 0, applied)
         self.assertNotIn(psk_before, json.dumps(applied))
-        expected = replace(parse_wireguard(candidate_data), private_key=self.original.wireguard.private_key)
+        expected = replace(
+            parse_wireguard(candidate_data), private_key=self.original.wireguard.private_key
+        )
         self.assertEqual(self.store.get("lab").wireguard, expected)
 
     def test_saved_key_selection_and_conflict_before_any_service_change(self):
         other = self.store.add("other", self.new_data, "", None)
         self.online()
         self.available.side_effect = BusyError("Private key is already active on other.")
-        reply, code = self.run_cli(*self.location("--key", "other", "--apply", "--confirm", "a" * 16))
+        reply, code = self.run_cli(
+            *self.location("--key", "other", "--apply", "--confirm", "a" * 16)
+        )
         self.assertEqual(code, 4, reply)
         self.assertIn("other", reply["message"])
         self.assertEqual(self.available.call_args.args[0].key_id, other.key_id)

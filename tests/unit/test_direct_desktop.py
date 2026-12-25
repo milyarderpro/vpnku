@@ -16,9 +16,12 @@ class DesktopTests(unittest.TestCase):
             Path("/tmp/.X11-unix"): SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777, st_uid=0),
             Path("/tmp/.X11-unix/X17"): SimpleNamespace(st_mode=stat.S_IFSOCK | 0o777, st_uid=0),
             self.cookie: SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=self.owner),
-            Path("/run/user/1000"): SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=self.owner),
+            Path("/run/user/1000"): SimpleNamespace(
+                st_mode=stat.S_IFDIR | 0o700, st_uid=self.owner
+            ),
             Path("/run/user/1000/wayland-3"): SimpleNamespace(
-                st_mode=stat.S_IFSOCK | 0o700, st_uid=self.owner,
+                st_mode=stat.S_IFSOCK | 0o700,
+                st_uid=self.owner,
             ),
         }
         self.enterContext(patch.object(Path, "stat", lambda path, **kw: self.metadata(path, **kw)))

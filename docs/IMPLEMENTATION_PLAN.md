@@ -61,6 +61,13 @@ Gunakan [desain final](GUM.md) dan [F13–F14](PRD.md#f13f14--menu-gum-opsional)
 
 Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk, status sesi Exclude yang terverifikasi, ganti port dan Settings. Jangan mengulang operasi perubahan otomatis.
 
+**8B · Ruff** · [Perintah uji](TESTING.md#ruff-tahap-8b)
+
+- [x] Rekam baseline pada `152ae45` dengan Ruff 0.17.8. Ada 26 temuan lint dan 71 berkas perlu diformat.
+- [x] Tuntaskan lint dan pisahkan commit formatting. Bandingkan struktur sintaks berkas yang diformat.
+- [x] Pin versi Ruff di GitHub Actions untuk PR dan push ke `main`. Lint, format, diff dan 256 tes unit lulus di Cloud.
+- [ ] Review Technical Lead atas hasil integrasi terisolasi untuk SHA kandidat PR.
+
 ## Tahap 4 · Exclude App
 
 Riwayat [F08](PRD.md#penerimaan-exclude-app) · PR #9 dan #10 sudah digabung. Pertahankan batas cakupan yang belum terbukti.
