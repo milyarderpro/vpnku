@@ -353,6 +353,50 @@ ruff format --check .
 
 Workflow Ruff menjalankan dua pemeriksaan yang sama pada PR dan push ke `main` dengan konfigurasi repo.
 
+## Navigasi profil Tahap 8C.1
+
+Baseline `504d0c2` dan kandidat diukur dengan Python 3.12, Rich, Gum 0.17.0 dan PTY 90×30. Ada 10 sampel per jalur untuk tiap ukuran, dari input sampai kursor Gum tujuan tampil. Startup dihitung dari peluncuran proses. p95 memakai peringkat terdekat. Semua port SOCKS5 berbeda. Backend simulasi menunggu 25 ms per panggilan admin, 2 ms per referensi profil untuk daftar key, dan 35 ms per batch empat profil untuk status. Connect mensimulasikan perubahan koneksi dan pengukuran satu profil selama 285 ms. Pengukuran tidak memakai sudo atau jaringan aktif.
+
+| Jalur | 6 profil | 10 profil | 25 profil | 50 profil |
+|---|---:|---:|---:|---:|
+| Startup | 423/480 → 456/638 | 430/487 → 467/486 | 581/629 → 624/708 | 806/910 → 852/905 |
+| Profil pertama | 84/104 → 92/117 | 85/92 → 84/87 | 83/89 → 85/96 | 83/107 → 89/121 |
+| Profil ulang | 86/94 → 92/109 | 87/114 → 86/99 | 81/86 → 88/95 | 85/98 → 87/129 |
+| Esc dari profil | 65/76 → 62/88 | 57/64 → 61/68 | 55/62 → 62/74 | 58/74 → 60/98 |
+| Back dari profil | 56/70 → 64/90 | 55/74 → 59/76 | 60/95 → 59/70 | 60/68 → 64/94 |
+| Diagnostics pertama | 58/65 → 60/76 | 54/64 → 55/75 | 56/60 → 58/75 | 56/60 → 59/68 |
+| Diagnostics ulang | 56/71 → 61/82 | 56/62 → 55/65 | 54/65 → 60/72 | 56/65 → 62/69 |
+| Private keys pertama | 97/118 → 105/142 | 106/131 → 107/118 | 137/143 → 140/150 | 190/197 → 190/200 |
+| Private keys ulang | 97/113 → 104/133 | 106/133 → 107/121 | 136/143 → 141/159 | 188/218 → 195/216 |
+| Refresh | 187/193 → 193/200 | 226/239 → 223/255 | 365/381 → 371/381 | 584/609 → 583/603 |
+| Simpan label | 240/257 → 117/156 | 280/330 → 111/150 | 419/438 → 115/130 | 628/659 → 114/144 |
+| Connect sampai hasil | 368/376 → 400/412 | 368/374 → 397/423 | 368/384 → 403/419 | 370/386 → 401/410 |
+| Back dari hasil Connect | 215/235 → 61/78 | 248/255 → 58/80 | 389/399 → 62/70 | 599/614 → 64/76 |
+
+Setiap sel adalah median/p95 dalam milidetik, sebelum → sesudah. Median panggilan admin/profil yang diperiksa/proses Gum sama untuk keempat ukuran kecuali pemindaian lengkap dengan `N` profil.
+
+| Jalur | Admin/profil diperiksa/Gum |
+|---|---:|
+| Startup | 2/N/2 → 2/N/2 |
+| Refresh | 2/N/1 → 2/N/1 |
+| Buka profil atau Private keys, pertama dan ulang | 1/0/1 → 1/0/1 |
+| Back dan Esc dari profil, daftar Diagnostics pertama dan ulang | 0/0/1 → 0/0/1 |
+| Simpan label | 4/N/1 → 2/0/1 |
+| Connect sampai hasil | 1/1/1 → 2/1/1 |
+| Back dari hasil Connect | 3/N/1 → 0/0/1 |
+
+Semua sasaran navigasi tercapai pada baseline dan kandidat. Keluhan navigasi VPS belum muncul di simulasi. Connect menunggu pembacaan metadata sebelum menampilkan hasil, sehingga layar hasil bertambah 29–35 ms. Durasi simulasi operasi tetap sekitar 285 ms dan Back menghapus 70/105/245/455 ms pemindaian untuk 6/10/25/50 profil. Startup bertambah 33–46 ms pada median sampel ini dengan jumlah proses dan pemeriksaan tetap. Refresh berubah antara −3 dan +6 ms. Pertama dan ulang menjalankan pembacaan metadata segar, tanpa cache key atau konfigurasi. Hasil kesehatan adalah snapshot dengan waktu pemeriksaan masing-masing.
+
+Reproduksi dari root checkout kandidat dengan Gum 0.17.0 di `PATH` dan Rich di Python yang dipakai.
+
+```bash
+git worktree add --detach ../vpnku-8c1-baseline 504d0c2
+PYTHONPATH=../vpnku-8c1-baseline/src:tests:tests/unit python3 -B tests/benchmark_menu.py
+PYTHONPATH=src:tests:tests/unit python3 -B tests/benchmark_menu.py
+```
+
+Uji menu memverifikasi bahwa perubahan gagal atau ambigu tidak diulang, cakupan pembacaan aman, kondisi dari sesi lain terlihat, hitungan online dan proxy mengikuti hasil terbaru, serta IP duplikat tetap dibandingkan terhadap snapshot profil lain. Uji PTY memeriksa Back dan Esc dengan kursor kembali ke profil yang sama. Pengukuran VPS yang masih diperlukan adalah waktu Enter di beranda sampai kursor menu profil biasa tampil, pada pembukaan pertama dan ulang dengan sekitar 10 profil aktif.
+
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 
 - Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.

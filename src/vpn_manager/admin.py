@@ -73,6 +73,9 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         if len(command) < 2:
             raise InputError("Missing private key name.")
         expected_name = validate_name(command.pop(0))
+    inspect_profile = role == "profile" and len(command) == 2 and command[0] == "inspect"
+    if inspect_profile:
+        command[0] = "info"
     # The menu supplies a literal label, including values that resemble display flags.
     if role == "profile" and len(command) == 4 and command[0] == "label" and command[2] == "--":
         options = parse_arguments([*command[:2], ""])
@@ -131,6 +134,7 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
     else:
         raise InputError("Invalid menu request.")
     options.menu_role = role
+    options.menu_inspect_profile = inspect_profile
     return options
 
 
@@ -221,12 +225,16 @@ def _read_action(
         _menu_target(profile, main_vpn.current(), menu_role)
         if action == "info":
             settings = profile.wireguard
-            return {
+            result = {
                 **profile.public(),
                 **automatic.configure(profile, "status", ""),
                 "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
                 "key_name": store.keys.get(profile.key_id).name if profile.key_id else None,
-            }, 0
+                "key_id": profile.key_id,
+            }
+            if getattr(options, "menu_inspect_profile", False):
+                result["health"] = health.measure(profile)
+            return result, 0
     if action == "logs":
         automatic_unit = f"vpn-manager-auto@{profile.name}.service"
         if menu_role == "main":
