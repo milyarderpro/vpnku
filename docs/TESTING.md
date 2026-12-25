@@ -318,6 +318,8 @@ Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat da
 
 Untuk v1.1.0, workflow **Release candidate** membangun ZIP dari SHA kepala draft PR. Job `fresh` menjalankan perintah instalasi satu baris dan menyimpan ZIP beserta SHA-256 setelah tes lulus. Job `upgrade` mulai dari ZIP resmi v1.0.0 yang digest-nya cocok dengan metadata GitHub. Tes membuat profil dan key sintetis, memeriksa migrasi serta mengulang `vpn update`. Kedua job memakai runner Ubuntu 24.04 terpisah dengan systemd asli, dependensi yang sudah dipasang, dan namespace jaringan privat. Respons unduhan kandidat disimulasikan. Uji VPN utama memeriksa konfigurasi yang tersimpan dan snapshot jaringan. Bukti boot dan VPN utama aktif memakai hasil sebelumnya di [Tahap 5](IMPLEMENTATION_PLAN.md#tahap-5--akses-admin-publik).
 
+**Lulus pada `25ab464`.** Instalasi baru memverifikasi versi, manifest terpasang, unit systemd dan bawaan Automatic tanpa mengaktifkan VPN utama. Upgrade mempertahankan kedua profil dan key sintetisnya, port SOCKS5, konfigurasi VPN utama, dua timer autostart, aturan Exclude aplikasi/IP/subnet, serta Public Access Disabled tanpa izin tambahan. Upgrade ulang mempertahankan hasil migrasi. Snapshot rute, DNS, firewall dan status unit tetap cocok. [Paket dan instalasi](https://github.com/milyarderpro/vpnku/actions/runs/51763258895) · [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51763258968)
+
 ## Tahap 6A
 
 - Unit memakai key uji untuk memeriksa impor otomatis, file tanpa key, pemilihan key tersimpan, input tersembunyi, pembatalan, JSON v1, deteksi berdasarkan public key klien, rename, dan referensi profil atau pemulihan. Uji kegagalan tulis memeriksa bahwa impor dan migrasi bisa dicoba ulang.
