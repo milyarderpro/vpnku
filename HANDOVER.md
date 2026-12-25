@@ -4,10 +4,14 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Codex Cloud
 
-- Codex Cloud mengambil alih di `d2f572e`. Pemilik menyetujui merge [PR #27](https://github.com/milyarderpro/vpnku/pull/27) untuk menutup verifikasi pascarilis. Lanjutkan dari `origin/main` yang memuat PR ini. Pada `a548fe3`, [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51765782076) lulus dan [verifikasi publik](https://github.com/milyarderpro/vpnku/actions/runs/51765782073) lulus setelah satu percobaan ulang akibat HTTP 403. Release candidate dilewati.
+- Codex Cloud mengambil alih di `d2f572e`. [PR #27](https://github.com/milyarderpro/vpnku/pull/27) masuk main di `15dadf1`. Pada `a548fe3`, [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51765782076) lulus dan [verifikasi publik](https://github.com/milyarderpro/vpnku/actions/runs/51765782073) lulus setelah satu percobaan ulang akibat HTTP 403. Release candidate dilewati.
 - **Rilis dan pemasangan VPS v1.1.0 selesai.** Pemilik menjalankan `vpn update`, SHA-256 OK, installer selesai dan `vpn --version` menampilkan VPN Manager v1.1.0. Ubuntu 24.04.5, WireGuard tersedia, Docker dan Tailscale aktif.
 - Hasil terbaru dari pemilik menunjukkan Main VPN verified, Protection active, Public Access Automatic. vpnmain, vpn01 dan vpn04 online, DNS OK, tanpa IP duplikat. vpn02 dan vpn03 offline. Belum ada keterangan apakah keduanya sengaja dimatikan. Jangan menyimpulkan penyebab atau menyalakan profil.
 - **Tersisa** · Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
+
+## PC lokal · Simple Installer
+
+Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Koneksi SOCKS5 dan kompatibilitas Main VPN lokal belum diverifikasi. Periksa pengelola jaringan tanpa mengubah rute sebelum mempertimbangkan aktivasi. Target rilis tetap VPS XFCE.
 
 ## Posisi terakhir
 
