@@ -2,7 +2,7 @@
 
 ## 1. Pasang di Ubuntu 24.04
 
-Gunakan akun pemilik yang punya akses sudo. Untuk [instalasi satu perintah](../README.md#instalasi), gunakan rilis stabil dengan paket ZIP. Untuk memasang dari source sebelum rilis, unduh repo dahulu jika belum punya salinan.
+Gunakan akun pemilik yang punya akses sudo. [Instalasi satu perintah](../README.md#instalasi) mengambil rilis stabil terbaru. Untuk memasang dari source, unduh repo dahulu jika belum punya salinan.
 
 ```bash
 sudo apt update && sudo apt install git && git clone https://github.com/milyarderpro/vpnku.git "$HOME/vpnku"
@@ -18,6 +18,8 @@ vpn doctor
 ```
 
 Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gunakan `vpn update` untuk mengambil rilis stabil. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
+
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Mulai v1.1.0, cek versi dengan `vpn --version`. [Catatan v1.1.0](RELEASE_NOTES_V1.1.0.md)
 
 ### Membaca tampilan terminal
 
@@ -35,7 +37,7 @@ Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gun
 
 ### Menu interaktif
 
-Pasang Gum 0.17 atau lebih baru dari [rilis resmi Gum](https://github.com/charmbracelet/gum/releases). Contoh berikut untuk Ubuntu 24.04 x86-64. Gunakan paket `arm64` untuk mesin ARM64.
+Mulai v1.1.0, `vpn menu` membutuhkan Gum 0.17 atau lebih baru. Pasang dari [rilis resmi Gum](https://github.com/charmbracelet/gum/releases). Contoh berikut untuk Ubuntu 24.04 x86-64. Gunakan paket `arm64` untuk mesin ARM64.
 
 ```bash
 curl -fLO https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_amd64.deb

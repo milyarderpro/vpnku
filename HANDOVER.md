@@ -11,11 +11,13 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - **VPS diperbarui pemilik** dari `1d96e7b` ke `5600948` untuk 8C.1–3. Installer selesai. Status profil dan IP aktif tetap sama. [Ringkasan verifikasi](docs/ROADMAP_VPS.md).
 - **Navigasi 8C diterima pemilik** · Menu di VPS terasa lebih sederhana, cepat dan nyaman. Login SSH baru setelah pembaruan belum dikonfirmasi terpisah. [PR dokumentasi #25](https://github.com/milyarderpro/vpnku/pull/25) masuk main di `43b6904`. Tidak perlu mengulang instalasi atau tes jaringan.
 
-## Evaluasi rilis berikutnya
+## Kandidat v1.1.0
 
 - Rilis stabil terakhir di GitHub masih `v1.0.0`. VPS memakai source `5600948` yang lebih baru. Hindari `vpn update` di VPS ini selama rilis stabil masih lama. Tidak perlu memasang ulang.
-- Main `43b6904` hanya berbeda dokumentasi dari VPS. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51756735716) lulus. Pemeriksaan ZIP dalam memori menemukan 65 berkas sesuai manifest, tanpa galat CRC. Repo lokal pulih setelah sinkronisasi terputus. Objek merge dan tiga dokumen dipulihkan dari Git, pemeriksaan integritas lulus.
-- **Usulan v1.1.0** untuk tambahan fitur kompatibel. Versi sumber masih 1.0.0. Belum ada persetujuan penerbitan. Gunakan satu PR persiapan di `codex/release-readiness`. Selaraskan versi dan catatan perubahan, jelaskan kebutuhan Gum opsional, cek paket final serta upgrade dari v1.0.0 di lingkungan terisolasi. Bukti upgrade 5B mendahului migrasi key 6A. Gunakan kembali bukti boot yang masih relevan. Cek digest aset sesuai [prosedur](docs/TESTING.md#paket-rilis-stabil) sebelum publikasi. Jangan menerbitkan tag, rilis atau mengubah VPS tanpa izin.
+- Branch `codex/release-readiness` melanjutkan `44af787` di atas main `43b6904`. Draft [PR #26](https://github.com/milyarderpro/vpnku/pull/26) menyiapkan v1.1.0 dalam feature freeze. Versi CLI, menu dan metadata Python bersumber dari `__version__`. [Catatan rilis](docs/RELEASE_NOTES_V1.1.0.md) merangkum perubahan sejak v1.0.0.
+- Cloud memverifikasi 291 tes unit termasuk 11 tes Gum 0.17.0, Ruff lint dan format, sintaks Bash dan workflow, `git diff --check`, serta metadata wheel 1.1.0. ZIP lokal lolos pemeriksaan 65 berkas, CRC dan pola rahasia.
+- Periksa [checklist rilis](docs/IMPLEMENTATION_PLAN.md#persiapan-rilis-v110) dan [check PR #26](https://github.com/milyarderpro/vpnku/pull/26/checks) untuk hasil kandidat. Workflow kandidat menguji ZIP yang sama untuk instalasi baru dan upgrade dari aset resmi v1.0.0. Bukti sebelumnya untuk VPN utama aktif dan boot tetap berlaku. [Prosedur paket](docs/TESTING.md#paket-rilis-stabil)
+- Langkah setelah serah terima adalah review Technical Lead. Penerbitan masih memerlukan izin pemilik serta verifikasi digest aset dan unduhan publik melalui Pages.
 
 ## Pembagian kerja
 

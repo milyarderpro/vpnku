@@ -1,0 +1,77 @@
+name: Release candidate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  package-install:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'codex/release-readiness'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Build and validate the candidate ZIP
+        run: |
+          FIXTURE=$RUNNER_TEMP/vpn-release
+          echo "FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+          mkdir -p "$FIXTURE"
+          git rev-parse HEAD
+          git archive --format=zip -o "$FIXTURE/vpn-manager.zip" HEAD docs/install.sh scripts src systemd
+          python3 tests/integration/check_release_package.py "$FIXTURE/vpn-manager.zip"
+          cp docs/install.sh "$FIXTURE/install.sh"
+          cd "$FIXTURE"
+          sha256sum vpn-manager.zip | tee vpn-manager.zip.sha256
+
+      - name: Download and verify the published v1.0.0 package
+        if: matrix.scenario == 'upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.0.0" \
+            --jq '.assets[] | select(.name == "vpn-manager.zip") | .digest')
+          [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh release download v1.0.0 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
+          printf '%s  %s\n' "${digest#sha256:}" "$FIXTURE/legacy.zip" | sha256sum --check --status
+
+      - name: Prepare the disposable Ubuntu runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            iproute2 nftables wireguard-tools microsocks python3-rich
+          sudo modprobe wireguard
+          if [[ '${{ matrix.scenario }}' == upgrade ]]; then
+            # The main VPN expects an inactive, permanently masked nftables unit.
+            if systemctl is-active --quiet nftables.service; then exit 1; fi
+            sudo systemctl mask nftables.service
+          fi
+
+      - name: Test the installer with real systemd and a private network
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT \
+            unshare --net --mount --propagation private \
+            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE"
+
+      - name: Save the verified candidate
+        if: matrix.scenario == 'fresh'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: vpn-manager-v1.1.0-candidate
+          path: |
+            ${{ env.FIXTURE }}/vpn-manager.zip
+            ${{ env.FIXTURE }}/vpn-manager.zip.sha256
+          if-no-files-found: error

@@ -36,6 +36,7 @@ def parser() -> ArgumentParser:
     main.add_argument("--json", action="store_true", help="Print JSON")
     main.add_argument("--verbose", action="store_true", help="Show details")
     main.add_argument("--no-color", action="store_true", help="Disable colors")
+    main.add_argument("--version", action="store_true", help="Show the VPN Manager version")
     commands = main.add_subparsers(dest="command", metavar="COMMAND")
     commands.add_parser("menu", help="Open the interactive menu (requires Gum)")
     commands.add_parser("doctor", help="Check system requirements")

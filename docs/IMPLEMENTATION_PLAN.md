@@ -209,3 +209,13 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Tes unit lokal memeriksa digest, tipe rilis, path arsip, sintaks dan konfirmasi CLI.
 - [ ] Uji paket di VM Ubuntu, update, pencopotan dan regresi jaringan pada CI.
 - [ ] Verifikasi unduhan publik setelah rilis stabil pertama mengikuti [prosedur paket](TESTING.md#paket-rilis-stabil).
+
+## Persiapan rilis v1.1.0
+
+[Draft PR #26](https://github.com/milyarderpro/vpnku/pull/26) · [Catatan rilis](RELEASE_NOTES_V1.1.0.md) · [Prosedur dan bukti paket](TESTING.md#paket-rilis-stabil)
+
+- [x] Sinkronkan versi CLI, menu Gum, dan metadata Python. Selaraskan panduan instalasi satu perintah dan kebutuhan Gum.
+- [x] Cocokkan 65 berkas ZIP dengan manifest dan checkout. Lulus pemeriksaan CRC dan pemindaian pola rahasia.
+- [ ] Verifikasi instalasi baru dan upgrade dari ZIP resmi v1.0.0 di GitHub Actions. Pastikan profil, key, port SOCKS5, VPN utama, autostart, Exclude, dan perilaku Public Access lama tetap tersimpan.
+- [ ] Cocokkan bukti Ruff dan CI paket dengan SHA kandidat. Serahkan draft kepada Technical Lead.
+- [ ] Setelah review dan izin penerbitan, cocokkan digest aset GitHub dan verifikasi unduhan publik lewat Pages di Ubuntu terisolasi.

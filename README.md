@@ -12,7 +12,7 @@ Gunakan akun pemilik dengan akses sudo, Python 3, curl dan systemd. Jalankan tan
 (set -o pipefail; curl -q -fsSL --proto =https https://milyarderpro.github.io/vpnku/install.sh | bash)
 ```
 
-Perintah ini membutuhkan [rilis stabil](https://github.com/milyarderpro/vpnku/releases/latest) dengan paket `vpn-manager.zip`. Sebelum rilis pertama, gunakan [instalasi dari source](docs/QUICK_START.md#1-pasang-di-ubuntu-2404).
+Perintah ini mengambil [rilis stabil terbaru](https://github.com/milyarderpro/vpnku/releases/latest) dengan paket `vpn-manager.zip`. [Instalasi dari source](docs/QUICK_START.md#1-pasang-di-ubuntu-2404) juga tersedia.
 
 Installer memeriksa SHA-256 dan kelengkapan paket, memasang dependensi yang kurang melalui APT pada instalasi baru, lalu menjalankan `vpn doctor`. Jika dependensi kurang saat update, proses berhenti sebelum mengubah sistem. VPN utama tetap perlu diaktifkan sendiri. Gunakan perintah ini hanya jika kamu mempercayai situs dan penerbit paket.
 
@@ -34,11 +34,14 @@ vpn status --host-ip
 | Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
 | Lihat aturan Exclude | `vpn exclude list` |
 | Perbarui ke rilis stabil | `vpn update` |
+| Cek versi aplikasi mulai v1.1.0 | `vpn --version` |
 | Copot dan pertahankan profil | `vpn uninstall` |
 
 **VPN utama** menggunakan profil terpisah tanpa port. Siapkan konsol pemulihan sebelum aktivasi. [Ikuti panduan VPN utama](https://milyarderpro.github.io/vpnku/#persiapan) · [Exclude aplikasi](https://milyarderpro.github.io/vpnku/#app) · [Pemulihan](https://milyarderpro.github.io/vpnku/#pulih)
 
-Untuk versi lama tanpa `vpn update`, jalankan perintah instalasi sekali setelah rilis stabil tersedia. [Sebelum uninstall](https://milyarderpro.github.io/vpnku/#uninstall), nonaktifkan aturan aplikasi dan lepas proteksi utama dari konsol. Pencopotan menghentikan proxy dan bisa mengembalikan IP asli.
+Mulai v1.1.0, menu interaktif membutuhkan Gum 0.17 atau lebih baru. CLI dan otomasi JSON tetap berjalan tanpa Gum. Jika sudah memakai source yang lebih baru dari rilis stabil, tunggu sampai versi yang sesuai tersedia sebelum menjalankan `vpn update`. [Catatan v1.1.0](docs/RELEASE_NOTES_V1.1.0.md)
+
+Untuk versi lama tanpa `vpn update`, jalankan perintah instalasi dari akun pemilik. [Sebelum uninstall](https://milyarderpro.github.io/vpnku/#uninstall), nonaktifkan aturan aplikasi dan lepas proteksi utama dari konsol. Pencopotan menghentikan proxy dan bisa mengembalikan IP asli.
 
 ## Referensi teknis
 

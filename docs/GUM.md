@@ -11,7 +11,7 @@ Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih 
 Contoh berikut diambil dari Gum v0.17.0 pada pseudo-terminal Cloud dengan data VPN simulasi.
 
 ```text
-VPN MANAGER v1.0.0   ·   Full check 17:41
+VPN MANAGER v1.1.0   ·   Full check 17:41
 Main VPN  Online        Protection  Active
 Main IP   203.0.113.21  DNS         OK
 Profiles  2/3 online    SOCKS5      1 active
