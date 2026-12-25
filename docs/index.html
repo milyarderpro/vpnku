@@ -45,8 +45,9 @@ article{scroll-margin-top:calc(var(--h) + 38px)}
 <h2>2. Instal rilis stabil</h2>
 <p>Gunakan akun pemilik tanpa sudo. Pastikan curl dan Python 3 tersedia. Jalankan hanya jika kamu mempercayai situs dan penerbit paket.</p>
 <pre><code>(set -o pipefail; curl -q -fsSL --proto =https https://milyarderpro.github.io/vpnku/install.sh | bash)</code></pre>
-<p>Installer memeriksa SHA-256 dan kelengkapan ZIP, memasang dependensi yang kurang pada instalasi baru dan menjalankan <code>vpn doctor</code>. Jika belum ada rilis stabil, ikuti <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md">instalasi dari source</a>.</p>
+<p>Installer mengambil <a href="https://github.com/milyarderpro/vpnku/releases/latest">rilis stabil terbaru</a>, memeriksa SHA-256 dan kelengkapan ZIP, memasang dependensi yang kurang pada instalasi baru dan menjalankan <code>vpn doctor</code>. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md#1-pasang-di-ubuntu-2404">Instalasi dari source</a> juga tersedia.</p>
 <p>Installer meminta sudo sendiri. Periksa paket yang dilaporkan kurang. Setelah instalasi, jalankan <code>vpn</code> sebagai pemilik tanpa sudo. Koneksi VPN dan autostart belum diaktifkan.</p>
+<p>Mulai v1.1.0, <code>vpn menu</code> di SSH atau terminal XFCE membutuhkan Gum 0.17 atau lebih baru. CLI dan otomasi JSON tetap berjalan tanpa Gum. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md#menu-interaktif">Cara memasang Gum</a>.</p>
 <p><a href="#file">Siapkan file WireGuard →</a></p>
 </article>
 <article hidden id="cepat"><div class="crumb"></div><h1>Mulai cepat</h1><p class="lead">Buat satu koneksi SOCKS5 tanpa mengalihkan seluruh internet VPS.</p>
@@ -460,8 +461,9 @@ vpn logs vpn01</code></pre>
 <p>Pastikan konsol provider tersedia, tidak ada transaksi berjalan dan koneksi sehat. Simpan pekerjaan lalu tutup aplikasi Direct. Catat versi awal.</p>
 <pre><code>vpn status --host-ip &amp;&amp; vpn exclude list</code></pre>
 <h2>2. Perbarui ke rilis stabil</h2>
-<p>Tinjau <a href="https://github.com/milyarderpro/vpnku/releases/latest">catatan rilis</a> terlebih dahulu. Jika tidak ada rilis stabil, tunggu hingga tersedia.</p>
+<p>Tinjau <a href="https://github.com/milyarderpro/vpnku/releases/latest">catatan rilis</a> terlebih dahulu. Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum memperbarui.</p>
 <pre><code>vpn update</code></pre>
+<p>Mulai v1.1.0, cek versi terpasang dengan <code>vpn --version</code>.</p>
 <p>Versi lama tanpa perintah ini bisa memakai <a href="#instal">perintah instalasi</a> dari akun pemilik yang sama.</p>
 <p>Jika installer menolak gateway atau firewall, hentikan proses dan periksa alasannya. Jangan paksa restart atau mengubah proteksi. Versi repo saja belum membuktikan instalasi selesai.</p>
 <h2>3. Verifikasi</h2>
@@ -645,6 +647,8 @@ vpn check --duplicates</code></pre>
 </table></div>
 </article>
 <article hidden id="versi"><div class="crumb"></div><h1>Riwayat versi</h1><p class="lead">Ringkasan perubahan yang relevan untuk pengguna Ubuntu XFCE.</p>
+<h2>v1.1.0</h2>
+<p>Menu interaktif dengan Gum, pengelolaan private key, penggantian lokasi profil SOCKS5, dan pilihan Public Access. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/RELEASE_NOTES_V1.1.0.md">Catatan v1.1.0</a> · <a href="https://github.com/milyarderpro/vpnku/releases/latest">Cek versi stabil terbaru</a>.</p>
 <h2>d1f1d7c · Sinkronisasi shortcut</h2>
 <p>Salinan launcher desktop dan panel yang cocok memakai jalur Exclude. Pemantau membantu menyinkronkan shortcut baru. <a href="https://github.com/milyarderpro/vpnku/pull/10">PR 10</a>.</p>
 <h2>8c38108 · Aplikasi XFCE</h2>

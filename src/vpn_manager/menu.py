@@ -4,7 +4,6 @@ from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
 from functools import partial
-from pathlib import Path
 from typing import Any
 
 from rich.text import Text
@@ -103,16 +102,6 @@ def _progress_label(args: list[str]) -> str:
     }.get(command, "Working…")
 
 
-def _version() -> str:
-    try:
-        installed = Path(__file__).resolve().parents[1].joinpath("RELEASE").read_text().strip()
-        if installed.startswith("v"):
-            return installed
-    except OSError:
-        pass
-    return "v" + __version__
-
-
 def _profile_observation(report: object, name: str) -> Report | None:
     if (
         isinstance(report, dict)
@@ -140,7 +129,7 @@ class Menu:
         self.report: Report = {}
         self.checked = ""
         self.dirty = False
-        self.version = _version()
+        self.version = f"v{__version__}"
         self.error = ""
 
     def read_config(self, path: str) -> bytes:

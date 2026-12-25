@@ -9,7 +9,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
-from vpn_manager import config
+from vpn_manager import __version__, config
 from vpn_manager.arguments import (
     DISPLAY_FLAGS,
     PROFILE_CHANGES,
@@ -316,9 +316,16 @@ def main(arguments: list[str] | None = None) -> int:
                 return emit({"help": capture.getvalue()}, True, stop.code)
         else:
             options = parse_arguments(arguments)
-            if options.command is None:
+            if options.command is None and not options.version:
                 parser().print_help()
                 return 0
+        if options.version:
+            if options.command is not None:
+                raise InputError("Use vpn --version without a command.")
+            if json_output:
+                return emit({"version": __version__}, True, 0)
+            print(f"VPN Manager v{__version__}")
+            return 0
         options.app_command = app_command
         if options.command == "menu":
             if json_output:
