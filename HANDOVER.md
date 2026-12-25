@@ -4,7 +4,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Codex Cloud
 
-- Codex Cloud mengambil alih di `d2f572e`. [PR #27](https://github.com/milyarderpro/vpnku/pull/27) masuk main di `15dadf1`. Pada `a548fe3`, [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51765782076) lulus dan [verifikasi publik](https://github.com/milyarderpro/vpnku/actions/runs/51765782073) lulus setelah satu percobaan ulang akibat HTTP 403. Release candidate dilewati.
+- **[v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) resmi terbit sebagai Latest** dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) lulus. Publikasi tidak mengubah PC atau VPS. Versi terakhir yang dikonfirmasi pada keduanya tetap v1.1.0.
 - **Rilis dan pemasangan VPS v1.1.0 selesai.** Pemilik menjalankan `vpn update`, SHA-256 OK, installer selesai dan `vpn --version` menampilkan VPN Manager v1.1.0. Ubuntu 24.04.5, WireGuard tersedia, Docker dan Tailscale aktif.
 - Hasil terbaru dari pemilik menunjukkan Main VPN verified, Protection active, Public Access Automatic. vpnmain, vpn01 dan vpn04 online, DNS OK, tanpa IP duplikat. vpn02 dan vpn03 offline. Belum ada keterangan apakah keduanya sengaja dimatikan. Jangan menyimpulkan penyebab atau menyalakan profil.
 - **Tersisa** · Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
@@ -14,8 +14,6 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Pemilik sudah menguji seluruh kebutuhan PC lokal dan melaporkan semuanya berjalan tanpa kendala. Pekerjaan lokal selesai. Tidak perlu mengulang pengujian. Konfirmasi ini berlaku untuk penggunaan pemilik. Status akhir Main VPN, firewall dan recovery boot tidak dilaporkan secara terpisah. Target rilis tetap VPS XFCE.
 
 Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
-
-**Review TL [PR #29](https://github.com/milyarderpro/vpnku/pull/29) selesai** · R1 di `a8f7ed5` layak merge. Keputusan ini menggantikan status review terbuka pada catatan implementer. [Paket v1.1.1](https://github.com/milyarderpro/vpnku/actions/runs/51777783826) lulus instalasi bersih dan migrasi v1.0.0. [Gum, update v1.1.0 dan integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51777783856) serta Ruff lulus. Boot dilewati, eksekusi arm64 belum diuji. ZIP dari git archive dengan TZ=UTC di SHA kandidat cocok dengan SHA-256 log CI `f0ed1a25c84e4959d1d9da5e4e3c3c95e4628f5cb80bc769823d9986a2b7bbe5`. Akses langsung artifact dari shell Cloud mendapat HTTP 403. Sebelum publikasi cocokkan ZIP final dan 66 berkas dengan tag. Pemilik menyetujui merge #28 dan #29. Setelah keduanya masuk main, lanjutkan dari sana. Publikasi v1.1.1 dan deployment masih menunggu izin terpisah.
 
 ## Posisi terakhir
 
@@ -28,7 +26,7 @@ Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah.
 
 ## Rilis stabil v1.1.0
 
-- Pemilik menyetujui merge dan publikasi. [PR #26](https://github.com/milyarderpro/vpnku/pull/26) masuk main di `eddaf9e`. [Rilis v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) terbit sebagai Latest pada 25 Desember 2026. Tag cocok dengan hasil merge. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51765029592) lulus.
+- Pemilik menyetujui merge dan publikasi. [PR #26](https://github.com/milyarderpro/vpnku/pull/26) masuk main di `eddaf9e`. [Rilis v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) terbit pada 25 Desember 2026. Tag cocok dengan hasil merge. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51765029592) lulus.
 - ZIP terbit dari [kedua uji instalasi dan upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) di `89bac44`. Seluruh 65 berkas cocok dengan tag. SHA-256 `ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866`. Digest ZIP dan checksum pendamping cocok dengan metadata GitHub sebelum publikasi.
 - [Unduhan publik](https://github.com/milyarderpro/vpnku/actions/runs/51765217319) lulus di Ubuntu 24.04 tanpa login. Skrip Pages cocok dengan tag dan kedua aset cocok dengan digest. [PR #27](https://github.com/milyarderpro/vpnku/pull/27) mencatat bukti pascarilis. Pemilik sudah memasang paket stabil di VPS.
 
@@ -36,10 +34,13 @@ Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah.
 
 Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola scope, keputusan, review, GitHub, dokumentasi dan panduan VPS. Jangan mengambil alih implementasi tanpa permintaan baru. Bahasa Indonesia santai dan singkat, UI dan log Inggris. Satu PR per subtahap, perbaikan pada PR yang sama. Commit, push, PR dan pemeriksaan CI rutin sudah diizinkan. Verifikasi SHA remote. Merge, force push, deploy dan perubahan jaringan nyata memerlukan izin tersendiri. Pakai kembali bukti yang berlaku.
 
-## Kandidat v1.1.1 · Gum pada instalasi
+## Rilis v1.1.1 · Gum pada instalasi
+
+- Review R1 selesai di `a8f7ed5`. [Uji paket](https://github.com/milyarderpro/vpnku/actions/runs/51777783826) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51777783856) lulus. Boot dilewati dan eksekusi arm64 belum diuji.
+- [Unggahan draf](https://github.com/milyarderpro/vpnku/actions/runs/51785030237) memakai artifact CI 17845411724 yang diverifikasi. Seluruh 66 berkas cocok dengan tag. Kedua digest aset GitHub cocok sebelum dan setelah publikasi. SHA-256 ZIP `f0ed1a25c84e4959d1d9da5e4e3c3c95e4628f5cb80bc769823d9986a2b7bbe5`.
 
 - Branch `codex/installer-gum` mulai dari `15dadf1`. Kasus Gum v1.1.0 berasal dari catatan PC pemilik di PR #28. Reproduksi Cloud dan matriks Ubuntu terisolasi dicatat di panduan pengujian. [Bukti pengujian](docs/TESTING.md#gum-pada-instalasi-dan-pembaruan-v111)
-- Installer dalam ZIP melayani Simple Installer dan `vpn update` dari bootstrap v1.1.0. Salinan privat Gum diverifikasi sebelum berkas aplikasi ditimpa. Menu dan doctor berbagi pemeriksaan versi. Kedua skenario installer lulus pada `4d4eb49`. Review Technical Lead dan keputusan rilis masih terbuka. [PR #29](https://github.com/milyarderpro/vpnku/pull/29) · [Checklist v1.1.1](docs/IMPLEMENTATION_PLAN.md#v111--gum-pada-instalasi-dan-pembaruan)
+- Installer dalam ZIP melayani Simple Installer dan `vpn update` dari bootstrap v1.1.0. Salinan privat Gum diverifikasi sebelum berkas aplikasi ditimpa. Menu dan doctor berbagi pemeriksaan versi. Kedua skenario installer lulus pada `4d4eb49`. [PR #29](https://github.com/milyarderpro/vpnku/pull/29) · [Checklist v1.1.1](docs/IMPLEMENTATION_PLAN.md#v111--gum-pada-instalasi-dan-pembaruan)
 - R1 menyelaraskan workflow **Release candidate** dengan v1.1.1. Skenario `fresh` dan migrasi paket publik v1.0.0 memverifikasi Gum resmi dan ZIP kandidat di Ubuntu terisolasi. Workflow menerima tambahan hanya dari PR #29 pada branch `codex/installer-gum` di repo ini. Artifact bernama `vpn-manager-v1.1.1-candidate`. [Hasil pemeriksaan PR](https://github.com/milyarderpro/vpnku/pull/29/checks)
 
 ## Bukti 8C.1
