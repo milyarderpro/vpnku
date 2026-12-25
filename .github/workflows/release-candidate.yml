@@ -12,7 +12,8 @@ jobs:
   package-install:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'codex/release-readiness'
+      (github.head_ref == 'codex/release-readiness' ||
+       (github.head_ref == 'codex/installer-gum' && github.event.pull_request.number == 29))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
@@ -48,6 +49,15 @@ jobs:
           gh release download v1.0.0 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
           printf '%s  %s\n' "${digest#sha256:}" "$FIXTURE/legacy.zip" | sha256sum --check --status
 
+      - name: Download and verify the official Gum fixture
+        run: |
+          cd "$FIXTURE"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 \
+            --max-filesize 8388608 --output gum.tar.gz \
+            https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz
+          printf '%s  %s\n' 69ee169bd6387331928864e94d47ed01ef649fbfe875baed1bbf27b5377a6fdb gum.tar.gz \
+            | sha256sum --check
+
       - name: Prepare the disposable Ubuntu runner
         run: |
           sudo apt-get update
@@ -70,7 +80,7 @@ jobs:
         if: matrix.scenario == 'fresh'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: vpn-manager-v1.1.0-candidate
+          name: vpn-manager-v1.1.1-candidate
           path: |
             ${{ env.FIXTURE }}/vpn-manager.zip
             ${{ env.FIXTURE }}/vpn-manager.zip.sha256

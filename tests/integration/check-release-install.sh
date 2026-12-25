@@ -9,6 +9,12 @@ trap 'printf "Release check failed at line %s.\n" "$LINENO" >&2' ERR
 scenario=$1
 owner=$2
 tests_dir=$(realpath "$(dirname "$0")/../unit")
+private_gum=/usr/local/lib/vpn-manager/gum
+if command -v gum; then
+    echo "The installer test requires a runner without Gum." >&2
+    exit 1
+fi
+test ! -e "$private_gum"
 cd "$3"
 
 # Embed the fixture location because the installer crosses sudo's environment boundary.
@@ -18,8 +24,7 @@ case "${!#}" in
     https://milyarderpro.github.io/vpnku/install.sh) cat "$fixture_dir/install.sh" ;;
     https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip)
-        cat "$fixture_dir/$(cat "$fixture_dir/v1.1.0-asset")" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$fixture_dir/vpn-manager.zip" ;;
     https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
         [[ "${@: -3:1}" == --output ]] || exit 2
@@ -32,9 +37,8 @@ mount --bind "$PWD/fixture-curl" /usr/bin/curl
 
 as_owner() { runuser -u "$owner" -- "$@"; }
 vpn() { as_owner /usr/local/bin/vpn "$@"; }
-private_gum=/usr/local/lib/vpn-manager/gum
-candidate=v1.1.0
-printf 'vpn-manager.zip\n' > v1.1.0-asset
+candidate=v1.1.1
+printf 'gum.tar.gz\n' > gum-asset
 release() {
     local tag=$1 digest
     digest=$(sha256sum "$2" | cut -d' ' -f1)
@@ -99,7 +103,6 @@ assert_managed_gum() {
     [[ "$(stat -c '%u:%g:%a' "$private_gum")" == 0:0:755 ]]
     grep -Fq "  $private_gum" /var/lib/vpn-manager/installed.sha256
     sha256sum --check --status /var/lib/vpn-manager/installed.sha256
-    check_menu ready
 }
 uninstall() {
     as_owner /bin/bash /usr/local/lib/vpn-manager/uninstall.sh
@@ -119,21 +122,14 @@ network_snapshot > network-before
 
 case "$scenario" in
     gum-fresh|gum-upgrade)
-        candidate=v1.1.1
-        if command -v gum; then
-            echo "The installer test requires a runner without Gum." >&2
-            exit 1
-        fi
-        test ! -e "$private_gum"
         unit_snapshot > units-before
-        printf 'gum.tar.gz\n' > gum-asset
         if [[ $scenario == gum-fresh ]]; then
             release "$candidate" vpn-manager.zip
             install_stable
             assert_managed_gum
+            check_menu ready
             test -z "$(find /etc/vpn-manager/profiles -mindepth 1 -print -quit)"
         else
-            printf 'legacy.zip\n' > v1.1.0-asset
             unzip -p legacy.zip docs/install.sh > install.sh
             release v1.1.0 legacy.zip
             install_stable
@@ -178,6 +174,7 @@ case "$scenario" in
             printf 'gum.tar.gz\n' > gum-asset
             vpn update
             assert_managed_gum
+            check_menu ready
             sha256sum --check --status preserved.sha256
             echo "PASS vpn update from the published v1.1.0 without Gum."
 
@@ -190,11 +187,13 @@ case "$scenario" in
         vpn update
         sha256sum --check --status managed.sha256
         assert_managed_gum
+        check_menu ready
         ;;
     fresh)
         unit_snapshot > units-before
-        release v1.1.0 vpn-manager.zip
+        release "$candidate" vpn-manager.zip
         install_stable
+        assert_managed_gum
         vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "automatic"'
         test ! -e /var/lib/vpn-manager/main.json
         test -z "$(find /etc/vpn-manager/profiles -mindepth 1 -print -quit)"
@@ -237,8 +236,9 @@ PY
         sha256sum "${config_files[@]}" > preserved.sha256
         umask 022
 
-        release v1.1.0 vpn-manager.zip
+        release "$candidate" vpn-manager.zip
         vpn update
+        assert_managed_gum
         sha256sum --check --status preserved.sha256
         /usr/bin/python3 -B - <<'PY'
 import json

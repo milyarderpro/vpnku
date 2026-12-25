@@ -32,6 +32,7 @@ Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola sc
 
 - Branch `codex/installer-gum` mulai dari `15dadf1`. Kasus Gum v1.1.0 berasal dari catatan PC pemilik di PR #28. Reproduksi Cloud dan matriks Ubuntu terisolasi dicatat di panduan pengujian. [Bukti pengujian](docs/TESTING.md#gum-pada-instalasi-dan-pembaruan-v111)
 - Installer dalam ZIP melayani Simple Installer dan `vpn update` dari bootstrap v1.1.0. Salinan privat Gum diverifikasi sebelum berkas aplikasi ditimpa. Menu dan doctor berbagi pemeriksaan versi. Kedua skenario installer lulus pada `4d4eb49`. Review Technical Lead dan keputusan rilis masih terbuka. [PR #29](https://github.com/milyarderpro/vpnku/pull/29) · [Checklist v1.1.1](docs/IMPLEMENTATION_PLAN.md#v111--gum-pada-instalasi-dan-pembaruan)
+- R1 menyelaraskan workflow **Release candidate** dengan v1.1.1. Skenario `fresh` dan migrasi paket publik v1.0.0 memverifikasi Gum resmi dan ZIP kandidat di Ubuntu terisolasi. Workflow menerima tambahan hanya dari PR #29 pada branch `codex/installer-gum` di repo ini. Artifact bernama `vpn-manager-v1.1.1-candidate`. [Hasil pemeriksaan PR](https://github.com/milyarderpro/vpnku/pull/29/checks)
 
 ## Bukti 8C.1
 
