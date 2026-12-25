@@ -14,7 +14,8 @@ Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahas
 
 ## Kapan pekerjaan selesai
 
-- Untuk tahap baru, gunakan satu PR per tahap. Perbaikan, tes dan dokumentasi tetap di branch yang sama. Lanjutkan PR yang sudah ada tanpa membuat PR tambahan.
+- Pengguna sudah memberi izin untuk membuat dan memperbarui PR di repo ini. Setelah push, langsung buka PR ke `main` atau perbarui PR yang sudah ada tanpa meminta konfirmasi atau menunggu balasan pengguna, kecuali pengguna menginstruksikan lain. Lanjutkan pemeriksaan CI dan laporkan tautan PR beserta hasilnya.
+- Gunakan satu PR per tahap. Perbaikan, tes dan dokumentasi tetap di branch yang sama. Izin ini tidak mencakup merge, force push atau deploy.
 - Sebelum menulis kode, ambil kriteria selesai dari plan dan PRD. Jika ada yang kurang, lengkapi di checklist yang sama. Tolak konfigurasi yang belum didukung secara aman tanpa mengubah sistem pengguna.
 - Setelah review utama, periksa hanya temuan dan regresi yang berkaitan langsung. Gunakan kembali bukti yang masih berlaku. Untuk perubahan kode, cocokkan hasil CI dengan kandidat yang diperiksa.
 - Tahan merge jika ada bukti risiko keamanan, kehilangan akses atau data, kegagalan fungsi inti, atau bukti wajib untuk cakupan perubahan belum tersedia. Catat penyempurnaan lain di backlog. Pisahkan keputusan merge dari kesiapan rilis dan aktivasi VPS sesuai PRD.
