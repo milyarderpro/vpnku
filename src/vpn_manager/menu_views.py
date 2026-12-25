@@ -131,10 +131,12 @@ def profile_summary(row: Report, config: Report, main: Report | None) -> Table:
                 **common,
             }
         )
+    proxy_unit = row.get("proxy_unit")
     return fields(
         {
             "Endpoint": config.get("endpoint"),
             "SOCKS5": row.get("proxy"),
+            **({"Proxy state": proxy_unit.capitalize()} if proxy_unit else {}),
             "Private key": config.get("key_name"),
             **common,
         }

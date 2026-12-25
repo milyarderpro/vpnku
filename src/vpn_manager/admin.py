@@ -75,8 +75,11 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
             raise InputError("Missing private key name.")
         expected_name = validate_name(command.pop(0))
     inspect_profile = role == "profile" and len(command) == 2 and command[0] == "inspect"
+    recover_profile = role == "profile" and len(command) == 2 and command[0] == "recover"
     if inspect_profile:
         command[0] = "info"
+    if recover_profile:
+        command[0] = "down"
     # The menu supplies a literal label, including values that resemble display flags.
     if role == "profile" and len(command) == 4 and command[0] == "label" and command[2] == "--":
         options = parse_arguments([*command[:2], ""])
@@ -136,6 +139,7 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         raise InputError("Invalid menu request.")
     options.menu_role = role
     options.menu_inspect_profile = inspect_profile
+    options.menu_recover_profile = recover_profile
     return options
 
 
@@ -357,6 +361,12 @@ def _change(
     is_main = bool(main and profile.name == main.profile)
     if role := getattr(options, "menu_role", None):
         _menu_target(profile, main, role)
+        if (
+            role == "profile"
+            and action == "down"
+            and options.menu_recover_profile != profile.replacement_pending
+        ):
+            raise BusyError("The profile recovery state changed. Check the current profile.")
         if action == "delete":
             connections.require_offline(profile.name)
         if action == "proxy-add" and profile.port is not None:

@@ -53,37 +53,41 @@ Tampilkan konfirmasi untuk tindakan berisiko dengan Cancel sebagai pilihan awal.
 vpn01 · US LTM  ·  Online
 Endpoint     wg.example.org:51820
 SOCKS5       socks5://127.0.0.1:1081
+Proxy state  Active
 Private key  demo-key
 Public IP    192.0.2.15
 DNS          OK
 Autostart    Enabled
 Reconnect    Monitoring
 ↑↓ Move   Enter Select   Esc Back
-› Disconnect
-  Restart
+› View details
+  Disconnect · closes sessions
+  Restart · interrupts sessions
   Change location
   Change private key
   Edit label
-  Proxy settings
-  Autostart
-  View details
+  Stop proxy · closes proxy sessions
+  Disable autostart
   View logs
   Back
 ```
 
 | Tindakan | Perilaku |
 |---|---|
-| Connect | Tersedia saat profil offline. Hasil menampilkan IP, DNS dan URL proxy bila tersedia. |
-| Disconnect | Minta persetujuan, putuskan profil dan proxy terkait, lalu jeda reconnect untuk boot ini. Pilihan autostart tetap tersimpan. |
-| Restart | Minta persetujuan saat profil aktif. Tampilkan IP sebelum dan sesudah jika terukur. IP bisa tetap sama. |
-| Autostart | Pilih **Enable autostart** atau **Disable autostart** untuk boot berikutnya. Status **Unarmed** berarti pengaturan tersimpan dan timer belum diaktifkan. |
+| Connect | Pilih sekali saat profil offline. Halaman profil menampilkan IP, DNS dan URL proxy bila tersedia. |
+| Disconnect | **Closes sessions** memberi tahu bahwa koneksi dan proxy profil akan putus. Pilih sekali untuk memutus dan menjeda reconnect untuk boot ini. Pengaturan autostart tetap tersimpan. |
+| Restart | **Interrupts sessions** memberi tahu bahwa sesi profil bisa terputus. Pilih sekali saat profil aktif. Halaman menampilkan IP sebelumnya dan IP sekarang jika terukur. IP bisa tetap sama. |
+| Autostart | Pilih **Enable autostart** atau **Disable autostart** langsung jika hanya ada satu tindakan yang sesuai. Jika status **Unarmed**, pengaturan tersimpan dan timer belum aktif. Buka **Autostart** untuk memilih secara eksplisit antara Enable dan Disable. Koneksi saat ini tetap berjalan. |
 | Change location | Pilih file konfigurasi pengganti dan tinjau dampaknya. |
 | Change private key | Pilih key tersimpan atau tambahkan key, lalu tinjau perubahan profil. |
 | Edit label | Edit label dan tekan Enter untuk menyimpan. ID profil tetap sama. |
-| Proxy settings | Atur atau salin alamat SOCKS5 profil ini. |
+| Start / Stop proxy | Pilih sekali langsung di halaman profil. **Stop proxy · closes proxy sessions** memperingatkan bahwa sesi proxy dapat terputus. Lihat alamat dan status di baris SOCKS5 dan Proxy state. |
+| Proxy settings | Tambahkan port SOCKS5 jika belum ada, atau lihat informasi proxy ketika Start dan Stop belum tersedia. |
 | View details / View logs | Baca status dan data konfigurasi yang aman, atau riwayat kejadian tersaring. Gunakan Esc untuk kembali. |
 | Delete profile | Muncul ketika profil offline dan verifikasi admin dilakukan lagi saat menghapus. |
 | Recover profile | Muncul ketika penggantian konfigurasi belum pulih. Menjalankan pemulihan yang sama dengan `vpn down` setelah konfirmasi. |
+
+Setelah aksi rutin berhasil, lihat status dan pesan singkat di halaman profil yang sama. Misalnya, **Disconnect** pada vpn01 langsung membuka kembali vpn01 dengan status **Offline** dan pesan **Disconnected**. Pesan ada sampai pilihan atau navigasi berikutnya. Fokus masuk ke **View details** supaya Enter berulang hanya membuka informasi. Kegagalan, peringatan, dan hasil penting tetap bisa dibaca sebelum kembali.
 
 Konfirmasi penghapusan mencantumkan ID, label, port dan dampak permanen. Key tersimpan tetap tersedia.
 
@@ -175,9 +179,9 @@ Buka pemilih file dari profil tambahan. Menu mulai di `~/VPN-Manager/configs`, l
    Apply & reconnect
 ```
 
-Pertahankan ID profil, port, autostart dan pengaturan reconnect. Profil online disambungkan ulang setelah persetujuan. Untuk profil offline hanya tampilkan Apply dan pertahankan kondisi offline. Gunakan pemulihan penggantian konfigurasi milik CLI. Jika gagal, tampilkan hasil pemulihan yang sebenarnya. Bila masih tertunda, tampilkan langkah pemulihan dan hentikan tindakan lain yang konflik.
+Pertahankan ID profil, port, autostart dan pengaturan reconnect. Untuk profil online, tinjau dampak putus sesi lalu konfirmasi **Apply & reconnect**. Untuk profil offline, pilih **Apply** sekali di layar pratinjau. Profil tetap offline. Gunakan pemulihan penggantian konfigurasi milik CLI. Jika gagal, tampilkan hasil pemulihan yang sebenarnya. Bila masih tertunda, tampilkan langkah pemulihan dan hentikan tindakan lain yang konflik.
 
-CLI menyediakan `vpn change-location PROFIL FILE --dry-run --json` untuk ringkasan. Gunakan pilihan key yang sama saat `--apply` dan teruskan `confirmation` sebagai `--confirm TOKEN` setelah pengguna menyetujui perubahan online. [Panduan CLI](QUICK_START.md#ganti-lokasi-atau-private-key)
+CLI menyediakan `vpn change-location PROFIL FILE --dry-run --json` untuk ringkasan. Gunakan pilihan key yang sama saat `--apply` dan teruskan `confirmation` sebagai `--confirm TOKEN` setelah pengguna memilih Apply di menu, termasuk saat offline. [Panduan CLI](QUICK_START.md#ganti-lokasi-atau-private-key)
 
 ## Private keys
 

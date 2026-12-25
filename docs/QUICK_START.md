@@ -45,6 +45,8 @@ vpn menu
 
 Jalankan `vpn menu` dari SSH atau terminal XFCE sebagai pemilik VPN Manager tanpa sudo. Gunakan ↑/↓ untuk berpindah, Enter untuk memilih dan Esc untuk kembali atau keluar. Pilih profil dari beranda atau gunakan **Refresh** untuk mengambil status baru. Tambahkan `--no-color` bila perlu. Gum bersifat opsional untuk CLI biasa dan otomasi JSON.
 
+Untuk profil biasa, **Connect**, **Disconnect**, **Restart**, **Start/Stop proxy** dan pilihan autostart yang jelas langsung dijalankan saat dipilih. Baca dampak putus sesi pada pilihan aksi. Pesan sukses muncul di halaman profil yang sama dan kursor kembali ke **View details**. Untuk ganti lokasi atau key, tinjau pratinjau lalu pilih **Apply** jika offline atau konfirmasi **Apply & reconnect** jika online.
+
 - **Import profile** membuka folder `~/VPN-Manager/configs/`. Gunakan **Enter file or folder path** untuk file di folder lain. Pilih **Save** untuk menyimpan profil atau **Save & Connect** untuk mencoba menyambungkannya. Profil tetap tersimpan jika koneksi gagal.
 - **Private keys** membuka daftar key dan profil yang merujuknya. Masukkan key lewat isian tersembunyi. Gunakan **Change private key** dari layar profil untuk memasang key.
 - **Exclude** mengelola aturan aplikasi, IPv4 dan subnet. Direct memakai IP asli. Bila layar menampilkan hitung mundur, periksa koneksi yang terdampak, lalu pilih **Save** atau **Restore**.

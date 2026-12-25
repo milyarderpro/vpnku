@@ -19,6 +19,8 @@ from vpn_manager.menu_import import import_profile
 from vpn_manager.menu_keys import private_keys
 from vpn_manager.menu_profile import (
     autostart,
+    autostart_options,
+    change_proxy,
     connection,
     delete_profile,
     edit_label,
@@ -72,6 +74,7 @@ def _progress_label(args: list[str]) -> str:
                 "logs": "Loading logs for",
                 "up": "Connecting",
                 "down": "Disconnecting",
+                "recover": "Recovering",
                 "restart": "Restarting",
             }.get(action)
             if verb and PROFILE_NAME.fullmatch(args[3]):
@@ -179,7 +182,7 @@ class Menu:
         return self.request(*arguments, data=data)
 
     def _change_profile(self, row: Report, details: Report, *arguments: str) -> Report:
-        action = arguments[2]
+        action = arguments[2] if arguments[0] == "menu-data" else arguments[0]
         metadata_only = action in {"label", "autostart"}
         try:
             result = self.request(*arguments)
@@ -190,16 +193,21 @@ class Menu:
             raise
 
         measured = None if metadata_only else _profile_observation(result, row["profile"])
-        self._update_profile(
-            row, details, measured=measured, inspect=not metadata_only and measured is None
-        )
+        try:
+            self._update_profile(
+                row, details, measured=measured, inspect=not metadata_only and measured is None
+            )
+        except VpnError as error:
+            raise type(error)(
+                f"The change completed, but profile status could not be verified. {error}"
+            ) from None
         if (
             action == "proxy"
             and arguments[3] == "add"
             and (not result.get("proxy_port") or row.get("proxy_port") != result["proxy_port"])
         ):
             raise VpnError("SOCKS5 port could not be verified. Check the current profile.")
-        return result if metadata_only else row
+        return result if action in PROFILE_CHANGES else row
 
     def _update_profile(
         self, row: Report, details: Report, *, measured: Report | None = None, inspect: bool = False
@@ -405,19 +413,21 @@ class Menu:
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
             config = self._profile_info(row, main)
+            notice = None
             while not self.dirty:
-                action = self.profile_choice(row, config, main, selected)
+                action = self.profile_choice(row, config, main, selected, notice)
                 if not action or action == "back":
                     return
                 selected = action
+                notice = None
                 try:
-                    self.profile_action(action, row, config, main)
+                    notice = self.profile_action(action, row, config, main)
                 except VpnError as error:
                     report_error(self.ui, error)
             self.update()
 
     def profile_choice(
-        self, row: Report, config: Report, main: Report | None, selected: str
+        self, row: Report, config: Report, main: Report | None, selected: str, notice: str | None
     ) -> str | None:
         if row.get("menu_unverified"):
             self.ui.draw(
@@ -444,19 +454,30 @@ class Menu:
             if row.get("replacement_pending"):
                 extra.append(Text("Configuration recovery pending.", style="yellow"))
         if not row.get("replacement_pending"):
-            actions.append(("autostart", "Autostart"))
+            options = [] if main else autostart_options(config)
+            if len(options) == 1:
+                setting, description = options[0]
+                actions.append((f"autostart-{setting}", description))
+            elif options or main:
+                actions.append(("autostart", "Autostart"))
+        if notice:
+            extra.append(Text(notice, style="green"))
         self.ui.draw(title(f"{name}  ·  {label}"), profile_summary(row, config, main), *extra)
+        # The first choice stays read-only when ordinary profile actions swap after a write.
+        actions.insert(len(actions) if main else 0, ("details", "View details"))
         return self.ui.choose(
-            [*actions, ("details", "View details"), ("logs", "View logs"), ("back", "Back")],
-            selected=selected,
+            [*actions, ("logs", "View logs"), ("back", "Back")],
+            selected=selected if main else "details",
         )
 
-    def profile_action(self, action: str, row: Report, config: Report, main: Report | None) -> None:
+    def profile_action(
+        self, action: str, row: Report, config: Report, main: Report | None
+    ) -> str | None:
         name = row["profile"]
         role = "main" if main else "profile"
         change = self.change if main else partial(self._change_profile, row, config)
-        if action in {"up", "down", "restart"}:
-            connection(self.ui, change, row, main, action)
+        if action in {"up", "down", "restart", "recover"}:
+            return connection(self.ui, change, row, main, action)
         elif action == "details":
             self.ui.page(
                 f"DETAILS · {name}",
@@ -468,21 +489,25 @@ class Menu:
             self.ui.page(f"RECENT LOGS · {name}", *event_lines(logs))
         elif action == "access":
             public_access(self.ui, self.request, self.change)
-        elif action == "autostart":
-            autostart(self.ui, change, name, role, config)
+        elif action in {"autostart", "autostart-on", "autostart-off"}:
+            _, _, setting = action.partition("-")
+            return autostart(self.ui, change, name, role, config, setting or None)
+        elif action in {"proxy-start", "proxy-stop"}:
+            return change_proxy(self.ui, change, name, action.removeprefix("proxy-"))
         elif action == "proxy":
             ports = {
                 item["proxy_port"] for item in self.report["profiles"] if item.get("proxy_port")
             }
-            proxy_settings(self.ui, change, row, ports)
+            return proxy_settings(self.ui, change, row, ports)
         elif action == "delete":
             delete_profile(self.ui, self.change, row)
         elif action == "label":
-            edit_label(self.ui, change, row)
+            return edit_label(self.ui, change, row)
         elif action in {"location", "key"}:
-            replacement(
-                self.ui, self.request, self.change, row, config, action, self.online_profiles()
+            return replacement(
+                self.ui, self.request, change, row, config, action, self.online_profiles()
             )
+        return None
 
 
 def run_menu(route: Route, admin: Admin, read_config: ReadConfig, *, no_color: bool) -> int:
