@@ -1,7 +1,6 @@
 """Gum widgets and Rich output for the owner's terminal."""
 
 import os
-import shutil
 import subprocess
 import sys
 import termios
@@ -16,10 +15,10 @@ from rich.text import Text
 
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux.commands import run_terminal
+from vpn_manager.linux.gum import find_gum
 from vpn_manager.messages import error_text
 from vpn_manager.output import Report
 
-INSTALL_HINT = "Install Gum 0.17+ from https://github.com/charmbracelet/gum/releases."
 INTERACTION_TIMEOUT = 3600
 Choice = tuple[str, str]
 Request = Callable[..., Report]
@@ -62,20 +61,10 @@ class Terminal:
             raise InputError(
                 "Run vpn menu in an interactive terminal. See vpn --help for CLI commands."
             )
-        if not (gum := shutil.which("gum")):
-            raise InputError(f"Gum is required for vpn menu. {INSTALL_HINT}")
-        terminal = cls(gum, no_color=no_color)
-        version = terminal._widget(["--version"], timeout_seconds=5)
-        if not version or not version.startswith("gum version "):
-            raise InputError(INSTALL_HINT)
-        release = version.split()[2].lstrip("v").split(".")
-        try:
-            supported = (int(release[0]), int(release[1])) >= (0, 17)
-        except (IndexError, ValueError):
-            supported = False
-        if not supported:
-            raise InputError(INSTALL_HINT)
-        return terminal
+        gum = find_gum()
+        if gum.path is None:
+            raise InputError(f"Gum {gum.status}. {gum.hint}")
+        return cls(gum.path, no_color=no_color)
 
     @contextmanager
     def screen(self) -> Iterator[None]:
@@ -322,5 +311,5 @@ class Terminal:
         if result.returncode in (1, 124, 130, -2):
             return None
         if result.returncode != 0:
-            raise VpnError(f"Gum could not open this screen. {INSTALL_HINT}")
+            raise VpnError("Gum could not open this screen. Run vpn doctor to check Gum.")
         return result.stdout.removesuffix("\n")

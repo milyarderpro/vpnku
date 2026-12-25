@@ -1,15 +1,21 @@
 #!/bin/bash
 set -euo pipefail
+owner_path="$PATH"
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 script="$(realpath -- "${BASH_SOURCE[0]}")"
 source_dir="$(dirname -- "$(dirname -- "$script")")"
-if (( EUID != 0 )); then
-    exec sudo -- /bin/bash "$script" "$@"
+if (( EUID != 0 && $# == 0 )); then
+    exec sudo -- /bin/bash "$script" --owner-path "$owner_path"
 fi
 
 owner_uid="${SUDO_UID:-}"
-if [[ $# != 0 || ! "$owner_uid" =~ ^[1-9][0-9]*$ ]]; then
+owner_path="/usr/local/bin:$PATH"
+if (( EUID == 0 && $# == 2 )) && [[ $1 == --owner-path ]]; then
+    owner_path="$2"
+    shift 2
+fi
+if (( EUID != 0 || $# != 0 )) || [[ ! "$owner_uid" =~ ^[1-9][0-9]*$ ]]; then
     echo "Jalankan bash scripts/install.sh dari akun pemilik dengan akses sudo." >&2
     exit 2
 fi
@@ -79,15 +85,12 @@ if not upgrade_gateways_supported(guard.uplinks, guard.local):
     fi
 fi
 
-owned_cli() {
+owned_file() {
     local installed_manifest=/var/lib/vpn-manager/installed.sha256
     local checksum file
-    if [[ ! -f "$installed_manifest" ]]; then
-        cmp -s "$source_dir/scripts/vpn" /usr/local/bin/vpn
-        return
-    fi
+    [[ -f "$installed_manifest" ]] || return 1
     while read -r checksum file; do
-        if [[ "$file" == /usr/local/bin/vpn ]]; then
+        if [[ "$file" == "$1" ]]; then
             printf '%s  %s\n' "$checksum" "$file" | sha256sum --check --status
             return
         fi
@@ -95,11 +98,91 @@ owned_cli() {
     return 1
 }
 
+owned_cli() {
+    if [[ ! -f /var/lib/vpn-manager/installed.sha256 ]]; then
+        cmp -s "$source_dir/scripts/vpn" /usr/local/bin/vpn
+    else
+        owned_file /usr/local/bin/vpn
+    fi
+}
+
 # The public CLI name can belong to another application.
 if [[ -L /usr/local/bin/vpn ]] || { [[ -e /usr/local/bin/vpn ]] && ! owned_cli; }; then
     echo "Install blocked. /usr/local/bin/vpn is already in use." >&2
     exit 3
 fi
+
+gum_stage=
+sudoers=
+manifest=
+cleanup() {
+    [[ -z "$sudoers" ]] || rm -f -- "$sudoers"
+    [[ -z "$manifest" ]] || rm -f -- "$manifest"
+    [[ -z "$gum_stage" ]] || rm -rf -- "$gum_stage"
+}
+trap cleanup EXIT
+
+gum="$app_dir/gum"
+keep_gum=false
+if [[ -e "$gum" || -L "$gum" ]]; then
+    if [[ ! -f "$gum" || -L "$gum" ]] || ! owned_file "$gum"; then
+        echo "Install blocked. Review the unmanaged or modified file $gum." >&2
+        exit 3
+    fi
+    keep_gum=true
+fi
+
+gum_ready() {
+    # The owner's PATH is used only after dropping privileges.
+    runuser -u "$owner_name" -- /usr/bin/env "PATH=$owner_path" /usr/bin/python3 -I -B -c '
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from vpn_manager.linux.gum import check_gum, find_gum
+
+result = check_gum(sys.argv[2]) if len(sys.argv) == 3 else find_gum()
+raise SystemExit(result.status != "ready")
+' "$source_dir/src" "$@" 8>&- 9>&-
+}
+
+prepare_gum() {
+    # Charmbracelet v0.17.0 release assets, checked against upstream checksums.txt.
+    local version=0.17.0 architecture checksum asset
+    case "$(dpkg --print-architecture)" in
+        amd64) architecture=x86_64; checksum=69ee169bd6387331928864e94d47ed01ef649fbfe875baed1bbf27b5377a6fdb ;;
+        arm64) architecture=arm64; checksum=b0b9ed95cbf7c8b7073f17b9591811f5c001e33c7cfd066ca83ce8a07c576f9c ;;
+        *)
+            echo "No Gum package for this architecture. Install Gum 0.17+ and retry." >&2
+            return 1
+            ;;
+    esac
+    asset="gum_${version}_Linux_${architecture}"
+    gum_stage=$(mktemp -d /usr/local/lib/.vpn-manager-gum.XXXXXXXX)
+    if ! curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 \
+            --max-filesize 8388608 --output "$gum_stage/archive" \
+            "https://github.com/charmbracelet/gum/releases/download/v$version/$asset.tar.gz"; then
+        echo "Gum download failed. Installation unchanged. Check the connection and retry." >&2
+        return 1
+    fi
+    if ! printf '%s  %s\n' "$checksum" "$gum_stage/archive" | sha256sum --check --status; then
+        echo "Gum SHA-256 did not match. Installation unchanged. Retry the installer." >&2
+        return 1
+    fi
+    # Extract only the verified executable. No package maintainer scripts are run.
+    tar -xOzf "$gum_stage/archive" -- "$asset/gum" > "$gum_stage/gum"
+    chmod 0755 "$gum_stage" "$gum_stage/gum"
+    if ! gum_ready "$gum_stage/gum"; then
+        echo "Gum could not run as the owner. Installation unchanged. Check Gum and retry." >&2
+        return 1
+    fi
+}
+
+# The old bootstrap runs this script from the verified new ZIP.
+if [[ $release != source ]] && ! gum_ready; then
+    prepare_gum
+    keep_gum=true
+fi
+
 if ! getent passwd vpn-manager >/dev/null; then
     useradd --system --user-group --home-dir /nonexistent --no-create-home \
         --shell /usr/sbin/nologin vpn-manager
@@ -113,7 +196,6 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
 fi
 sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"
 manifest="$(mktemp /var/lib/vpn-manager/.install.XXXXXX)"
-trap 'rm -f -- "$sudoers" "$manifest"' EXIT
 printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/vpn-manager-admin\n' "$owner_name" > "$sudoers"
 printf 'Defaults!/usr/local/libexec/vpn-manager-admin !log_input, !log_stdin\n' >> "$sudoers"
 chmod 0440 "$sudoers"
@@ -129,6 +211,12 @@ fi
 install -d -m 0755 "$app_dir/vpn_manager" /usr/local/bin /usr/local/libexec
 installed=(/usr/local/bin/vpn /usr/local/libexec/vpn-manager-admin
            /usr/local/libexec/vpn-manager-worker "$app_dir/nsswitch.conf" /etc/sudoers.d/vpn-manager)
+if [[ -n "$gum_stage" ]]; then
+    mv -T -- "$gum_stage/gum" "$gum"
+fi
+if "$keep_gum"; then
+    installed+=("$gum")
+fi
 install -m 0644 "$source_dir/docs/install.sh" "$app_dir/install.sh"
 install -m 0644 "$source_dir/scripts/uninstall.sh" "$app_dir/uninstall.sh"
 installed+=("$app_dir/install.sh" "$app_dir/uninstall.sh")

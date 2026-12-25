@@ -214,17 +214,24 @@ def _logs(console: Console, payload: Report, verbose: bool) -> None:
 
 
 def _doctor(console: Console, row: Report, verbose: bool) -> None:
+    gum = row["gum"]
+    gum_status = {"failed": "check failed"}.get(gum["status"], gum["status"])
+    if gum["version"]:
+        gum_status += f" ({gum['version']})"
     _fields(
         console,
         {
             "OS": row["os"],
             "WireGuard": row["wireguard"],
+            "Gum": gum_status,
             "Namespaces": row["network_namespace"],
             "DNS": row["dns"].replace("_", " "),
             "Docker": row["docker"],
             "Tailscale": row["tailscale"],
         },
     )
+    if gum["hint"]:
+        console.print(gum["hint"], style="yellow")
     if row["wireguard"] == "unknown":
         console.print("Check WireGuard kernel support", style="yellow")
     if row["network_namespace"] == "unknown":

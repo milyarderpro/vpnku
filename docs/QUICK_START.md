@@ -37,13 +37,9 @@ Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesua
 
 ### Menu interaktif
 
-Mulai v1.1.0, `vpn menu` membutuhkan Gum 0.17 atau lebih baru. Pasang dari [rilis resmi Gum](https://github.com/charmbracelet/gum/releases). Contoh berikut untuk Ubuntu 24.04 x86-64. Gunakan paket `arm64` untuk mesin ARM64.
+Mulai v1.1.1, Simple Installer dan `vpn update` memakai Gum 0.17 atau lebih baru yang tersedia. Jika perlu, installer mengambil Gum 0.17.0 resmi untuk Ubuntu 24.04 amd64 atau arm64, memverifikasi SHA-256 lalu memasangnya di direktori privat VPN Manager. `vpn uninstall` membersihkan salinan privat tersebut.
 
-```bash
-curl -fLO https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_amd64.deb
-sudo apt install ./gum_0.17.0_amd64.deb
-vpn menu
-```
+Jalankan `vpn doctor` tanpa sudo untuk melihat status dan versi Gum. Jika pengunduhan atau verifikasi gagal, periksa koneksi ke GitHub lalu ulangi perintah pemasangan atau pembaruan. Instalasi dari source, v1.1.0, dan arsitektur lain memerlukan Gum yang kompatibel untuk membuka menu. [Rilis resmi Gum](https://github.com/charmbracelet/gum/releases)
 
 Jalankan `vpn menu` dari SSH atau terminal XFCE sebagai pemilik VPN Manager tanpa sudo. Gunakan ↑/↓ untuk berpindah, Enter untuk memilih dan Esc untuk kembali atau keluar. Pilih profil dari beranda atau gunakan **Refresh** untuk mengambil status baru. Tambahkan `--no-color` bila perlu. Gum bersifat opsional untuk CLI biasa dan otomasi JSON.
 

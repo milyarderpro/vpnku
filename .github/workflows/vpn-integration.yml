@@ -19,7 +19,8 @@ jobs:
         github.head_ref == 'codex/direct-chrome' || github.head_ref == 'codex/exclude-app' ||
         github.head_ref == 'codex/f08-xfce' || github.head_ref == 'codex/simple-install' ||
         github.head_ref == 'codex/public-admin-access' || github.head_ref == 'codex/automatic-public-access' ||
-        github.head_ref == 'codex/profile-key-management' || github.head_ref == 'codex/gum-menu'))
+        github.head_ref == 'codex/profile-key-management' || github.head_ref == 'codex/gum-menu' ||
+        github.head_ref == 'codex/installer-gum'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -53,3 +54,71 @@ jobs:
       - name: Main VPN, kill switch and network rollback
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/run-isolated.sh main
+
+  installer-gum:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.base_ref == 'main' && github.head_ref == 'codex/installer-gum'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [gum-fresh, gum-upgrade]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Build and validate the candidate ZIP
+        run: |
+          FIXTURE=$RUNNER_TEMP/vpn-release
+          echo "FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
+          mkdir -p "$FIXTURE"
+          git rev-parse HEAD
+          git archive --format=zip -o "$FIXTURE/vpn-manager.zip" HEAD docs/install.sh scripts src systemd
+          python3 tests/integration/check_release_package.py "$FIXTURE/vpn-manager.zip"
+          cp docs/install.sh "$FIXTURE/install.sh"
+
+      - name: Fetch the published v1.1.0 package
+        if: matrix.scenario == 'gum-upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.1.0 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
+          cd "$FIXTURE"
+          echo 'ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866  legacy.zip' | sha256sum --check
+
+      - name: Fetch the official Gum fixtures
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          cd "$FIXTURE"
+          fetch() {
+            curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 \
+              --max-filesize 8388608 --output "$3" \
+              "https://github.com/charmbracelet/gum/releases/download/v$1/gum_${1}_Linux_x86_64.tar.gz"
+            printf '%s  %s\n' "$2" "$3" | sha256sum --check
+          }
+          fetch 0.17.0 69ee169bd6387331928864e94d47ed01ef649fbfe875baed1bbf27b5377a6fdb gum.tar.gz
+          tar -xOzf gum.tar.gz gum_0.17.0_Linux_x86_64/gum > gum-current
+          if [[ "$SCENARIO" == gum-upgrade ]]; then
+            fetch 0.16.2 b7a9db6cee95a3475f6f18fb860dc3d3f812bd0b9e12071e448a942eebb1457a gum-old.tar.gz
+            tar -xOzf gum-old.tar.gz gum_0.16.2_Linux_x86_64/gum > gum-old
+          fi
+
+      - name: Prepare the hosted Ubuntu runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            iproute2 nftables wireguard-tools microsocks python3-rich
+          sudo modprobe wireguard
+
+      - name: Check install, upgrade and owner menu in a private network
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT \
+            unshare --net --mount --propagation private \
+            bash tests/integration/check-release-install.sh "$SCENARIO" "$USER" "$FIXTURE"
