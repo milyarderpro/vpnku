@@ -1,6 +1,8 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · Pemilik memasang [Tahap 8C.1–3](https://github.com/milyarderpro/vpnku/commit/56009484f6cb79baa944018b62b16c43e1649b9c) dari folder proyek melalui akun admin.
+**Status VPS** · Pemilik berhasil memasang [v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) melalui `vpn update`. SHA-256 dan versi terverifikasi. VPN utama terlindungi, Automatic, 3/5 online tanpa duplikat. vpn02 dan vpn03 offline.
+
+**Riwayat 8C** · Pemilik memasang [Tahap 8C.1–3](https://github.com/milyarderpro/vpnku/commit/56009484f6cb79baa944018b62b16c43e1649b9c) dari folder proyek melalui akun admin.
 
 - [x] Pembaruan `1d96e7b` → `5600948` selesai. Sebelum dan sesudah, VPN utama terverifikasi, perlindungan aktif, Public Access Automatic, 4/5 profil online, DNS OK untuk profil aktif, IP aktif tetap dan tanpa duplikat. vpn03 tetap offline. Setelah pembaruan SOCKS5 aktif pada 1081, 1082 dan 1084. Port 1083 offline sesuai status vpn03.
 - [ ] Pertahankan sesi awal dan cek login SSH baru lewat Tailscale.
