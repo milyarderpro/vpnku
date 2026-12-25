@@ -1,5 +1,7 @@
 """Read-only diagnostics using the CLI's structured reports."""
 
+from collections.abc import Callable
+
 from rich.text import Text
 
 from vpn_manager.menu_terminal import Request, Terminal
@@ -21,9 +23,12 @@ DUPLICATE_STATUS = {
     "unverified": "Some IPs are unverified",
     "verified": "Active profiles have unique IPs",
 }
+ProfileInfo = Callable[[Report, Report | None], Report]
 
 
-def diagnostics(ui: Terminal, request: Request, dashboard: Report) -> None:
+def diagnostics(
+    ui: Terminal, request: Request, dashboard: Report, profile_info: ProfileInfo
+) -> None:
     while True:
         ui.draw(title("DIAGNOSTICS"))
         action = ui.choose(DIAGNOSTICS)
@@ -44,7 +49,7 @@ def diagnostics(ui: Terminal, request: Request, dashboard: Report) -> None:
         elif action == "proxy":
             _proxies(ui, request("proxy", "list"))
         elif action == "logs":
-            _logs(ui, request, dashboard)
+            _logs(ui, request, dashboard, profile_info)
 
 
 def _health(ui: Terminal, report: Report) -> None:
@@ -143,7 +148,7 @@ def _proxies(ui: Terminal, report: Report) -> None:
     ui.page("PROXY LIST", *(lines or ["No SOCKS5 proxies configured"]))
 
 
-def _logs(ui: Terminal, request: Request, dashboard: Report) -> None:
+def _logs(ui: Terminal, request: Request, dashboard: Report, profile_info: ProfileInfo) -> None:
     rows = {row["profile"]: row for row in dashboard.get("profiles", [])}
     main = dashboard.get("main_vpn")
     ui.draw(title("SELECT PROFILE"), *(["No profiles"] if not rows else []))
@@ -161,7 +166,7 @@ def _logs(ui: Terminal, request: Request, dashboard: Report) -> None:
         )
         action = ui.choose([("refresh", "Refresh"), ("details", "View details"), ("back", "Back")])
         if action == "details":
-            config = request("menu-data", role, "info", name)
+            config = profile_info(rows[name], main)
             ui.page(
                 f"DETAILS · {name}", profile_details(rows[name], config, main), *event_lines(logs)
             )

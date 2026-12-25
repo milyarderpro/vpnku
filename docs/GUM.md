@@ -11,7 +11,7 @@ Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih 
 Contoh berikut diambil dari Gum v0.17.0 pada pseudo-terminal Cloud dengan data VPN simulasi.
 
 ```text
-VPN MANAGER v1.0.0   ·   17:41
+VPN MANAGER v1.0.0   ·   Full check 17:41
 Main VPN  Online        Protection  Active
 Main IP   203.0.113.21  DNS         OK
 Profiles  2/3 online    SOCKS5      1 active
@@ -29,7 +29,9 @@ Public Access  Automatic
 - VPN utama berada di baris teratas. Beranda membaca versi, waktu selesai pemeriksaan, mode Public Access, DNS, IP tunnel utama, jumlah profil terverifikasi online dan jumlah layanan proxy aktif. Label lokasi mengikuti konfigurasi pengguna.
 - Beranda menampilkan IP tunnel. Pengukuran IP publik host tersedia lewat `vpn status --host-ip`. Jika data belum tersedia, menu menampilkan `Unknown`, `Unverified`, atau `—` sesuai kondisi.
 - Di bawah 70 kolom, tabel mengecil menjadi nama, status dan port. Daftar panjang menawarkan **Search profiles**. Jika belum ada profil, beranda menampilkan **No profiles**. Pilihan Import profile, Private keys, Exclude dan Diagnostics tetap tersedia.
-- Ringkasan kesehatan diperbarui saat membuka menu, memilih Refresh, atau setelah mencoba perubahan. Membuka detail memakai ringkasan yang sama dan membaca konfigurasi, status autostart serta reconnect secara lokal. Posisi beranda mengikuti ID profil yang dipilih.
+- **Full check** menunjukkan waktu pemeriksaan semua profil saat membuka menu, memilih **Refresh**, atau setelah perubahan global. **Check VPN health** menjalankan pemeriksaan lengkap di Diagnostics. Posisi beranda mengikuti ID profil yang dipilih.
+- Edit label dan autostart profil biasa membaca ulang metadata dari backend. Aksi koneksi dan proxy memperbarui hasil profil terkait. Detail menunjukkan waktu pemeriksaan per profil. Perbandingan IP pada detail memakai hasil terakhir setiap profil. Gunakan **Check duplicate IPs** untuk memeriksa semuanya dalam satu permintaan.
+- Membuka profil membaca metadata terkini dan memakai hasil kesehatan yang sudah tersedia selama sesuai. Jika pemeriksaan ulang gagal, profil ditandai **Unverified**. Pilih **Refresh** untuk memeriksa semua profil dan penetapan VPN utama lagi.
 
 ### Navigasi dan tampilan
 

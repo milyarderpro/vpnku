@@ -51,8 +51,9 @@ def connection(
     pending = row.get("replacement_pending")
     if pending:
         label = "Recover profile"
+    previous_ip = row.get("public_ip")
     if main or action != "up":
-        details = {"Connection": row.get("tunnel_link"), "Public IP": row.get("public_ip")}
+        details = {"Connection": row.get("tunnel_link"), "Public IP": previous_ip}
         if main:
             details["Protection"] = main["protection"].capitalize()
             description = (
@@ -69,8 +70,8 @@ def connection(
     result = change("menu-data", role, action, name)
     updated = result.get("main_vpn", result)
     values = {"Public IP": updated.get("public_ip"), "DNS": _dns(updated)}
-    if action == "restart" and row.get("public_ip"):
-        values = {"Previous IP": row["public_ip"], **values}
+    if action == "restart" and previous_ip:
+        values = {"Previous IP": previous_ip, **values}
     if updated.get("proxy"):
         values["SOCKS5"] = updated["proxy"]
     if main:

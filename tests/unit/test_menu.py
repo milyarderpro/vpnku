@@ -3,8 +3,12 @@ import io
 import os
 import time
 import unittest
+from dataclasses import replace
+from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
+
+from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli
 from vpn_manager.errors import BusyError, InputError, PermissionError
@@ -14,6 +18,8 @@ from vpn_manager.menu_profile import profile_actions, replacement
 from vpn_manager.menu_terminal import Terminal
 from vpn_manager.menu_views import dashboard_rows
 from vpn_manager.services import connections
+from vpn_manager.services.profiles import Profile
+from vpn_manager.wg_config import parse_wireguard
 
 
 def demo_report():
@@ -38,6 +44,8 @@ def demo_report():
                 "tunnel_unit": "active",
                 "route_protected": True,
                 "desired_up": True,
+                "is_connected": True,
+                "health_config_id": "vpn01-config",
                 "proxy_port": 1081,
                 "proxy": "socks5://127.0.0.1:1081",
                 "proxy_unit": "active",
@@ -51,7 +59,11 @@ def demo_report():
                 "tunnel_unit": "inactive",
                 "tunnel_link": "down",
                 "desired_up": False,
+                "health_config_id": "vpn02-config",
                 "proxy_port": None,
+                "proxy_unit": None,
+                "public_ip": None,
+                "is_connected": False,
             },
             {
                 "profile": "vpnmain",
@@ -60,6 +72,8 @@ def demo_report():
                 "public_ip": "203.0.113.21",
                 "tunnel_link": "up",
                 "proxy_port": None,
+                "tunnel_unit": None,
+                "desired_up": True,
             },
         ],
     }
@@ -71,6 +85,7 @@ def demo_profile(name):
         **row,
         "endpoint": "wg.example.org:51820",
         "key_name": "demo-key",
+        "key_id": "demo-key-id",
         "autostart": "profile",
         "autostart_armed": True,
         "reconnect": "monitoring",
@@ -152,6 +167,62 @@ class MenuTests(unittest.TestCase):
         self.assertIn("restart", choices)
         self.assertNotIn("delete", choices)
 
+    def test_unchanged_reopen_reads_metadata_without_probing_again(self):
+        self.ui.choose.side_effect = ["vpn01", "back", "vpn01", None, None]
+        self.assertEqual(self.menu.run(), 0)
+        self.route.assert_called_once()
+        info = call(["menu-data", "profile", "info", "vpn01"], None)
+        self.assertEqual(self.admin.call_args_list, [info, info])
+
+    def test_reopen_rechecks_health_after_external_endpoint_or_key_change(self):
+        for fields in (
+            {"endpoint": "new.example.org:51820"},
+            {"key_name": "new-key", "key_id": "new-key-id"},
+        ):
+            with self.subTest(fields=fields):
+                self.setUp()
+                original = demo_profile("vpn01")
+                changed = {**original, **fields, "health_config_id": "changed-config"}
+                measured = {**changed, "public_ip": "192.0.2.29", "checked_at": "new"}
+                self.admin.side_effect = [
+                    (original, 0),
+                    (changed, 0),
+                    ({**changed, "health": measured}, 0),
+                ]
+                self.ui.choose.side_effect = ["vpn01", None, "vpn01", None, None]
+                shown = []
+                with patch(
+                    "vpn_manager.menu.profile_summary",
+                    side_effect=lambda row, config, main, shown=shown: shown.append(
+                        (row["public_ip"], config["endpoint"], config["key_name"])
+                    ),
+                ):
+                    self.assertEqual(self.menu.run(), 0)
+                self.route.assert_called_once()
+                self.assertEqual(
+                    [args[0][2:] for args, _ in self.admin.call_args_list],
+                    [["info", "vpn01"], ["info", "vpn01"], ["inspect", "vpn01"]],
+                )
+                self.assertEqual(
+                    shown,
+                    [
+                        ("192.0.2.15", original["endpoint"], original["key_name"]),
+                        ("192.0.2.29", changed["endpoint"], changed["key_name"]),
+                    ],
+                )
+
+    def test_uncorrelated_health_on_first_open_clears_stale_ip(self):
+        changed = {**demo_profile("vpn01"), "health_config_id": "changed-config"}
+        measured = {**demo_profile("vpn01"), "checked_at": "old"}
+        self.admin.side_effect = [(changed, 0), ({**changed, "health": measured}, 0)]
+        self.ui.choose.side_effect = ["vpn01", None]
+        self.assertEqual(self.menu.run(), 0)
+        row = self.menu.report["profiles"][0]
+        self.assertEqual(row["state"], "unverified")
+        self.assertIsNone(row["public_ip"])
+        self.assertNotIn("health_config_id", row)
+        self.ui.message.assert_called_once()
+
     def test_busy_status_can_refresh_without_using_stale_actions(self):
         self.route.side_effect = [({"message": "Busy"}, 4), (demo_report(), 0)]
         self.ui.choose.side_effect = [":refresh", None]
@@ -162,18 +233,193 @@ class MenuTests(unittest.TestCase):
         )
 
     def test_failed_mutation_is_not_retried_and_refreshes_actual_state(self):
+        measured = {**demo_profile("vpn02"), "state": "degraded", "checked_at": "later"}
         self.admin.side_effect = [
             (demo_profile("vpn02"), 0),
             ({"message": "Permission denied."}, 3),
-            (demo_profile("vpn02"), 0),
+            ({**demo_profile("vpn02"), "health": measured}, 0),
         ]
         self.ui.choose.side_effect = ["vpn02", "up", None, None]
         self.assertEqual(self.menu.run(), 0)
-        self.assertEqual(self.route.call_count, 2)
+        self.route.assert_called_once()
+        self.assertEqual(
+            [args[0][2] for args, _ in self.admin.call_args_list], ["info", "up", "inspect"]
+        )
+        self.assertEqual(self.menu.report["profiles"][1]["state"], "degraded")
+        self.assertEqual(self.menu.report["profiles"][1]["checked_at"], "later")
+        self.assertEqual(self.ui.message.call_count, 1)
+        self.assertEqual(self.ui.message.call_args.args[0], "Permission denied")
+
+    def test_label_and_autostart_update_metadata_without_rechecking_health(self):
+        start = {**demo_profile("vpn02"), "autostart": None, "autostart_armed": False}
+        renamed = {**start, "label": "Tokyo"}
+        armed = {**renamed, "autostart": "profile", "autostart_armed": True}
+        report = demo_report()
+        report["profiles"][1]["checked_at"] = "original"
+        self.route.return_value = (report, 0)
+        self.admin.side_effect = [
+            (start, 0),
+            ({"profile": "vpn02", "label": "Tokyo"}, 0),
+            (renamed, 0),
+            ({"profile": "vpn02", "autostart_armed": True}, 0),
+            (armed, 0),
+        ]
+        self.ui.choose.side_effect = ["vpn02", "label", "autostart", "on", None, None]
+        self.ui.input.return_value = "Tokyo"
+        with patch("vpn_manager.menu.datetime", wraps=datetime) as clock:
+            self.assertEqual(self.menu.run(), 0)
+        clock.now.assert_called_once()
+        self.route.assert_called_once()
+        self.assertEqual(
+            self.admin.call_args_list,
+            [
+                call(["menu-data", "profile", "info", "vpn02"], None),
+                call(["menu-data", "profile", "label", "vpn02", "--", "Tokyo"], None),
+                call(["menu-data", "profile", "info", "vpn02"], None),
+                call(["menu-data", "profile", "autostart", "vpn02", "on"], None),
+                call(["menu-data", "profile", "info", "vpn02"], None),
+            ],
+        )
+        self.assertEqual(report["profiles"][1]["label"], "Tokyo")
+        self.assertEqual(report["profiles"][1]["checked_at"], "original")
+        headings = [args[0].plain for args, _ in self.ui.draw.call_args_list]
+        self.assertIn("vpn02 · Tokyo  ·  Offline", headings)
+
+    def test_connection_merges_one_result_and_recomputes_duplicates(self):
+        report = demo_report()
+        peer, row, main = report["profiles"]
+        peer["checked_at"] = "peer-check"
+        self.route.return_value = (report, 0)
+        measured = {
+            **row,
+            "state": "healthy",
+            "checked_at": "new-check",
+            "is_connected": True,
+            "desired_up": True,
+            "public_ip": peer["public_ip"],
+            "tunnel_unit": "active",
+            "tunnel_link": "up",
+            "proxy_port": 1082,
+            "proxy_unit": "active",
+            "proxy": "socks5://127.0.0.1:1082",
+        }
+        self.admin.side_effect = [
+            (demo_profile("vpn02"), 0),
+            (measured, 0),
+            ({**demo_profile("vpn02"), "proxy_port": 1082}, 0),
+        ]
+        self.ui.choose.side_effect = ["vpn02", "up", None, None]
+        self.assertEqual(self.menu.run(), 0)
+        self.route.assert_called_once()
         self.assertEqual(
             [args[0][2] for args, _ in self.admin.call_args_list], ["info", "up", "info"]
         )
-        self.assertEqual(self.ui.message.call_args.args[0], "Permission denied")
+        self.assertEqual(self.menu.online_profiles(), {"vpn01", "vpn02", "vpnmain"})
+        self.assertEqual(peer["duplicates"], ["vpn02"])
+        self.assertEqual(row["duplicates"], ["vpn01"])
+        self.assertEqual(row["proxy_unit"], "active")
+        self.assertEqual(row["checked_at"], "new-check")
+        self.assertEqual(peer["checked_at"], "peer-check")
+        self.assertEqual(main["public_ip"], "203.0.113.21")
+
+    def test_uncertain_result_and_busy_read_leave_profile_unverified(self):
+        self.admin.side_effect = [
+            (demo_profile("vpn02"), 0),
+            ({"profile": "vpn02"}, 0),
+            ({"message": "VPN busy"}, 4),
+        ]
+        self.ui.choose.side_effect = ["vpn02", "up", "back", None]
+        self.assertEqual(self.menu.run(), 0)
+        self.route.assert_called_once()
+        self.assertEqual(
+            [args[0][2] for args, _ in self.admin.call_args_list], ["info", "up", "inspect"]
+        )
+        self.assertEqual(self.menu.report["profiles"][1]["state"], "unverified")
+        self.assertIsNone(self.menu.report["profiles"][1]["public_ip"])
+        self.assertEqual(self.ui.message.call_count, 1)
+        self.assertEqual(self.ui.message.call_args.args[0], "VPN busy")
+        self.assertEqual(self.ui.choose.call_args_list[2].args[0], [("back", "Back")])
+
+    def test_proxy_add_observes_only_the_changed_profile(self):
+        changed = {**demo_profile("vpn02"), "proxy_port": 1082, "proxy": "socks5://127.0.0.1:1082"}
+        self.admin.side_effect = [
+            (demo_profile("vpn02"), 0),
+            (changed, 0),
+            ({**changed, "health": {**changed, "proxy_unit": "inactive", "checked_at": "new"}}, 0),
+        ]
+        self.ui.choose.side_effect = ["vpn02", "proxy", "add", None, None]
+        self.ui.input.return_value = "1082"
+        self.assertEqual(self.menu.run(), 0)
+        self.route.assert_called_once()
+        self.assertEqual(
+            self.admin.call_args_list,
+            [
+                call(["menu-data", "profile", "info", "vpn02"], None),
+                call(["menu-data", "profile", "proxy", "add", "vpn02", "1082"], None),
+                call(["menu-data", "profile", "inspect", "vpn02"], None),
+            ],
+        )
+        self.assertEqual(self.menu.report["profiles"][1]["proxy_port"], 1082)
+        self.ui.message.assert_called_once_with("SOCKS5 port saved", "socks5://127.0.0.1:1082")
+
+    def test_restart_and_disconnect_preserve_confirmations_and_previous_ip(self):
+        row = demo_profile("vpn01")
+        row["is_connected"] = True
+        restarted = {**row, "public_ip": "192.0.2.19", "checked_at": "restart-check"}
+        disconnected = {
+            **restarted,
+            "state": "inactive",
+            "public_ip": None,
+            "tunnel_link": "down",
+            "tunnel_unit": "inactive",
+            "proxy_unit": "inactive",
+            "desired_up": False,
+            "is_connected": False,
+            "checked_at": "disconnect-check",
+        }
+        self.admin.side_effect = [(row, 0), (restarted, 0), (row, 0), (disconnected, 0), (row, 0)]
+        self.ui.choose.side_effect = ["vpn01", "restart", "down", None, None]
+        self.ui.confirm.return_value = True
+        with patch("vpn_manager.menu_profile.fields", side_effect=lambda values: values):
+            self.assertEqual(self.menu.run(), 0)
+        self.route.assert_called_once()
+        self.assertEqual(
+            [args[0][2] for args, _ in self.admin.call_args_list],
+            ["info", "restart", "info", "down", "info"],
+        )
+        self.assertEqual(self.ui.confirm.call_count, 2)
+        heading, result, _ = self.ui.message.call_args_list[0].args
+        self.assertEqual(heading, "vpn01 · Online")
+        self.assertEqual(result["Previous IP"], "192.0.2.15")
+        self.assertEqual(result["Public IP"], "192.0.2.19")
+        self.assertEqual(self.ui.message.call_args.args[0], "vpn01 · Offline")
+        self.assertEqual(self.menu.report["profiles"][0]["checked_at"], "disconnect-check")
+
+    def test_reopen_reconciles_external_port_change_and_refresh_reads_all_state(self):
+        changed = {
+            **demo_profile("vpn02"),
+            "proxy_port": 1090,
+            "label": "New label",
+            "health_config_id": "changed-config",
+        }
+        refreshed = demo_report()
+        refreshed["profiles"][0].update(state="inactive", public_ip=None)
+        self.route.side_effect = [(demo_report(), 0), (refreshed, 0)]
+        self.admin.side_effect = [
+            (demo_profile("vpn02"), 0),
+            (changed, 0),
+            ({**changed, "health": {**changed, "proxy_unit": "inactive", "checked_at": "new"}}, 0),
+        ]
+        self.ui.choose.side_effect = ["vpn02", None, "vpn02", None, ":refresh", None]
+        self.assertEqual(self.menu.run(), 0)
+        self.assertEqual(
+            [args[0][2] for args, _ in self.admin.call_args_list], ["info", "info", "inspect"]
+        )
+        self.assertEqual(
+            [args[1] for args, _ in self.route.call_args_list], [["status"], ["status"]]
+        )
+        self.assertIs(self.menu.report, refreshed)
+        self.assertEqual(self.menu.report["profiles"][0]["state"], "inactive")
 
     def test_narrow_dashboard_preserves_order_and_omits_wide_columns(self):
         header, rows = dashboard_rows(demo_report(), 42)
@@ -321,6 +567,79 @@ class MenuCompatibilityTests(unittest.TestCase):
             admin._change("delete", options, store, b"")
         stop.assert_not_called()
         store.delete.assert_not_called()
+
+    def test_menu_inspect_measures_one_profile_after_role_validation(self):
+        profile = Profile(
+            "vpn01", parse_wireguard(wireguard_fixture(endpoint="wg.example.org:51820"))
+        )
+        store = Mock()
+        store.get.return_value = profile
+        options = admin._menu_arguments(["menu-data", "profile", "inspect", "vpn01"])
+        self.assertEqual(options.command, "info")
+        with (
+            patch.object(admin.main_vpn, "current") as main,
+            patch.object(admin.config, "profile_confirmation_key", return_value=b"fixture"),
+            patch.object(admin.automatic, "configure", return_value={"reconnect": "idle"}),
+            patch.object(admin.health, "measure", return_value={"profile": "vpn01"}) as measure,
+            patch.object(admin.health, "measure_all") as measure_all,
+        ):
+            main.return_value = SimpleNamespace(profile="vpn01")
+            with self.assertRaisesRegex(BusyError, "assignment changed"):
+                admin._read_action(options.command, options, store)
+            measure.assert_not_called()
+            main.return_value = None
+            result, code = admin._read_action(options.command, options, store)
+        self.assertEqual(code, 0)
+        self.assertTrue(result["health_config_id"])
+        self.assertEqual(
+            result["health"], {"profile": "vpn01", "health_config_id": result["health_config_id"]}
+        )
+        self.assertEqual(result["endpoint"], "wg.example.org:51820")
+        measure.assert_called_once_with(profile)
+        measure_all.assert_not_called()
+        store.list.assert_not_called()
+        with self.assertRaises(InputError):
+            admin._menu_arguments(["menu-data", "main", "inspect", "vpn01"])
+
+    def test_config_identity_matches_across_menu_reads_only_for_same_settings(self):
+        profile = Profile("vpn01", parse_wireguard(wireguard_fixture()), port=1081)
+        store = Mock()
+        store.list.return_value = [profile]
+        status = admin._menu_arguments(["menu-data", "report", "status"])
+        info = admin._menu_arguments(["menu-data", "profile", "info", "vpn01"])
+        down = admin._menu_arguments(["menu-data", "profile", "down", "vpn01"])
+        public_status = admin.parse_arguments(["status", "--json"])
+        observed = demo_report()["profiles"][0]
+        del observed["health_config_id"]
+        with (
+            patch.object(admin.main_vpn, "current", return_value=None),
+            patch.object(admin.main_vpn, "status", return_value=None),
+            patch.object(admin.recovery, "observation", side_effect=contextlib.nullcontext),
+            patch.object(admin.config, "profile_confirmation_key", return_value=b"fixture"),
+            patch.object(admin.automatic, "configure", return_value={}),
+            patch.object(admin.automatic, "pause"),
+            patch.object(connections, "stop"),
+            patch.object(admin.health, "measure_all", side_effect=lambda _: [observed.copy()]),
+            patch.object(admin.health, "measure", side_effect=lambda profile: profile.public()),
+        ):
+            report, _ = admin._read_action("status", status, store)
+            identity = report["profiles"][0]["health_config_id"]
+            self.assertTrue(identity)
+            store.get.return_value = replace(profile, label="Renamed")
+            metadata, _ = admin._read_action("info", info, store)
+            self.assertEqual(metadata["health_config_id"], identity)
+            self.assertNotIn(profile.wireguard.private_key, str(metadata))
+            self.assertEqual(admin._change("down", down, store, b"")["health_config_id"], identity)
+            public_report, _ = admin._read_action("status", public_status, store)
+            self.assertNotIn("health_config_id", public_report["profiles"][0])
+            for settings in (
+                replace(profile.wireguard, endpoint_host="new.example.org"),
+                parse_wireguard(wireguard_fixture(2)),
+            ):
+                store.get.return_value = replace(profile, wireguard=settings)
+                metadata, _ = admin._read_action("info", info, store)
+                self.assertNotEqual(metadata["health_config_id"], identity)
+                self.assertNotIn(settings.private_key, str(metadata))
 
     def test_literal_label_preserves_display_flag_like_text(self):
         options = admin._menu_arguments(["menu-data", "profile", "label", "vpn01", "--", "--json"])

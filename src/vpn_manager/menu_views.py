@@ -87,7 +87,11 @@ def dashboard_rows(report: Report, width: int) -> tuple[str, list[tuple[str, str
         report["profiles"], key=lambda item: (item["profile"] != main, item["profile"])
     ):
         name = row["profile"]
-        label = state("pending" if row.get("replacement_pending") else row["state"]).plain
+        label = state(
+            "pending"
+            if row.get("replacement_pending") and not row.get("menu_unverified")
+            else row["state"]
+        ).plain
         if name == main:
             label = state(report["main_vpn"]["connection"]).plain
         port = "MAIN" if name == main else str(row.get("proxy_port") or EMPTY)

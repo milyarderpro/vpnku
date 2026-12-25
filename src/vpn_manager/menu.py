@@ -1,7 +1,9 @@
 """Entry point and navigation for the optional interactive menu."""
 
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -38,12 +40,23 @@ from vpn_manager.menu_views import (
 )
 from vpn_manager.messages import error_text
 from vpn_manager.output import Report
+from vpn_manager.services.health import annotate_duplicates
 from vpn_manager.services.profiles import PROFILE_NAME
 
 ERRORS = {2: InputError, 3: PermissionError, 4: BusyError}
 Route = Callable[[Any, list[str]], tuple[Report, int]]
 Admin = Callable[[list[str], bytes | None], tuple[Report, int]]
 ReadConfig = Callable[[str], bytes]
+PROFILE_HEALTH_FIELDS = {
+    "state",
+    "proxy_port",
+    "proxy_unit",
+    "desired_up",
+    "tunnel_link",
+    "tunnel_unit",
+    "is_connected",
+    "public_ip",
+}
 
 
 def _progress_label(args: list[str]) -> str:
@@ -55,6 +68,7 @@ def _progress_label(args: list[str]) -> str:
             action = args[2]
             verb = {
                 "info": "Loading",
+                "inspect": "Checking",
                 "logs": "Loading logs for",
                 "up": "Connecting",
                 "down": "Disconnecting",
@@ -95,6 +109,26 @@ def _version() -> str:
     except OSError:
         pass
     return "v" + __version__
+
+
+def _profile_observation(report: object, name: str) -> Report | None:
+    if (
+        isinstance(report, dict)
+        and report.get("profile") == name
+        and report.get("checked_at")
+        and PROFILE_HEALTH_FIELDS <= report.keys()
+    ):
+        return report
+    return None
+
+
+def _same_profile_config(observation: Report, details: Report) -> bool:
+    identity = details.get("health_config_id")
+    return (
+        isinstance(identity, str)
+        and bool(identity)
+        and observation.get("health_config_id") == identity
+    )
 
 
 class Menu:
@@ -144,6 +178,95 @@ class Menu:
         self.dirty = True
         return self.request(*arguments, data=data)
 
+    def _change_profile(self, row: Report, details: Report, *arguments: str) -> Report:
+        action = arguments[2]
+        metadata_only = action in {"label", "autostart"}
+        try:
+            result = self.request(*arguments)
+        except VpnError:
+            # A failed operation may have changed configuration or stopped a service.
+            with suppress(VpnError):
+                self._update_profile(row, details, inspect=not metadata_only)
+            raise
+
+        measured = None if metadata_only else _profile_observation(result, row["profile"])
+        self._update_profile(
+            row, details, measured=measured, inspect=not metadata_only and measured is None
+        )
+        if (
+            action == "proxy"
+            and arguments[3] == "add"
+            and (not result.get("proxy_port") or row.get("proxy_port") != result["proxy_port"])
+        ):
+            raise VpnError("SOCKS5 port could not be verified. Check the current profile.")
+        return result if metadata_only else row
+
+    def _update_profile(
+        self, row: Report, details: Report, *, measured: Report | None = None, inspect: bool = False
+    ) -> None:
+        name = row["profile"]
+        try:
+            if not inspect and not row.get("menu_unverified"):
+                current = self.request("menu-data", "profile", "info", name)
+                displayed = measured if measured is not None else row
+                inspect = not _same_profile_config(displayed, current)
+            else:
+                inspect = True
+            if inspect:
+                current = self.request("menu-data", "profile", "inspect", name)
+                measured = _profile_observation(current.pop("health", None), name)
+                if measured is None or not _same_profile_config(measured, current):
+                    raise VpnError("Profile status could not be verified. Refresh the dashboard.")
+        except VpnError:
+            row.pop("health_config_id", None)
+            row.update(
+                state="unverified",
+                menu_unverified=True,
+                ready=False,
+                is_connected=False,
+                public_ip=None,
+                tunnel_public_ip=None,
+                proxy_public_ip=None,
+                proxy=None,
+                proxy_unit=None,
+                proxy_listening=False,
+                tunnel_unit=None,
+                tunnel_link=None,
+                route_protected=False,
+                dns_check="unknown",
+                proxy_dns_check="unknown",
+                last_handshake=None,
+                checked_at=None,
+                verified_at=None,
+                reasons=["profile_status_unverified"],
+            )
+            details.clear()
+            self._compare_profile_ips()
+            raise
+
+        if measured is not None:
+            row.clear()
+            row.update(measured)
+            self._compare_profile_ips()
+        row["label"] = current["label"]
+        details.clear()
+        details.update(current)
+
+    def _compare_profile_ips(self) -> None:
+        rows = self.report["profiles"]
+        annotate_duplicates(rows)
+        if any(row.get("menu_unverified") for row in rows):
+            for row in rows:
+                if row["uniqueness"] == "verified":
+                    row["uniqueness"] = "unknown"
+
+    def _profile_info(self, row: Report, main: Report | None) -> Report:
+        if main:
+            return self.request("menu-data", "main", "info", row["profile"])
+        details: Report = {}
+        self._update_profile(row, details)
+        return details
+
     def online_profiles(self) -> set[str]:
         return {
             row["profile"]
@@ -180,7 +303,7 @@ class Menu:
             header = ""
             lines: list[object] = [title(f"VPN MANAGER {self.version}")]
             if self.report:
-                lines[0] = title(f"VPN MANAGER {self.version}   ·   {self.checked}")
+                lines[0] = title(f"VPN MANAGER {self.version}   ·   Full check {self.checked}")
                 lines += [
                     dashboard_summary(self.report, self.ui.console.width),
                     Text(f"Public Access  {self.report['public_access'].capitalize()}"),
@@ -241,7 +364,7 @@ class Menu:
                 elif target == ":exclude":
                     exclusions(self.ui, self.request, self.change)
                 elif target == ":diagnostics":
-                    diagnostics(self.ui, self.request, self.report)
+                    diagnostics(self.ui, self.request, self.report, self._profile_info)
                 else:
                     selected = target
                     self.open_profile(target)
@@ -281,8 +404,7 @@ class Menu:
         ):
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
-            role = "main" if main else "profile"
-            config = self.request("menu-data", role, "info", name)
+            config = self._profile_info(row, main)
             while not self.dirty:
                 action = self.profile_choice(row, config, main, selected)
                 if not action or action == "back":
@@ -297,6 +419,12 @@ class Menu:
     def profile_choice(
         self, row: Report, config: Report, main: Report | None, selected: str
     ) -> str | None:
+        if row.get("menu_unverified"):
+            self.ui.draw(
+                title(f"{row['profile']}  ·  Unverified"),
+                "Refresh the dashboard to verify this profile.",
+            )
+            return self.ui.choose([("back", "Back")])
         name = f"MAIN VPN · {row['profile']}" if main else row["profile"]
         if config.get("label"):
             name += f" · {config['label']}"
@@ -326,8 +454,9 @@ class Menu:
     def profile_action(self, action: str, row: Report, config: Report, main: Report | None) -> None:
         name = row["profile"]
         role = "main" if main else "profile"
+        change = self.change if main else partial(self._change_profile, row, config)
         if action in {"up", "down", "restart"}:
-            connection(self.ui, self.change, row, main, action)
+            connection(self.ui, change, row, main, action)
         elif action == "details":
             self.ui.page(
                 f"DETAILS · {name}",
@@ -340,16 +469,16 @@ class Menu:
         elif action == "access":
             public_access(self.ui, self.request, self.change)
         elif action == "autostart":
-            autostart(self.ui, self.change, name, role, config)
+            autostart(self.ui, change, name, role, config)
         elif action == "proxy":
             ports = {
                 item["proxy_port"] for item in self.report["profiles"] if item.get("proxy_port")
             }
-            proxy_settings(self.ui, self.change, row, ports)
+            proxy_settings(self.ui, change, row, ports)
         elif action == "delete":
             delete_profile(self.ui, self.change, row)
         elif action == "label":
-            edit_label(self.ui, self.change, {**row, "label": config["label"]})
+            edit_label(self.ui, change, row)
         elif action in {"location", "key"}:
             replacement(
                 self.ui, self.request, self.change, row, config, action, self.online_profiles()

@@ -68,6 +68,19 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [x] Pin versi Ruff di GitHub Actions untuk PR dan push ke `main`. Lint, format, diff dan 256 tes unit lulus di Cloud.
 - [ ] Review Technical Lead atas hasil integrasi terisolasi untuk SHA kandidat PR.
 
+**8C.1 · Navigasi dan status per profil** · [Bukti pengujian](TESTING.md#navigasi-profil-tahap-8c1)
+
+- [x] Ukur layar siap menerima input dengan Gum 0.17.0 di PTY untuk 6, 10, 25 dan 50 profil. Bandingkan kunjungan pertama dan ulang, Back/Esc, Diagnostics, Private keys, startup, Refresh, edit label dan Connect.
+- [x] Perbarui metadata atau hasil pemeriksaan profil terdampak setelah aksi lokal. Pertahankan status profil lain, perbandingan IP dan waktu pemeriksaan masing-masing. Refresh, diagnosis dan perubahan global tetap memakai pemeriksaan lengkap.
+- [x] Buktikan pembacaan aman setelah kegagalan atau data usang, satu percobaan per aksi tulis, validasi izin backend, dan perilaku Gum. Seluruh 264 tes unit lulus di Cloud.
+- [x] Regresi review PR #21 lulus untuk perubahan endpoint dan key lintas sesi dengan port tetap, serta pembukaan ulang tanpa pemeriksaan jaringan tambahan. Seluruh 268 tes unit lulus di Cloud.
+- [ ] Review Technical Lead atas kandidat dan bukti CI.
+- [ ] Ukur waktu buka profil di VPS saat pemilik menguji kandidat yang terpasang.
+
+**8C.2 · Berikutnya** · Aksi profil satu langkah, proxy, autostart dan notifikasi.
+
+**8C.3 · Berikutnya** · Import, alur pengelolaan key dan konsistensi navigasi.
+
 ## Tahap 4 · Exclude App
 
 Riwayat [F08](PRD.md#penerimaan-exclude-app) · PR #9 dan #10 sudah digabung. Pertahankan batas cakupan yang belum terbukti.

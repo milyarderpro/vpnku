@@ -37,6 +37,19 @@ def _effective_settings(settings: WireGuardConfig) -> dict[str, Any]:
     }
 
 
+def health_config_id(profile: Profile, key: bytes) -> str:
+    """Bind a menu observation to effective settings while keeping them in admin."""
+    settings = (
+        profile.name,
+        profile.key_id,
+        _effective_settings(profile.wireguard),
+        profile.port,
+        profile.replacement_pending,
+    )
+    payload = json.dumps(settings, sort_keys=True).encode()
+    return hmac.digest(key, b"menu-health\0" + payload, "sha256").hex()
+
+
 def _confirmation_token(
     report: dict[str, Any],
     before: WireGuardConfig,

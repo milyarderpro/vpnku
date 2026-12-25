@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import sys
+from contextlib import suppress
 from typing import Any
 
 from vpn_manager import config
@@ -73,6 +74,9 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         if len(command) < 2:
             raise InputError("Missing private key name.")
         expected_name = validate_name(command.pop(0))
+    inspect_profile = role == "profile" and len(command) == 2 and command[0] == "inspect"
+    if inspect_profile:
+        command[0] = "info"
     # The menu supplies a literal label, including values that resemble display flags.
     if role == "profile" and len(command) == 4 and command[0] == "label" and command[2] == "--":
         options = parse_arguments([*command[:2], ""])
@@ -131,6 +135,7 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
     else:
         raise InputError("Invalid menu request.")
     options.menu_role = role
+    options.menu_inspect_profile = inspect_profile
     return options
 
 
@@ -146,6 +151,14 @@ def check_owner() -> None:
     caller = os.environ.get("SUDO_UID")
     if caller is not None and caller != str(config.owner_uid()):
         raise PermissionError("Hanya pemilik VPN Manager yang boleh menjalankan operasi ini.")
+
+
+def _add_health_config_ids(profiles: list[Profile], reports: list[dict[str, Any]]) -> None:
+    # Without the installation key, the menu cannot reuse these observations.
+    with suppress(VpnError):
+        key = config.profile_confirmation_key()
+        for profile, report in zip(profiles, reports, strict=True):
+            report["health_config_id"] = profile_changes.health_config_id(profile, key)
 
 
 def _read_action(
@@ -181,6 +194,8 @@ def _read_action(
             profile for profile in store.list() if not main or profile.name != main["profile"]
         ]
         reports = health.measure_all(profiles)
+        if getattr(options, "menu_role", None) == "report" and action == "status":
+            _add_health_config_ids(profiles, reports)
         requested = action == "status" and options.host_ip
         # The profile scan can outlive the rollback deadline. Only serialize
         # the final state check and optional unbound host probe with recovery.
@@ -221,12 +236,20 @@ def _read_action(
         _menu_target(profile, main_vpn.current(), menu_role)
         if action == "info":
             settings = profile.wireguard
-            return {
+            result = {
                 **profile.public(),
                 **automatic.configure(profile, "status", ""),
                 "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
                 "key_name": store.keys.get(profile.key_id).name if profile.key_id else None,
-            }, 0
+            }
+            if menu_role == "profile":
+                _add_health_config_ids([profile], [result])
+            if getattr(options, "menu_inspect_profile", False) and "health_config_id" in result:
+                result["health"] = {
+                    **health.measure(profile),
+                    "health_config_id": result["health_config_id"],
+                }
+            return result, 0
     if action == "logs":
         automatic_unit = f"vpn-manager-auto@{profile.name}.service"
         if menu_role == "main":
@@ -297,6 +320,13 @@ def _verify_replacement(profile: Profile, has_proxy: bool) -> bool:
     return health.measure(profile, require_proxy=has_proxy)["ready"]
 
 
+def _measure_profile_change(profile: Profile, role: str | None) -> dict[str, Any]:
+    report = health.measure(profile)
+    if role == "profile":
+        _add_health_config_ids([profile], [report])
+    return report
+
+
 def _change(
     action: str,
     options: argparse.Namespace,
@@ -347,7 +377,7 @@ def _change(
         if action == "down":
             automatic.pause(profile.name)
             connections.recover_replacement(store, profile.name)
-            return health.measure(store.get(profile.name))
+            return _measure_profile_change(store.get(profile.name), role)
         raise VpnError("Ada pemulihan profil tertunda. Jalankan vpn down untuk profil ini.")
     if action == "label":
         return store.relabel(profile.name, options.label).public()
@@ -389,7 +419,7 @@ def _change(
         proxy.start(profile)
     elif action == "proxy-stop":
         proxy.stop(profile.name)
-    return health.measure(profile)
+    return _measure_profile_change(profile, role)
 
 
 def _recovery_action(options: argparse.Namespace) -> dict[str, Any]:

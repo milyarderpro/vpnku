@@ -13,6 +13,7 @@ import sys
 import termios
 import time
 import unittest
+from pathlib import Path
 from types import TracebackType
 from typing import Self
 
@@ -101,6 +102,47 @@ print("DONE")
 
 @unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
 class GumTerminalTests(unittest.TestCase):
+    def test_profile_back_and_escape_preserve_dashboard_selection(self):
+        with GumSession(f"""
+import sys
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_menu import demo_profile, demo_report
+from vpn_manager.menu import Menu
+from vpn_manager.menu_terminal import Terminal
+
+calls = []
+def route(options, args):
+    calls.append(tuple(args))
+    assert args == ["status"]
+    return demo_report(), 0
+
+def admin(args, data):
+    calls.append(tuple(args))
+    assert args == ["menu-data", "profile", "info", "vpn01"]
+    return demo_profile("vpn01"), 0
+
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    assert Menu(ui, route, admin, lambda path: b"").run() == 0
+assert len(calls) == 3
+print("DONE")
+""") as session:
+            session.expect("› vpnmain".encode())
+            session.send(b"\x1b[B")
+            session.expect("› vpn01".encode())
+            session.send(b"\r")
+            session.expect("› Disconnect".encode())
+            session.send(b"\x1b")
+            session.expect("› vpn01".encode())
+            session.send(b"\r")
+            session.expect("› Disconnect".encode())
+            session.send(b"\x1b[B" * 9)
+            session.expect("› Back".encode())
+            session.send(b"\r")
+            session.expect("› vpn01".encode())
+            session.send(b"\x1b")
+            session.expect(b"DONE")
+
     def test_diagnostics_proxy_report_is_visible_and_returns_to_menu(self):
         with GumSession("""
 from vpn_manager.menu_diagnostics import diagnostics
@@ -111,7 +153,7 @@ def request(*args):
     return {"profiles": [{"profile": "demo", "proxy": "socks5://127.0.0.1:1084",
                           "proxy_unit": "active"}]}
 with ui.screen():
-    diagnostics(ui, request, {})
+    diagnostics(ui, request, {}, lambda row, main: {})
 print("DONE")
 """) as session:
             session.expect(b"View logs")
