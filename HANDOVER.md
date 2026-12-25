@@ -13,6 +13,8 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Koneksi SOCKS5 dan kompatibilitas Main VPN lokal belum diverifikasi. NetworkManager mengelola Wi-Fi DHCP dengan gateway LAN privat terhubung langsung dan jalur stub systemd-resolved. Tahan aktivasi Main VPN. Unit nftables disabled/inactive belum memenuhi syarat mask permanen atau absen, recovery boot disabled dan belum ada profil tanpa port. Gunakan pratinjau saja setelah profil khusus tersedia. Jangan mengubah firewall atau boot untuk uji PC. Target rilis tetap VPS XFCE.
 
+Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Usulan v1.1.1 mencakup Gum 0.17+, deteksi di doctor dan uji menu pada instalasi Ubuntu bersih tanpa Gum sebelumnya. Belum diimplementasikan. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
+
 ## Posisi terakhir
 
 - **8C.1 selesai.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) masuk main di `411eb6d`. Kandidat `b775d72394a0eb3f977f0fca3ab6a2c66cec4203` lulus review Cloud dan sudah diverifikasi masuk origin/main.
