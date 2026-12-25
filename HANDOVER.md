@@ -11,7 +11,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## PC lokal · Simple Installer
 
-Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Koneksi SOCKS5 dan kompatibilitas Main VPN lokal belum diverifikasi. Periksa pengelola jaringan tanpa mengubah rute sebelum mempertimbangkan aktivasi. Target rilis tetap VPS XFCE.
+Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Koneksi SOCKS5 dan kompatibilitas Main VPN lokal belum diverifikasi. NetworkManager mengelola Wi-Fi DHCP dengan gateway LAN privat terhubung langsung dan jalur stub systemd-resolved. Tahan aktivasi Main VPN. Unit nftables disabled/inactive belum memenuhi syarat mask permanen atau absen, recovery boot disabled dan belum ada profil tanpa port. Gunakan pratinjau saja setelah profil khusus tersedia. Jangan mengubah firewall atau boot untuk uji PC. Target rilis tetap VPS XFCE.
 
 ## Posisi terakhir
 
