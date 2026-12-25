@@ -5,8 +5,9 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 ## Posisi terakhir
 
 - **8C.1 selesai.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) masuk main di `411eb6d`. Kandidat `b775d72394a0eb3f977f0fca3ab6a2c66cec4203` lulus review Cloud dan sudah diverifikasi masuk origin/main.
-- [PR #22](https://github.com/milyarderpro/vpnku/pull/22) menyatukan handover dan aturan pembaruan di AGENTS.md. Gunakan versi file ini di main setelah merge. Pemilik menyetujui merge #21 dan #22 saja.
-- **Kandidat 8C.2 siap untuk review Technical Lead** di `codex/profile-actions` dari origin/main `11ebca0`. Gum menampilkan aksi langsung dan hasil rutin di profil biasa. Fokus awal ada di View details. Recover tetap meminta konfirmasi dan admin menolak jika keadaan pemulihan sudah berubah. Tes lokal lulus. Gunakan draft PR dan pemeriksaan CI pada SHA kandidat untuk review.
+- [PR #22](https://github.com/milyarderpro/vpnku/pull/22) masuk main di `11ebca0`. Aturan handover berlaku lintas sesi.
+- **8C.2 lulus review Technical Lead.** [PR #23](https://github.com/milyarderpro/vpnku/pull/23) di `codex/profile-actions` berbasis `11ebca0`. Kode `6c92037` tanpa temuan penghambat. Implementer melaporkan 277 tes lokal lulus termasuk tujuh Gum/PTY. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu terpisah](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA kode. Setelah itu hanya catatan review. Boot dilewati.
+- **Berikutnya** tunggu izin khusus merge #23, verifikasi kepala PR dan perubahan dokumentasi, lalu siapkan prompt 8C.3 untuk implementer lokal setelah merge.
 - **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1 belum dipasang. Rencanakan satu pembaruan VPS setelah 8C.1–3 lulus review. Minta izin tersendiri sebelum deployment.
 
 ## Pembagian kerja

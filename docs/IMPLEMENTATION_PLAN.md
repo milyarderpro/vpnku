@@ -84,7 +84,7 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [x] Sukses rutin tampil di halaman profil sampai navigasi berikut. Fokus awal setelah perubahan aman untuk Enter berulang. Kegagalan, peringatan, laporan penting dan konfirmasi tindakan berisiko tetap tersedia.
 - [x] Buktikan alur, fokus dan tindakan berisiko dengan Gum/PTY. Uji juga gagal sebagian dan Unverified. Uji satu penulisan dan pembacaan hanya pada profil terdampak, pertahankan spinner 300 ms, batas tunggu lock, validasi backend, kerahasiaan key dan kontrak CLI/JSON.
 - [x] Tes terarah, suite unit akhir, Ruff dan pemeriksaan diff lulus.
-- [ ] Review Technical Lead atas draft PR dan bukti CI untuk SHA kandidat.
+- [x] Review Technical Lead [PR #23](https://github.com/milyarderpro/vpnku/pull/23) lulus pada kode `6c92037`. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA yang sama.
 
 **8C.3 · Berikutnya** · Import, alur pengelolaan key dan konsistensi navigasi.
 
