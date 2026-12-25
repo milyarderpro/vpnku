@@ -13,7 +13,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Pemilik sudah menguji seluruh kebutuhan PC lokal dan melaporkan semuanya berjalan tanpa kendala. Pekerjaan lokal selesai. Tidak perlu mengulang pengujian. Konfirmasi ini berlaku untuk penggunaan pemilik. Status akhir Main VPN, firewall dan recovery boot tidak dilaporkan secara terpisah. Target rilis tetap VPS XFCE.
 
-Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Usulan v1.1.1 mencakup Gum 0.17+, deteksi di doctor dan uji menu pada instalasi Ubuntu bersih tanpa Gum sebelumnya. Belum diimplementasikan. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
+Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Brief v1.1.1 siap untuk implementer. Cakupan mencakup Gum 0.17+, deteksi di doctor dan uji menu pada instalasi bersih serta update dari v1.1.0 tanpa Gum. Periksa jalur paket karena vpn update memakai salinan installer lama. Belum diimplementasikan. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
 
 ## Posisi terakhir
 
