@@ -314,7 +314,7 @@ python3 tests/integration/check_release_package.py vpn-manager.zip
 
 Unggah sebagai aset `vpn-manager.zip` ke draf GitHub Release bertag `vX.Y.Z`. Cocokkan digest SHA-256 GitHub dengan `sha256sum vpn-manager.zip` sebelum publikasi. Jangan mengganti aset rilis yang sudah tayang. Gunakan versi baru. SHA-256 memeriksa kesesuaian unduhan dengan metadata GitHub. Kepercayaan terhadap penerbit dan skrip awal tetap diperlukan.
 
-Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat dan mengganti curl hanya di namespace pengujian selama instalasi dan update. Sesudah rilis pertama, verifikasi URL Pages dan unduhan aset sebenarnya di Ubuntu terisolasi.
+Tes unit memakai respons simulasi. VM Ubuntu membuat ZIP dari commit kandidat dan mengganti curl hanya di namespace pengujian selama instalasi dan update. Setelah penerbitan, verifikasi URL Pages dan unduhan aset sebenarnya di Ubuntu terisolasi.
 
 Untuk v1.1.0, workflow **Release candidate** membangun ZIP dari SHA kepala draft PR. Job `fresh` menjalankan perintah instalasi satu baris dan menyimpan ZIP beserta SHA-256 setelah tes lulus. Job `upgrade` mulai dari ZIP resmi v1.0.0 yang digest-nya cocok dengan metadata GitHub. Tes membuat profil dan key sintetis, memeriksa migrasi serta mengulang `vpn update`. Kedua job memakai runner Ubuntu 24.04 terpisah dengan systemd asli, dependensi yang sudah dipasang, dan namespace jaringan privat. Respons unduhan kandidat disimulasikan. Uji VPN utama memeriksa konfigurasi yang tersimpan dan snapshot jaringan. Bukti boot dan VPN utama aktif memakai hasil sebelumnya di [Tahap 5](IMPLEMENTATION_PLAN.md#tahap-5--akses-admin-publik).
 

@@ -216,6 +216,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 - [x] Sinkronkan versi CLI, menu Gum, dan metadata Python. Selaraskan panduan instalasi satu perintah dan kebutuhan Gum.
 - [x] Cocokkan 65 berkas ZIP dengan manifest dan checkout. Lulus pemeriksaan CRC dan pemindaian pola rahasia.
-- [ ] Verifikasi instalasi baru dan upgrade dari ZIP resmi v1.0.0 di GitHub Actions. Pastikan profil, key, port SOCKS5, VPN utama, autostart, Exclude, dan perilaku Public Access lama tetap tersimpan.
+- [x] Verifikasi instalasi baru di GitHub Actions dengan systemd asli dan jaringan privat. [Bukti instalasi baru](https://github.com/milyarderpro/vpnku/actions/runs/51761600569/job/160017872089)
+- [ ] Verifikasi upgrade dari ZIP resmi v1.0.0 di GitHub Actions. Pastikan profil, key, port SOCKS5, VPN utama, autostart, Exclude, dan perilaku Public Access lama tetap tersimpan.
 - [ ] Cocokkan bukti Ruff dan CI paket dengan SHA kandidat. Serahkan draft kepada Technical Lead.
 - [ ] Setelah review dan izin penerbitan, cocokkan digest aset GitHub dan verifikasi unduhan publik lewat Pages di Ubuntu terisolasi.

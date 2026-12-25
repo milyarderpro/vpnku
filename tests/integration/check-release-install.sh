@@ -41,8 +41,7 @@ network_snapshot() {
     nft -s list ruleset
 }
 unit_snapshot() {
-    systemctl list-unit-files --no-legend --no-pager |
-        awk '$1 ~ /^vpn-manager/ && ($2 == "enabled" || $2 == "enabled-runtime") {print $1}'
+    find /etc/systemd/system /run/systemd/system -type l -name 'vpn-manager*' -printf '%p -> %l\n' | sort
     systemctl list-units --state=active,activating --no-legend --no-pager |
         awk '$1 ~ /^vpn-manager/'
 }
@@ -104,9 +103,9 @@ config.write_json(Path("/var/lib/vpn-manager/main.json"), {
 PY
         vpn autostart legacy on --json > legacy-autostart
         vpn autostart primary on --json > primary-autostart
+        systemctl is-enabled --quiet vpn-manager-auto@legacy.timer
+        systemctl is-enabled --quiet vpn-manager-auto@primary.timer
         unit_snapshot > units-before
-        grep -qx vpn-manager-auto@legacy.timer units-before
-        grep -qx vpn-manager-auto@primary.timer units-before
         config_files=(/etc/vpn-manager/settings.json /var/lib/vpn-manager/{main,exclusions}.json
                       /var/lib/vpn-manager/vpm-{legacy,primary}.autostart)
         sha256sum "${config_files[@]}" > preserved.sha256
