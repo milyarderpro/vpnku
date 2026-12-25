@@ -6,6 +6,8 @@ Gunakan bahasa Indonesia sehari-hari untuk percakapan dan panduan. Gunakan bahas
 
 ## Cara kerja hemat waktu
 
+Baca [HANDOVER.md](HANDOVER.md) saat mengambil alih. Perbarui file yang sama setiap ada progres penting, merge PR, deployment, perubahan keputusan dan sebelum konteks atau token menipis. Catat bukti yang masih berlaku, pekerjaan belum terkirim, hambatan dan langkah berikutnya tanpa rahasia.
+
 1. Periksa status Git. Pertahankan pekerjaan pengguna. Ikuti instruksi terbaru pengguna, lalu bagian aktif [plan](docs/IMPLEMENTATION_PLAN.md), ID terkait di [PRD](docs/PRD.md) dan modul yang terdampak. Baca [README](README.md) bila perlu memeriksa struktur. Buka audit lama hanya untuk masalah yang terkait.
 2. Jika diminta melanjutkan tanpa cakupan khusus, kerjakan satu subtahap teknis berikutnya sampai selesai. Jangan mengambil pengujian pengguna sebagai tugas AI. Jika pengguna meminta beberapa tahap, ikuti cakupan tersebut.
 3. Langsung implementasikan dan uji. Hindari rencana kedua, prompt panjang, fitur tambahan, refaktor di luar tugas dan audit ulang menyeluruh. Lanjutkan pekerjaan independen bila satu uji nyata terhalang.
