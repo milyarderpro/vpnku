@@ -218,5 +218,5 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] Cocokkan 65 berkas ZIP dengan manifest dan checkout. Lulus pemeriksaan CRC dan pemindaian pola rahasia.
 - [x] Verifikasi instalasi baru di GitHub Actions dengan systemd asli dan jaringan privat. [Bukti instalasi baru](https://github.com/milyarderpro/vpnku/actions/runs/51763258895/job/160023196241)
 - [x] Verifikasi upgrade dan pengulangan upgrade dari ZIP resmi v1.0.0. Profil, key, port SOCKS5, VPN utama, autostart, Exclude, dan perilaku Public Access lama tetap tersimpan. [Bukti upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51763258895/job/160023196645)
-- [x] Cocokkan bukti Ruff dan CI paket pada `25ab464`. Draft siap untuk review Technical Lead. [Pemeriksaan SHA terbaru](https://github.com/milyarderpro/vpnku/pull/26/checks)
+- [x] Review Technical Lead lulus pada `89bac44`. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51763442358) dan [kedua job paket](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) lulus. ZIP identik pada kedua job dan isi 65 berkas cocok dengan Git.
 - [ ] Setelah review dan izin penerbitan, cocokkan digest aset GitHub dan verifikasi unduhan publik lewat Pages di Ubuntu terisolasi.
