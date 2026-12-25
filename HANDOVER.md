@@ -4,10 +4,10 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Posisi terakhir
 
-- **8C.1 siap merge setelah izin khusus pemilik.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) ke main terbuka, siap direview di GitHub, tanpa konflik saat dicek. Review teknis Cloud lulus tanpa temuan tersisa. Branch `codex/navigation-latency` di `b775d72394a0eb3f977f0fca3ab6a2c66cec4203`. Izin #20 tidak mencakup #21.
-- Main lokal sudah disinkronkan ke [#20](https://github.com/milyarderpro/vpnku/pull/20) di `504d0c2` sebelum catatan ini. #20 hanya mengubah aturan agen. Tidak ada perubahan kode lokal tertunda. Prompt implementer 8C.2 siap di bawah. Belum dikirim ke implementer.
-- **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. #21 belum dipasang. Usulan satu pembaruan setelah 8C.1–3 lulus review masih menunggu keputusan.
-- Berikutnya cek status Git dan PR terkini. Bila sudah merged, verifikasi kandidat masuk origin/main. Jika masih terbuka dan pemilik menyetujui, gunakan merge commit dengan syarat SHA kepala sama, lalu verifikasi dan sinkronkan main secara fast-forward. Jika SHA berubah, periksa hanya delta dan CI terkait. Perbarui file ini. Mulai 8C.2 setelah #21 masuk main.
+- **8C.1 selesai.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) masuk main di `411eb6d`. Kandidat `b775d72394a0eb3f977f0fca3ab6a2c66cec4203` lulus review Cloud dan sudah diverifikasi masuk origin/main.
+- [PR #22](https://github.com/milyarderpro/vpnku/pull/22) menyatukan handover dan aturan pembaruan di AGENTS.md. Gunakan versi file ini di main setelah merge. Pemilik menyetujui merge #21 dan #22 saja.
+- **Berikutnya 8C.2.** Prompt siap salin di bawah untuk implementer terpisah. Belum ada implementasi 8C.2. Mulai dari origin/main terbaru yang memuat kedua PR.
+- **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1 belum dipasang. Rencanakan satu pembaruan VPS setelah 8C.1–3 lulus review. Minta izin tersendiri sebelum deployment.
 
 ## Pembagian kerja
 
