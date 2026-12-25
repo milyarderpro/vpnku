@@ -86,7 +86,12 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [x] Tes terarah, suite unit akhir, Ruff dan pemeriksaan diff lulus.
 - [x] Review Technical Lead [PR #23](https://github.com/milyarderpro/vpnku/pull/23) lulus pada kode `6c92037`. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA yang sama.
 
-**8C.3 · Berikutnya** · Import, alur pengelolaan key dan konsistensi navigasi.
+**8C.3 · Import, Private keys dan navigasi** · [Panduan Gum](GUM.md) · [Serah terima](../HANDOVER.md)
+
+- [ ] Satu Review & Save. Edit mempertahankan isian. Cancel sebelum Save tidak menyimpan profil atau key baru.
+- [ ] Pertahankan saran nama/port, key otomatis atau pilihan key, validasi duplikat dan satu profil aktif per key. Bedakan simpan berhasil dari koneksi gagal tanpa impor ulang.
+- [ ] Add/Rename kembali ke konteks asal, Delete tetap dikonfirmasi dan referensi terlindungi. Esc naik satu tingkat dengan posisi pilihan terjaga.
+- [ ] Uji alur dan kegagalan terkait, Gum/PTY, suite unit, Ruff dan diff. Catat bukti CI kandidat dan review Technical Lead.
 
 ## Tahap 4 · Exclude App
 
