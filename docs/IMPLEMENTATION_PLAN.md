@@ -10,7 +10,7 @@
 
 - [x] Installer dalam ZIP memakai Gum 0.17+ yang kompatibel atau memasang salinan privat dengan SHA-256 terpatok untuk amd64 dan arm64. Manifest mencatat salinan yang dikelola agar bisa dicopot.
 - [x] Menu dan doctor memakai pemeriksaan versi yang sama sebagai pengguna biasa dengan batas waktu. CLI dan JSON v1 tetap tersedia tanpa Gum.
-- [ ] Ubuntu 24.04 terisolasi membuktikan instalasi bersih, update dari paket publik v1.1.0 tanpa Gum, Gum kompatibel dan usang, penolakan unduhan gagal atau rusak, pemasangan ulang, uninstall dan menu pemilik lewat PTY.
+- [x] Ubuntu 24.04 terisolasi membuktikan instalasi bersih, update dari paket publik v1.1.0 tanpa Gum, Gum kompatibel dan usang, penolakan unduhan gagal atau rusak, pemasangan ulang, uninstall dan menu pemilik lewat PTY. [GitHub Actions](https://github.com/milyarderpro/vpnku/actions/runs/51773441061)
 - [ ] Technical Lead memeriksa kandidat dan hasil CI. Publikasi dan pemasangan VPS menunggu keputusan pemilik.
 
 ## Tahap 5 · Akses admin publik
