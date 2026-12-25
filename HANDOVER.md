@@ -4,10 +4,10 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Codex Cloud
 
-- Ambil alih sebagai Technical Lead. Gunakan branch `codex/verify-public-release` dan [PR #27](https://github.com/milyarderpro/vpnku/pull/27). Cek status Git dan PR terbaru. Jika sudah digabung, lanjut dari main. Catatan di bawah tentang versi source adalah riwayat.
+- Codex Cloud sudah mengambil alih peran Technical Lead dan Project Manager dari lokal di `d2f572e`. Branch `codex/verify-public-release` memakai [PR #27](https://github.com/milyarderpro/vpnku/pull/27). Pada `d2f572e`, [verifikasi publik](https://github.com/milyarderpro/vpnku/actions/runs/51765612520) dan [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51765612610) lulus. Release candidate dilewati. Perubahan pengambilalihan hanya menyentuh HANDOVER.md.
 - **Rilis dan pemasangan VPS v1.1.0 selesai.** Pemilik menjalankan `vpn update`, SHA-256 OK, installer selesai dan `vpn --version` menampilkan VPN Manager v1.1.0. Ubuntu 24.04.5, WireGuard tersedia, Docker dan Tailscale aktif.
 - Hasil terbaru dari pemilik menunjukkan Main VPN verified, Protection active, Public Access Automatic. vpnmain, vpn01 dan vpn04 online, DNS OK, tanpa IP duplikat. vpn02 dan vpn03 offline. Belum ada keterangan apakah keduanya sengaja dimatikan. Jangan menyimpulkan penyebab atau menyalakan profil.
-- **Tersisa** · Cek CI dan minta izin khusus sebelum merge #27 bila belum diberikan. Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
+- **Tersisa** · PR #27 menunggu izin khusus pemilik untuk merge. Cocokkan SHA dan CI sebelum merge. Jika sudah digabung, lanjut dari main. Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
 
 ## Posisi terakhir
 
