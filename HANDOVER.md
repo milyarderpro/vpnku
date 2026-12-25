@@ -15,7 +15,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 - Pemilik menyetujui merge dan publikasi. [PR #26](https://github.com/milyarderpro/vpnku/pull/26) masuk main di `eddaf9e`. [Rilis v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) terbit sebagai Latest pada 25 Desember 2026. Tag cocok dengan hasil merge. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51765029592) lulus.
 - ZIP terbit dari [kedua uji instalasi dan upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) di `89bac44`. Seluruh 65 berkas cocok dengan tag. SHA-256 `ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866`. Digest ZIP dan checksum pendamping cocok dengan metadata GitHub sebelum publikasi.
-- Verifikasi unduhan publik berjalan di Ubuntu terisolasi. VPS tetap memakai source `5600948`. Belum ada pemasangan paket stabil di VPS.
+- [Unduhan publik](https://github.com/milyarderpro/vpnku/actions/runs/51765217319) lulus di Ubuntu 24.04 tanpa login. Skrip Pages cocok dengan tag dan kedua aset cocok dengan digest. [PR #27](https://github.com/milyarderpro/vpnku/pull/27) mencatat bukti pascarilis dan menunggu persetujuan merge. VPS tetap memakai source `5600948`. Belum ada pemasangan paket stabil di VPS.
 
 ## Pembagian kerja
 

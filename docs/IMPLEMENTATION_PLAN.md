@@ -208,15 +208,15 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 
 - [x] Tes unit lokal memeriksa digest, tipe rilis, path arsip, sintaks dan konfirmasi CLI.
 - [ ] Uji paket di VM Ubuntu, update, pencopotan dan regresi jaringan pada CI.
-- [ ] Verifikasi unduhan publik setelah rilis stabil pertama mengikuti [prosedur paket](TESTING.md#paket-rilis-stabil).
+- [x] [Verifikasi unduhan publik v1.1.0](https://github.com/milyarderpro/vpnku/actions/runs/51765217319) lulus di Ubuntu 24.04.
 
 ## Persiapan rilis v1.1.0
 
-[Draft PR #26](https://github.com/milyarderpro/vpnku/pull/26) · [Catatan rilis](RELEASE_NOTES_V1.1.0.md) · [Prosedur dan bukti paket](TESTING.md#paket-rilis-stabil)
+[PR #26](https://github.com/milyarderpro/vpnku/pull/26) · [Catatan rilis](RELEASE_NOTES_V1.1.0.md) · [Prosedur dan bukti paket](TESTING.md#paket-rilis-stabil)
 
 - [x] Sinkronkan versi CLI, menu Gum, dan metadata Python. Selaraskan panduan instalasi satu perintah dan kebutuhan Gum.
 - [x] Cocokkan 65 berkas ZIP dengan manifest dan checkout. Lulus pemeriksaan CRC dan pemindaian pola rahasia.
 - [x] Verifikasi instalasi baru di GitHub Actions dengan systemd asli dan jaringan privat. [Bukti instalasi baru](https://github.com/milyarderpro/vpnku/actions/runs/51763258895/job/160023196241)
 - [x] Verifikasi upgrade dan pengulangan upgrade dari ZIP resmi v1.0.0. Profil, key, port SOCKS5, VPN utama, autostart, Exclude, dan perilaku Public Access lama tetap tersimpan. [Bukti upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51763258895/job/160023196645)
 - [x] Review Technical Lead lulus pada `89bac44`. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51763442358) dan [kedua job paket](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) lulus. ZIP identik pada kedua job dan isi 65 berkas cocok dengan Git.
-- [ ] Setelah review dan izin penerbitan, cocokkan digest aset GitHub dan verifikasi unduhan publik lewat Pages di Ubuntu terisolasi.
+- [x] [v1.1.0 terbit](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) di `eddaf9e` dengan izin pemilik. Digest kedua aset cocok. [Skrip Pages dan unduhan publik](https://github.com/milyarderpro/vpnku/actions/runs/51765217319) lulus di Ubuntu terisolasi.
