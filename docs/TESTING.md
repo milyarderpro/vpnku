@@ -413,6 +413,8 @@ Regresi review PR #21 mengubah endpoint dan kunci dari sesi lain dengan port tet
 - 15 tes backend key lulus, termasuk pratinjau tanpa tulis, satu profil aktif per key, tolak hapus key yang masih dirujuk, rollback simpan, dan kontrak CLI/JSON. Suite akhir lulus 290 tes tanpa skip. Ruff 0.17.8 dan `git diff --check` lulus. [Draft PR #24 dan bukti CI](https://github.com/milyarderpro/vpnku/pull/24)
 - Bukti 8C.1–2 dipakai kembali. Uji boot, pengukuran di VPS dan 1Browser ditunda.
 
+**Review R1.** Dengan 15 file simulasi di Gum 0.17.0, satu Panah Bawah dan Enter sekarang memilih file 9 dari fokus awal file 8. File tetangga langsung terlihat. Regresi kedua memeriksa Search kosong, kembali ke fokus semula, dan pencarian file 14. Suite akhir R1 lulus 291 tes, termasuk 11 tes Gum, beserta Ruff dan pemeriksaan diff. Bukti jaringan SHA `9b468c7` tetap dipakai karena perbaikan hanya pada widget daftar. [Integrasi Ubuntu 8C.3](https://github.com/milyarderpro/vpnku/actions/runs/51745187610)
+
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 
 - Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.

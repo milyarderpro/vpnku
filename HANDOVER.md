@@ -8,7 +8,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - [PR #22](https://github.com/milyarderpro/vpnku/pull/22) masuk main di `11ebca0`. Aturan handover berlaku lintas sesi.
 - **8C.2 selesai dan masuk main di `15ba6f3`.** [PR #23](https://github.com/milyarderpro/vpnku/pull/23) di `codex/profile-actions` berbasis `11ebca0`. Kode `6c92037` tanpa temuan penghambat. Implementer melaporkan 277 tes lokal lulus termasuk tujuh Gum/PTY. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu terpisah](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA kode. Setelah itu hanya catatan review. Boot dilewati.
 - **8C.3 · satu revisi navigasi** di [PR #24](https://github.com/milyarderpro/vpnku/pull/24), branch `codex/import-key-flow`. Kode `9b468c7` lulus [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51745185539) dan [integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51745187610). Implementer melaporkan 290 tes lokal termasuk 10 Gum. [Bukti](docs/TESTING.md#impor-dan-pengelolaan-key-tahap-8c3). Belum merge atau deploy.
-- **R1** · Saat kembali ke daftar panjang, Gum memakai nama pilihan terakhir sebagai filter. Perbaiki di PR yang sama, lalu review hanya delta dan regresi terkait. Pertahankan bukti jaringan jika perubahan hanya menyentuh tampilan.
+- **R1 siap direview akhir** di [PR #24](https://github.com/milyarderpro/vpnku/pull/24). Daftar penuh tetap tersedia dengan fokus sebelumnya. Kandidat lulus 291 tes lokal, termasuk 11 Gum/PTY. Gunakan bukti jaringan 8C.3 dan cek Ruff SHA revisi di PR.
 - **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1 dan 8C.2 belum dipasang. Rencanakan satu pembaruan VPS setelah 8C.1–3 lulus review. Minta izin tersendiri sebelum deployment.
 
 ## Pembagian kerja
@@ -34,7 +34,7 @@ Review & Save menjadi satu layar dengan fokus awal Cancel. Profil dan key baru h
 
 ## Revisi 8C.3 · R1
 
-Pada Gum 0.17.0 di PTY dengan 15 file simulasi, `filter --strict --value=demo-file-8.conf` hanya menampilkan file 8. Panah bawah lalu Enter memilih file 8 lagi. Ctrl+U lalu panah bawah dan Enter memilih file 1. Tes lama hanya menekan Enter. Di Terminal.choose, pisahkan posisi pilihan dari teks pencarian. Jaga pilihan sebelumnya, daftar lengkap dan pencarian kosong saat kembali ke file atau key. Tambahkan regresi PTY yang berpindah ke item lain tanpa menghapus filter. Jangan ubah backend atau alur penyimpanan.
+Pada Gum 0.17.0 di PTY dengan 15 file simulasi, `filter --strict --value=demo-file-8.conf` hanya menampilkan file 8. Panah bawah lalu Enter memilih file 8 lagi. Ctrl+U lalu panah bawah dan Enter memilih file 1. Regresi PTY gagal pada kondisi awal. Perbaikan di `Terminal.choose` menampilkan daftar penuh dengan fokus pada pilihan terakhir. Panah bawah lalu Enter kini memilih file 9. **Search…** membuka pencarian kosong dan dua kali Esc dari pencarian memulihkan daftar lengkap. Regresi terkait lulus. Backend dan alur penyimpanan memakai kode yang sudah diuji pada `9b468c7`.
 
 ## VPS
 

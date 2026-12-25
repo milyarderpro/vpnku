@@ -113,7 +113,7 @@ Konfirmasi penghapusan mencantumkan ID, label, port dan dampak permanen. Key ter
 
 - Mulai dari `~/VPN-Manager/configs/` milik pengguna pada setiap impor dan pergantian lokasi. Buat folder saat pertama diperlukan dengan izin `0700` sebagai pengguna biasa. Pertahankan izin folder yang sudah ada.
 - Tampilkan subfolder dan file `.conf`. Izinkan pindah ke induk, Downloads atau folder lain yang dapat dibaca. Jika folder awal kosong atau gagal dibuka, tetap tawarkan penjelajahan dan input lokasi manual.
-- Esc kembali ke folder atau langkah sebelumnya dan menyorot pilihan asal. Pada daftar panjang, hapus teks saringan untuk melihat semua pilihan lagi.
+- Esc kembali ke folder atau langkah sebelumnya dan menyorot pilihan asal. Saat kembali ke daftar panjang, panah langsung berpindah dari pilihan sebelumnya. Pilih **Search…** di awal daftar untuk memulai pencarian kosong. Tekan Esc dua kali dari pencarian untuk kembali ke daftar lengkap.
 - Jangan mengubah, memindahkan atau menyalin file sumber otomatis ke koleksi. Setelah berhasil disimpan, profil memakai konfigurasi internal sehingga tetap berfungsi saat file asal dipindah atau dihapus.
 
 ### Tentukan private key

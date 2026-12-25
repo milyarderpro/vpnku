@@ -372,18 +372,54 @@ print("DONE")
             session.expect(b"DONE")
             self.assertNotIn(private_input, session.transcript)
 
-    def test_long_picker_preserves_the_selected_item_with_gum_filter(self):
+    def test_long_picker_restores_focus_and_moves_to_the_next_choice(self):
         with GumSession("""
 from vpn_manager.menu_terminal import Terminal
 ui = Terminal.open(no_color=True)
 with ui.screen():
     choices = [(str(index), f"demo-file-{index}.conf") for index in range(15)]
-    assert ui.choose(choices, search=True, selected="8") == "8"
-print("PICKED")
+    picked = ui.choose(choices, search=True, selected="8")
+print("PICKED", picked)
 """) as session:
-            session.expect(b"> demo-file-8.conf")
+            previous_rows = session.expect("› demo-file-8.conf".encode())
+            self.assertIn(b"demo-file-7.conf", previous_rows)
+            session.expect(b"demo-file-9.conf")
+            session.send(b"\x1b[B")
+            session.expect("› demo-file-9.conf".encode())
             session.send(b"\r")
-            session.expect(b"PICKED")
+            session.expect(b"PICKED 9")
+
+    def test_search_from_restored_list_starts_empty_and_can_return_to_focus(self):
+        with GumSession("""
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    choices = [(str(index), f"demo-file-{index}.conf") for index in range(15)]
+    picked = ui.choose(choices, search=True, selected="0")
+print("PICKED", picked)
+""") as session:
+            session.expect("› demo-file-0.conf".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Search…".encode())
+            session.send(b"\r")
+            session.expect(b"> Search")
+            session.expect("• demo-file-0.conf".encode())
+            session.send(b"\x1b[B")
+            session.expect("• demo-file-1.conf".encode())
+            session.send(b"\x1b")
+            # Keep the two Escape presses from being parsed as one terminal sequence.
+            time.sleep(0.1)
+            session.send(b"\x1b")
+            session.expect("› demo-file-0.conf".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Search…".encode())
+            session.send(b"\r")
+            session.expect(b"> Search")
+            session.expect("• demo-file-0.conf".encode())
+            session.send(b"demo-file-14.conf")
+            session.expect("• demo-file-14.conf".encode())
+            session.send(b"\r")
+            session.expect(b"PICKED 14")
 
     def test_diagnostics_proxy_report_is_visible_and_returns_to_menu(self):
         with GumSession("""
