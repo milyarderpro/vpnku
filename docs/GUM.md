@@ -269,6 +269,23 @@ Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save*
 
 ## Main VPN
 
+### Target v1.2.0 · Belum diterapkan
+
+Setelah profil utama disetel, buka dari baris pertama. Pilih aksi langsung dan tampilkan hasil pada halaman yang sama. Fokus kembali ke View details agar Enter berulang aman.
+
+| Pilihan | Hasil |
+|---|---|
+| Connect | Gunakan lokasi dan key terakhir. Tampilkan IP VPN dan DNS setelah terverifikasi. |
+| Disconnect · use original IP | Kembali ke internet biasa. Tampilkan Offline dan Default network. Tersedia juga saat gangguan memblokir internet. |
+| Restart | Sambungkan ulang ke server yang sama. Tampilkan IP hasil pemeriksaan. |
+| Change location | Pilih file → tinjau lokasi dan key → Apply saat offline atau Apply & reconnect saat online. |
+| Change private key | Pilih key tersimpan atau tambahkan key melalui alur yang ada. Lokasi tetap. |
+| Kill Switch · On / Off | Berlaku untuk gangguan. Jelaskan bahwa Off mengizinkan IP asli ketika VPN putus. |
+
+Public Access, Autostart, View details, View logs dan Back tetap tersedia. Saat perlindungan benar-benar memblokir trafik, tampilkan **Internet blocked by the kill switch**. Saat jaringan bawaan dipakai, tampilkan **Default network** meskipun Kill Switch disetel On untuk gangguan berikutnya. Jangan menampilkan IP lama sebagai hasil baru. Jika perlu konfirmasi pemulihan, gunakan Save dan Restore dengan tenggat aktual.
+
+### Perilaku v1.1.1
+
 ```text
 MAIN VPN · vpnmain · US NYC  ·  Online
 Connection     Verified

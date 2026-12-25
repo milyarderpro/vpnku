@@ -13,11 +13,16 @@ Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START
 
 ## Perilaku yang wajib dipertahankan
 
+**Target v1.2.0 · Tahap 9, belum tersedia di v1.1.1.** Pemilik bebas memakai IP jaringan asal atau IP VPN utama. Proxy SOCKS5 tetap mandiri. Di v1.1.1, Disconnect masih mempertahankan blokir. [Rencana dan urutan kerja](IMPLEMENTATION_PLAN.md#tahap-9--vpn-utama-v120)
+
 | Kondisi | Sistem dan Docker bridge | Proxy 1 | Proxy 2 | Direct dan akses admin |
 |---|---|---|---|---|
 | Sebelum aktivasi utama | Jaringan bawaan | VPN 1 | VPN 2 | Sesuai konfigurasi |
 | Utama aktif | VPN utama | VPN 1 | VPN 2 | Sesuai izin |
-| Utama putus atau dihentikan dengan `vpn down` | Diblokir | VPN 1 | VPN 2 | Tetap tersedia |
+| Disconnect manual atau `vpn down vpnmain` | Jaringan bawaan, IP asli | VPN 1 | VPN 2 | Akses admin tetap, aturan tersimpan |
+| Gangguan, Kill Switch On | Diblokir hingga pulih atau Disconnect | VPN 1 | VPN 2 | Sesuai izin |
+| Gangguan, Kill Switch Off | Jaringan bawaan, IP asli | VPN 1 | VPN 2 | Akses admin tetap, aturan tersimpan |
+| Restart atau ganti server saat online | Tidak beralih sementara ke IP asli | VPN 1 | VPN 2 | Sesuai izin |
 | VPN 1 atau proksinya mati | Tetap di jalurnya | Gagal tanpa jalur cadangan | VPN 2 | Tetap tersedia |
 
 Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal seperti Hermes ke 9Router tetap lokal. Prioritas jalur adalah kebutuhan lokal, admin dan transport VPN yang terbatas, isolasi profil, aplikasi Direct, tujuan Direct, lalu VPN utama. Aturan global tidak boleh membebaskan trafik profil.
@@ -26,7 +31,10 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 
 - **Pratinjau** hanya membaca kondisi dan menunjukkan dampak serta alasan bila aktivasi tidak aman. Tidak ada perubahan jaringan, timer, berkas atau layanan.
 - **Aktivasi** terpisah dari instalasi. Pemilik memilih profil khusus tanpa port proxy. Selama menunggu konfirmasi, timer memulihkan kondisi sebelumnya jika waktu habis. Beri tahu pemilik bila kondisi sebelumnya memakai IP asli.
-- **Setelah konfirmasi**, putus biasa tetap memblokir trafik umum. Untuk kembali ke internet bawaan, pemilik harus memilih secara eksplisit untuk melepas perlindungan setelah melihat peringatan IP asli. Harus bisa dilakukan dari terminal lokal tanpa internet. Pertahankan proxy dan aturan pihak lain.
+- **Pemakaian harian.** Setelah setelan awal, Connect memakai lokasi dan key terakhir. Disconnect mengembalikan rute dan DNS bawaan, termasuk kebijakan IPv6 semula, lalu menjeda reconnect sampai Connect atau boot berikutnya. Tampilkan dampak IP asli sebelum memilih. Tidak perlu perintah recovery, ID transaksi atau pengaturan ulang. Profil utama tetap terlihat walau offline.
+- **Kill Switch On/Off.** Usulan bawaan On untuk gangguan. Off mengizinkan internet biasa saat koneksi VPN gagal. Pilihan terpisah dari Autostart dan tidak mengubah isolasi proxy. Gangguan berarti tunnel benar-benar terputus, bukan sekadar kegagalan satu pemeriksaan IP atau DNS. Bedakan pilihan pengguna dari perlindungan yang benar-benar aktif.
+- **Upgrade.** Pemasangan tidak mengubah koneksi, aturan atau kondisi terblokir yang sudah ada. Jelaskan perubahan arti `vpn down` pada catatan rilis, termasuk untuk pengguna skrip. Saat sudah terblokir, pemilik tetap bisa memilih Disconnect untuk kembali ke internet biasa. Jangan menyimpulkan Disconnect dari status Offline saja.
+- **Ganti lokasi atau key.** Gunakan alur profil biasa pada profil utama yang sama. Saat offline cukup simpan. Saat online periksa dulu, lalu sambungkan ke pilihan baru. Jika gagal, pulihkan server, key dan kebijakan sebelumnya. Pertahankan Exclude, Public Access, Autostart dan semua profil proxy. IP setelah tersambung kembali boleh berbeda.
 
 ## Kriteria penerimaan
 
@@ -37,11 +45,11 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | F01–F02 | Instalasi ulang menjaga data dan tidak mengaktifkan VPN utama. Impor WireGuard tervalidasi, tanpa perintah tambahan. Tolak konflik port dan kunci. Penggantian gagal bisa dipulihkan. |
 | F03–F04 | Dua profil dan satu utama bisa aktif bersamaan. Port tersimpan tetap di 127.0.0.1. Profil yang dipilih lewat autostart kembali aktif setelah reboot. Tidak terbuka ke jaringan luar. |
 | F05 | AI menyerahkan alamat SOCKS5 dan hasil cek teknis. Hanya pengguna menguji 1Browser. Proxy sehat tidak membuktikan semua trafik browser terisolasi. |
-| F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Setelah perlindungan aktif, cegah akses langsung untuk koneksi lama dan baru saat putus, restart dan boot, termasuk Docker bridge. Tolak aktivasi jika perlindungan tidak bisa dipastikan. Untuk MVP, unit `nftables.service` harus absen atau dalam kondisi mask permanen dan tidak berjalan. Laporkan status perlindungan terpisah dari koneksi dan IP. |
+| F06–F07 | Satu profil utama terpisah dari profil proxy. DNS mengikuti jalur. Blokir IPv6 internet yang tidak tercakup. Cegah kebocoran koneksi lama dan baru saat pergantian atau restart, termasuk Docker bridge. Saat gangguan dan boot ikuti pilihan Tahap 9. Tolak aktivasi jika perlindungan tidak bisa dipastikan. Untuk MVP, unit `nftables.service` harus absen atau dalam kondisi mask permanen dan tidak berjalan. Laporkan status perlindungan terpisah dari koneksi dan IP. |
 | F08 | Izinkan IP atau subnet tertentu. [Exclude App](EXCLUDE_APP.md) menargetkan semua aplikasi terinstal tanpa daftar nama dalam kode. Pilihan bertahan setelah restart. Buka aplikasi seperti biasa di XFCE dengan profil, data dan sesi login asli. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Pertahankan mode sekali jalan terpisah. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
 | F09–F10 | SSH dan Remmina ke XRDP sama-sama memakai IP Tailscale. Pertahankan kedua jalur saat VPN aktif, terputus dan tersambung ulang. Verifikasi login baru lewat Tailscale pada setiap kondisi dan setelah boot. Jangan membuka port admin baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
 | F11 | Periksa DNS dan IP saat tersambung, tersambung ulang atau diminta. IP boleh berubah. Cocokkan IP tunnel dan proxy. Jika IP aktif belum diketahui atau sama, syarat IP unik gagal. |
-| F12 | Autostart hanya untuk profil pilihan. Coba sambung ulang setelah gangguan dengan jeda terbatas. Putus manual tidak memicu sambung ulang. Perlindungan utama tetap aktif terlepas dari autostart. |
+| F12 | Autostart hanya untuk profil pilihan. Coba sambung ulang setelah gangguan dengan jeda terbatas. Putus manual tidak memicu sambung ulang. Setelah Disconnect manual, boot tanpa autostart tetap memakai jaringan bawaan. Jika autostart aktif dan Kill Switch On, lindungi sejak awal boot sebelum mencoba menyambung. Setelah gangguan saat On, reboot tidak boleh menghapus blokir yang masih diminta. |
 | F13–F14 | CLI ringkas berbahasa Inggris, detail opsional, log tersaring. Pertahankan JSON versi 1, satu objek tanpa dialog, kode keluar 0–4. Agen hanya boleh memakai hak yang diberikan. |
 | F15 | Instalasi dan pencopotan hanya menyentuh komponen milik proyek. Pertahankan data pengguna secara bawaan. Jelaskan dampak pencopotan terhadap perlindungan. |
 
@@ -89,7 +97,7 @@ Perubahan lokal profil di menu memperbarui metadata atau hasil pemeriksaan profi
 - Satu profil memiliki satu referensi kunci klien. Beberapa profil boleh menyimpan referensi yang sama. Kelola tambah, daftar, detail, ubah nama, penetapan dan hapus lewat CLI. Simpan sekali dengan izin khusus root. Identitas tampilan berasal dari public key klien. Tolak penghapusan selama masih dirujuk profil atau pemulihan.
 - Impor otomatis memakai kunci valid dari file. Pakai kembali referensi yang cocok. Bila kosong, hilang atau berisi `<insert_your_private_key_here>`, pengguna memilih sumber kunci. Tolak nilai rusak, duplikat kolom atau pilihan yang bertentangan. Jangan mengubah file sumber. [Alur lengkap](GUM.md#import-profile)
 - Satu private key klien hanya boleh dipakai oleh satu profil aktif pada satu waktu, termasuk VPN utama. Aturan ini tetap berlaku meski server atau negara berbeda. Periksa identitas lengkap kunci klien saat koneksi manual, autostart, reconnect dan penggantian. Jika terjadi konflik, sebutkan profil yang sedang memakai kunci dan tolak koneksi baru tanpa memutus profil aktif.
-- Ganti lokasi profil tambahan dengan mempertahankan ID, port, autostart, kebijakan reconnect dan pilihan kunci. Pertahankan kondisi offline. Pulihkan konfigurasi sebelumnya jika penggantian gagal. Jaga profil lama dan VPN utama saat migrasi. [Aturan kunci](GUM.md#private-keys)
+- Ganti lokasi atau key profil utama maupun tambahan dengan mempertahankan ID, port bila ada, autostart, kebijakan reconnect dan pilihan kunci. Pertahankan kondisi offline. Pulihkan konfigurasi sebelumnya jika penggantian gagal. Jaga profil lama dan VPN utama saat migrasi. [Aturan kunci](GUM.md#private-keys)
 
 ### F13–F14 · Menu Gum opsional
 

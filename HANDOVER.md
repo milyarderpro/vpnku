@@ -2,12 +2,11 @@
 
 Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · Codex lokal
+## Mulai di sini · Rencana v1.2.0
 
-- Codex lokal sudah mengambil alih sebagai Technical Lead dan Project Manager. Pemilik menyetujui merge [PR #30](https://github.com/milyarderpro/vpnku/pull/30) ke `main`. Ruff dan verifikasi unduhan publik lulus di `e59d0bf`. Catatan ini disertakan dalam PR yang sama. Setelah merge, gunakan `main` sebagai acuan.
-- **Pemilik mengonfirmasi update v1.1.1 berhasil.** Perangkat yang diperbarui belum dirinci. Jangan mengasumsikan PC dan VPS keduanya sudah diperbarui. Tidak perlu mengulang instalasi, audit atau pengujian yang sudah valid.
-- [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) sudah terbit sebagai Latest dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) dan [verifikasi unduhan tanpa login](https://github.com/milyarderpro/vpnku/actions/runs/51785142253) lulus. Skrip Pages sesuai tag dan kedua aset cocok dengan digest.
-- **Langkah berikutnya** · Tidak ada implementasi tertunda di Cloud. Setelah PR #30 masuk main, pekerjaan pascarilis v1.1.1 selesai. Pertahankan versi stabil dan tunggu arahan pemilik. Perbarui file ini, commit dan push setiap progres penting dan sebelum token menipis. Jangan mengubah perangkat atau menjalankan 1Browser.
+- Codex lokal memegang peran Technical Lead dan Project Manager. [PR #30](https://github.com/milyarderpro/vpnku/pull/30) sudah masuk main di `e3a14a8`. [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) tetap rilis stabil. Pemilik mengonfirmasi update berhasil tanpa merinci perangkat. Jangan mengasumsikan kedua perangkat sudah diperbarui.
+- Pemilik menyetujui arah [Tahap 9](docs/IMPLEMENTATION_PLAN.md#tahap-9--vpn-utama-v120). Connect menggunakan IP VPN. Disconnect manual mengembalikan IP asli. Kill Switch opsional saat gangguan. Ganti lokasi dan key tersedia untuk VPN utama. SOCKS5 tetap independen. [Keputusan produk](docs/PRD.md#kendali-pemilik-untuk-vpn-utama) dan [desain Gum](docs/GUM.md#main-vpn).
+- **Baru perencanaan.** Branch `codex/main-vpn-controls` dari `e3a14a8`. Lanjutkan PR yang sama. Usulan bawaan Kill Switch On untuk gangguan. Belum ada perubahan kode atau deployment. Berikutnya 9A untuk implementer terpisah setelah arahan pemilik, lalu review sebelum 9B. Jangan mengulang audit lama.
 
 ## PC lokal · Simple Installer
 
@@ -35,6 +34,8 @@ Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah.
 Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola scope, keputusan, review, GitHub, dokumentasi dan panduan VPS. Jangan mengambil alih implementasi tanpa permintaan baru. Bahasa Indonesia santai dan singkat, UI dan log Inggris. Satu PR per subtahap, perbaikan pada PR yang sama. Commit, push, PR dan pemeriksaan CI rutin sudah diizinkan. Verifikasi SHA remote. Merge, force push, deploy dan perubahan jaringan nyata memerlukan izin tersendiri. Pakai kembali bukti yang berlaku.
 
 ## Rilis v1.1.1 · Gum pada instalasi
+
+- [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) sudah terbit sebagai Latest dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) dan [verifikasi unduhan tanpa login](https://github.com/milyarderpro/vpnku/actions/runs/51785142253) lulus. Skrip Pages sesuai tag dan kedua aset cocok dengan digest.
 
 - Review R1 selesai di `a8f7ed5`. [Uji paket](https://github.com/milyarderpro/vpnku/actions/runs/51777783826) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51777783856) lulus. Boot dilewati dan eksekusi arm64 belum diuji.
 - [Unggahan draf](https://github.com/milyarderpro/vpnku/actions/runs/51785030237) memakai artifact CI 17845411724 yang diverifikasi. Seluruh 66 berkas cocok dengan tag. Kedua digest aset GitHub cocok sebelum dan setelah publikasi. SHA-256 ZIP `f0ed1a25c84e4959d1d9da5e4e3c3c95e4628f5cb80bc769823d9986a2b7bbe5`.

@@ -4,6 +4,29 @@
 
 **Dasar pengembangan** · Tag [v1.0.0](https://github.com/milyarderpro/vpnku/tree/v1.0.0) berada di `00e516c`. Pemilik melaporkan update VPS berhasil. Gunakan satu PR per tahap dan bukti yang masih berlaku. Jangan mengulang CI tanpa perubahan terkait.
 
+## Tahap 9 · VPN utama v1.2.0
+
+**Status** · Rencana saja. Acuan [PRD F06–F07, F09–F14, F16–F17](PRD.md#kendali-pemilik-untuk-vpn-utama) dan [menu](GUM.md#main-vpn). Satu PR untuk Tahap 9 di `codex/main-vpn-controls`. Kerjakan 9A dahulu, review delta, lalu 9B. Tidak ada perubahan instalasi awal, penyedia VPN, protokol, browser atau fitur proxy baru.
+
+### 9A · Connect, Disconnect dan Kill Switch
+
+- [ ] **1. Tetapkan keadaan dan tes regresi.** Bedakan profil utama tersimpan, keinginan tersambung, pilihan Kill Switch dan perlindungan aktual. Uji dulu kasus v1.1.1 yang masih memblokir setelah Disconnect. Migrasi mempertahankan sesi, aturan, autostart dan blokir lama sampai ada tindakan eksplisit. Jangan simpan salinan key baru.
+- [ ] **2. Pulihkan internet biasa.** Di `services/main_vpn.py` dan `automatic.py`, bedakan permintaan manual dari putus mendadak. Disconnect menghentikan reconnect, mengembalikan rute, DNS, IPv6 serta jalur Docker semula dan mempertahankan identitas utama. Jangan memanggil `recovery release` apa adanya karena menghapus status utama dan dapat menutup sesi Direct. Pastikan aplikasi yang dikecualikan tetap bisa dibuka saat offline. Connect memasang kembali aturan tersimpan dan memeriksa tunnel, DNS dan IP host. Ulangi Connect atau Disconnect tanpa efek ganda.
+- [ ] **3. Tangani gangguan.** On memblokir trafik umum selama putus, Off memulihkan jaringan bawaan. Reconnect terbatas tetap berlaku bila koneksi masih diminta. Jika Off dan VPN putus, jelaskan penggunaan IP asli sebelum pilihan diterapkan. Uji autostart On/Off, reboot setelah putus manual dan gangguan di VM. Jika pemulihan tidak lengkap, tampilkan status belum terverifikasi. Jangan mengumumkan sukses palsu.
+- [ ] **4. Hubungkan CLI dan Gum.** Gunakan `vpn up/down/restart PROFIL` dan kontrol Kill Switch On/Off yang sama di kedua antarmuka. Bedakan Offline dengan internet biasa dari Offline terblokir. Jaga JSON v1, validasi admin, satu operasi tulis dan fokus aman. Pertahankan pemulihan independen untuk perubahan berisiko. Menu menangani ID sendiri.
+- [ ] **5. Bukti 9A.** Di lab bandingkan jalur keluar host dan Docker saat awal, Connect, Disconnect, gangguan On/Off dan Connect ulang. Pastikan dua SOCKS5 tetap di jalur masing-masing dan tidak bocor saat salah satunya mati. Periksa Direct, akses admin lama dan baru, Public Access serta aturan pihak lain. Gunakan kembali hasil ini di 9B bila jalurnya tidak berubah.
+
+### 9B · Change location dan Change private key
+
+- [ ] **6. Gunakan pemilih dan validasi yang ada.** Perluas `change-location` dan `change-key` ke profil utama di admin serta Gum. Gunakan aturan key F17, pratinjau dan token yang sudah ada. Saat offline simpan tanpa menyambungkan. Saat online tolak konflik key aktif, perubahan lintas sesi, tujuan tidak valid dan konflik Exclude sebelum memutus tunnel lama.
+- [ ] **7. Ganti server secara aman.** Verifikasi DNS lokasi dan rute fisik ke alamat endpoint baru tanpa membuka trafik umum. Perbarui konfigurasi, endpoint tersimpan, key dan aturan terkait bersama-sama. Restart dan pergantian terencana tidak boleh dianggap Disconnect. Periksa IP host sesuai tunnel, DNS, jalur admin dan perlindungan. Jika gagal atau transaksi terputus, gunakan pemulihan independen untuk mengembalikan konfigurasi serta kebijakan lama. Jika server lama tidak tersedia, ikuti pilihan Kill Switch dan laporkan kondisi sebenarnya.
+- [ ] **8. Bukti 9B.** Uji ganti lokasi dan key saat offline dan online, key dari file atau tersimpan, konflik, endpoint hostname, kegagalan dan rollback. Pastikan Connect berikutnya memakai server terakhir yang berhasil. Dua proxy lain tetap aktif dengan port dan key yang sama. Tidak perlu menguji tiap negara.
+
+### Penutupan Tahap 9
+
+- [ ] Tes unit dan Gum/PTY dengan data simulasi. Uji kernel dan systemd lewat GitHub Actions. Gunakan VM Ubuntu terisolasi untuk perubahan boot, pemulihan saat CLI mati dan upgrade dari v1.1.1. Jangan menguji gangguan di PC atau VPS pengguna. Jangan mengulang CI yang masih berlaku.
+- [ ] Selaraskan panduan CLI, Gum dan catatan perubahan saat kode siap. Pisahkan review, izin merge, publikasi dan pemasangan. Setelah pemasangan yang disetujui, pemilik cukup memeriksa IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin. Tidak perlu uji ulang 1Browser.
+
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
 [F13–F14](PRD.md#f13f14--menu-gum-opsional) · [Panduan](QUICK_START.md#menu-interaktif) · [Bukti pengujian](TESTING.md#gum-pada-instalasi-dan-pembaruan-v111)
