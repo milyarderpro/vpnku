@@ -9,21 +9,21 @@ trap 'printf "Release check failed at line %s.\n" "$LINENO" >&2' ERR
 scenario=$1
 owner=$2
 tests_dir=$(realpath "$(dirname "$0")/../unit")
-export VPN_RELEASE_FIXTURE=$3
-cd "$VPN_RELEASE_FIXTURE"
+cd "$3"
 
-cat > fixture-curl <<'CURL'
-#!/bin/bash
+# Embed the fixture location because the installer crosses sudo's environment boundary.
+printf '#!/bin/bash\nfixture_dir=%q\n' "$PWD" > fixture-curl
+cat >> fixture-curl <<'CURL'
 case "${!#}" in
-    https://milyarderpro.github.io/vpnku/install.sh) cat "$VPN_RELEASE_FIXTURE/install.sh" ;;
-    https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$VPN_RELEASE_FIXTURE/release.json" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip) cat "$VPN_RELEASE_FIXTURE/legacy.zip" ;;
+    https://milyarderpro.github.io/vpnku/install.sh) cat "$fixture_dir/install.sh" ;;
+    https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip)
-        cat "$VPN_RELEASE_FIXTURE/$(cat "$VPN_RELEASE_FIXTURE/v1.1.0-asset")" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$VPN_RELEASE_FIXTURE/vpn-manager.zip" ;;
+        cat "$fixture_dir/$(cat "$fixture_dir/v1.1.0-asset")" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$fixture_dir/vpn-manager.zip" ;;
     https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
         [[ "${@: -3:1}" == --output ]] || exit 2
-        cat "$VPN_RELEASE_FIXTURE/$(cat "$VPN_RELEASE_FIXTURE/gum-asset")" > "${@: -2:1}" ;;
+        cat "$fixture_dir/$(cat "$fixture_dir/gum-asset")" > "${@: -2:1}" ;;
     *) exit 1 ;;
 esac
 CURL
@@ -120,7 +120,10 @@ network_snapshot > network-before
 case "$scenario" in
     gum-fresh|gum-upgrade)
         candidate=v1.1.1
-        test -z "$(command -v gum)"
+        if command -v gum; then
+            echo "The installer test requires a runner without Gum." >&2
+            exit 1
+        fi
         test ! -e "$private_gum"
         unit_snapshot > units-before
         printf 'gum.tar.gz\n' > gum-asset
