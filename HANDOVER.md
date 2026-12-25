@@ -2,12 +2,12 @@
 
 Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · Codex Cloud
+## Mulai di sini · Codex lokal
 
-- **[v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) resmi terbit sebagai Latest** dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) lulus. Publikasi tidak mengubah PC atau VPS. Versi terakhir yang dikonfirmasi pada keduanya tetap v1.1.0.
-- **Rilis dan pemasangan VPS v1.1.0 selesai.** Pemilik menjalankan `vpn update`, SHA-256 OK, installer selesai dan `vpn --version` menampilkan VPN Manager v1.1.0. Ubuntu 24.04.5, WireGuard tersedia, Docker dan Tailscale aktif.
-- Hasil terbaru dari pemilik menunjukkan Main VPN verified, Protection active, Public Access Automatic. vpnmain, vpn01 dan vpn04 online, DNS OK, tanpa IP duplikat. vpn02 dan vpn03 offline. Belum ada keterangan apakah keduanya sengaja dimatikan. Jangan menyimpulkan penyebab atau menyalakan profil.
-- **Tersisa** · Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
+- Ambil alih sebagai Technical Lead dan Project Manager. Cek Git tanpa menimpa perubahan lokal. Ambil `origin/codex/verify-public-v111` dan `origin/main`. Baca AGENTS.md dan HANDOVER.md dari branch PR selama [PR #30](https://github.com/milyarderpro/vpnku/pull/30) masih terbuka. Sesudah merge, gunakan main.
+- **Pemilik mengonfirmasi update v1.1.1 berhasil.** Perangkat yang diperbarui belum dirinci. Jangan mengasumsikan PC dan VPS keduanya sudah diperbarui. Tidak perlu mengulang instalasi, audit atau pengujian yang sudah valid.
+- [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) sudah terbit sebagai Latest dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) dan [verifikasi unduhan tanpa login](https://github.com/milyarderpro/vpnku/actions/runs/51785142253) lulus. Skrip Pages sesuai tag dan kedua aset cocok dengan digest.
+- **Tersisa** · PR #30 mencatat bukti pascarilis dan handover. Cek CI terakhir dan tunggu izin khusus sebelum merge jika belum diberikan. Tidak ada implementasi tertunda di Cloud. Tunggu arahan pemilik untuk pekerjaan baru. Perbarui file ini, commit dan push setiap progres penting dan sebelum token menipis. Jangan mengubah perangkat atau menjalankan 1Browser.
 
 ## PC lokal · Simple Installer
 
@@ -66,6 +66,6 @@ Pada Gum 0.17.0 di PTY dengan 15 file simulasi, `filter --strict --value=demo-fi
 
 ## VPS
 
-Ubuntu 24.04 XFCE, VPN utama dengan kill switch dan profil SOCKS5 localhost berport unik. Sasaran sekitar 10 aktif lalu puluhan tanpa batas aplikasi arbitrer. Status terbaru ada di bagian pengambilalihan Cloud. VPS pernah tidak terjangkau lewat SSH publik, Tailscale dan konsol provider lalu pulih. Penyebab belum diketahui.
+Ubuntu 24.04 XFCE, VPN utama dengan kill switch dan profil SOCKS5 localhost berport unik. Sasaran sekitar 10 aktif lalu puluhan tanpa batas aplikasi arbitrer. Saat v1.1.0, Main VPN verified, Protection active, Public Access Automatic. vpnmain, vpn01 dan vpn04 online dengan DNS OK tanpa IP duplikat. vpn02 dan vpn03 offline. Jangan menyalakan profil berdasarkan catatan historis ini. VPS pernah tidak terjangkau lewat SSH publik, Tailscale dan konsol provider lalu pulih. Penyebab belum diketahui.
 
 Pertahankan sesi awal saat membuka SSH baru lewat Tailscale. Jangan reboot atau mengubah rute untuk tes. Pemilik menangani 1Browser.
