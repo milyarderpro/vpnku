@@ -92,6 +92,7 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [x] Pertahankan saran nama/port, key otomatis atau pilihan key, validasi duplikat dan satu profil aktif per key. Bedakan simpan berhasil dari koneksi gagal tanpa impor ulang.
 - [x] Add/Rename kembali ke konteks asal, termasuk pemilih key saat impor. Delete tetap dikonfirmasi dan referensi terlindungi. Esc naik satu tingkat dengan fokus pada pilihan sebelumnya atau pilihan aman setelah perubahan.
 - [x] Uji alur berhasil, batal, konflik, gagal sebagian, fokus Gum/PTY dan kontrak CLI/JSON lulus. Pengujian memastikan spinner dan cakupan pembacaan 8C.1–2. Suite akhir, Ruff dan diff lulus.
+- [ ] R1 · Saat kembali ke daftar panjang, fokus tetap pada pilihan terakhir dan panah bisa langsung berpindah tanpa menghapus pencarian. Uji di Gum/PTY. [Reproduksi](../HANDOVER.md#revisi-8c3--r1)
 - [ ] Review Technical Lead atas [draft PR #24](https://github.com/milyarderpro/vpnku/pull/24) dan bukti CI pada SHA kandidat.
 
 ## Tahap 4 · Exclude App
