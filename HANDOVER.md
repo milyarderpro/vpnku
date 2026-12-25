@@ -11,14 +11,11 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - **VPS diperbarui pemilik** dari `1d96e7b` ke `5600948` untuk 8C.1–3. Installer selesai. Status profil dan IP aktif tetap sama. [Ringkasan verifikasi](docs/ROADMAP_VPS.md).
 - **Navigasi 8C diterima pemilik** · Menu di VPS terasa lebih sederhana, cepat dan nyaman. Login SSH baru setelah pembaruan belum dikonfirmasi terpisah. [PR dokumentasi #25](https://github.com/milyarderpro/vpnku/pull/25) masuk main di `43b6904`. Tidak perlu mengulang instalasi atau tes jaringan.
 
-## Kandidat v1.1.0
+## Rilis stabil v1.1.0
 
-- Rilis stabil terakhir di GitHub masih `v1.0.0`. VPS memakai source `5600948` yang lebih baru. Hindari `vpn update` di VPS ini selama rilis stabil masih lama. Tidak perlu memasang ulang.
-- Branch `codex/release-readiness` melanjutkan `44af787` di atas main `43b6904`. Draft [PR #26](https://github.com/milyarderpro/vpnku/pull/26) menyiapkan v1.1.0 dalam feature freeze. Versi CLI, menu dan metadata Python bersumber dari `__version__`. [Catatan rilis](docs/RELEASE_NOTES_V1.1.0.md) merangkum perubahan sejak v1.0.0.
-- Cloud memverifikasi 291 tes unit termasuk 11 tes Gum 0.17.0, Ruff lint dan format, sintaks Bash dan workflow, `git diff --check`, serta metadata wheel 1.1.0. ZIP lokal lolos pemeriksaan 65 berkas, CRC dan pola rahasia.
-- **Review Technical Lead lulus pada `89bac44`.** [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51763442358) dan [instalasi baru, upgrade v1.0.0 serta pengulangannya](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) lulus. Kedua job memakai ZIP identik. Upgrade memeriksa konfigurasi tersimpan dengan tunnel tidak aktif. Bukti operasi aktif dan boot dari lab sebelumnya tetap digunakan.
-- [Artefak yang diuji](https://github.com/milyarderpro/vpnku/actions/runs/51763442435/artifacts/17840360855) · SHA-256 ZIP `ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866`. TL mencocokkan kedua log, checksum pendamping, identitas commit di ZIP, CRC, manifest dan isi 65 berkas terhadap Git. Gunakan paket teruji beserta checksum-nya. ZIP yang dibuat ulang bisa berbeda byte.
-- Tunggu izin pemilik untuk merge #26 dan publikasi v1.1.0. Sebelum terbit, cek kesamaan berkas runtime hasil merge, cocokkan digest aset draf dan gunakan tautan absolut untuk panduan di GitHub Release. Setelah terbit verifikasi unduhan publik lewat Pages di Ubuntu terisolasi. VPS pengguna tidak diubah.
+- Pemilik menyetujui merge dan publikasi. [PR #26](https://github.com/milyarderpro/vpnku/pull/26) masuk main di `eddaf9e`. [Rilis v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) terbit sebagai Latest pada 25 Desember 2026. Tag cocok dengan hasil merge. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51765029592) lulus.
+- ZIP terbit dari [kedua uji instalasi dan upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) di `89bac44`. Seluruh 65 berkas cocok dengan tag. SHA-256 `ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866`. Digest ZIP dan checksum pendamping cocok dengan metadata GitHub sebelum publikasi.
+- Verifikasi unduhan publik berjalan di Ubuntu terisolasi. VPS tetap memakai source `5600948`. Belum ada pemasangan paket stabil di VPS.
 
 ## Pembagian kerja
 
