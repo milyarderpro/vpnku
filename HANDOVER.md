@@ -13,7 +13,9 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula menolak menimpa peluncur lama. Setelah backup konfigurasi dan pengarsipan program lama, SHA-256 dan validasi sudoers lulus. `vpn doctor` selesai, `vpn --version` sesuai dan `vpn list` masih menampilkan vpn01 serta vpn02 pada port 1081 dan 1082. Keduanya Offline seperti sebelumnya. Simpan backup. Pemilik sudah menguji seluruh kebutuhan PC lokal dan melaporkan semuanya berjalan tanpa kendala. Pekerjaan lokal selesai. Tidak perlu mengulang pengujian. Konfirmasi ini berlaku untuk penggunaan pemilik. Status akhir Main VPN, firewall dan recovery boot tidak dilaporkan secara terpisah. Target rilis tetap VPS XFCE.
 
-Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Brief v1.1.1 siap untuk implementer. Cakupan mencakup Gum 0.17+, deteksi di doctor dan uji menu pada instalasi bersih serta update dari v1.1.0 tanpa Gum. Periksa jalur paket karena vpn update memakai salinan installer lama. Belum diimplementasikan. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
+Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
+
+**Review TL [PR #29](https://github.com/milyarderpro/vpnku/pull/29) di `93ca1ea`** · [Matriks Gum dan integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51773614889) serta Ruff lulus. Eksekusi arm64 belum diuji. R1 terbatas pada jalur ZIP Release candidate yang dilewati. Skenario fresh dan upgrade masih mengharapkan v1.1.0 dan tidak menyiapkan unduhan Gum. Simulasi curl terisolasi gagal karena gum-asset tidak ada. Verifikasi dua skenario paket v1.1.1 sebelum persetujuan akhir. Jangan ulangi tes PC, VPS atau boot.
 
 ## Posisi terakhir
 
