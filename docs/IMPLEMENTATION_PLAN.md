@@ -74,8 +74,9 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [x] Perbarui metadata atau hasil pemeriksaan profil terdampak setelah aksi lokal. Pertahankan status profil lain, perbandingan IP dan waktu pemeriksaan masing-masing. Refresh, diagnosis dan perubahan global tetap memakai pemeriksaan lengkap.
 - [x] Buktikan pembacaan aman setelah kegagalan atau data usang, satu percobaan per aksi tulis, validasi izin backend, dan perilaku Gum. Seluruh 264 tes unit lulus di Cloud.
 - [x] Regresi review PR #21 lulus untuk perubahan endpoint dan key lintas sesi dengan port tetap, serta pembukaan ulang tanpa pemeriksaan jaringan tambahan. Seluruh 268 tes unit lulus di Cloud.
-- [ ] Review Technical Lead atas kandidat dan bukti CI.
-- [ ] Ukur waktu buka profil di VPS saat pemilik menguji kandidat yang terpasang.
+- [x] Review Technical Lead atas [PR #21](https://github.com/milyarderpro/vpnku/pull/21) dan bukti CI lulus di `b775d72`.
+- [x] [Uji navigasi 8C di VPS](ROADMAP_VPS.md) diterima pemilik pada `5600948`.
+- [ ] Ukur waktu buka profil di VPS dalam milidetik. Hasil pengguna sejauh ini berupa penilaian langsung.
 
 **8C.2 · Aksi profil dan notifikasi** · [F13–F14](PRD.md#f13f14--menu-gum-opsional) · [Desain Gum](GUM.md#profil-vpn) · [Bukti pengujian](TESTING.md#aksi-profil-tahap-8c2)
 

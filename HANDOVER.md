@@ -7,9 +7,9 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - **8C.1 selesai.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) masuk main di `411eb6d`. Kandidat `b775d72394a0eb3f977f0fca3ab6a2c66cec4203` lulus review Cloud dan sudah diverifikasi masuk origin/main.
 - [PR #22](https://github.com/milyarderpro/vpnku/pull/22) masuk main di `11ebca0`. Aturan handover berlaku lintas sesi.
 - **8C.2 selesai dan masuk main di `15ba6f3`.** [PR #23](https://github.com/milyarderpro/vpnku/pull/23) di `codex/profile-actions` berbasis `11ebca0`. Kode `6c92037` tanpa temuan penghambat. Implementer melaporkan 277 tes lokal lulus termasuk tujuh Gum/PTY. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu terpisah](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA kode. Setelah itu hanya catatan review. Boot dilewati.
-- **8C.3 lulus review akhir** di [PR #24](https://github.com/milyarderpro/vpnku/pull/24), branch `codex/import-key-flow`. TL memeriksa delta R1 di `7670449` dan menjalankan dua regresi Gum/PTY terkait. Keduanya lulus. Implementer melaporkan 291 tes lokal termasuk 11 Gum. [Ruff R1](https://github.com/milyarderpro/vpnku/actions/runs/51746466181) lulus pada SHA kode. [Integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51745187610) di `9b468c7` tetap berlaku karena R1 hanya mengubah navigasi Gum, tes dan dokumen.
-- **Berikutnya** tunggu izin merge #24. Setelah merge, sinkronkan main dan siapkan panduan satu pembaruan VPS untuk 8C.1–3. Deployment perlu persetujuan tersendiri.
-- **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1–3 belum dipasang. Rencanakan satu pembaruan VPS setelah 8C.1–3 lulus review. Minta izin tersendiri sebelum deployment.
+- **8C.3 masuk main di `5600948`** melalui [PR #24](https://github.com/milyarderpro/vpnku/pull/24), branch `codex/import-key-flow`. TL memeriksa delta R1 di `7670449` dan menjalankan dua regresi Gum/PTY terkait. Keduanya lulus. Implementer melaporkan 291 tes lokal termasuk 11 Gum. [Ruff R1](https://github.com/milyarderpro/vpnku/actions/runs/51746466181) lulus pada SHA kode. [Integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51745187610) di `9b468c7` tetap berlaku karena R1 hanya mengubah navigasi Gum, tes dan dokumen.
+- **VPS diperbarui pemilik** dari `1d96e7b` ke `5600948` untuk 8C.1–3. Installer selesai. Status profil dan IP aktif tetap sama. [Ringkasan verifikasi](docs/ROADMAP_VPS.md).
+- **Navigasi 8C diterima pemilik** · Menu di VPS terasa lebih sederhana, cepat dan nyaman. Login SSH baru setelah pembaruan belum dikonfirmasi terpisah. Catatan menunggu izin merge di [PR dokumentasi #25](https://github.com/milyarderpro/vpnku/pull/25) di `codex/vps-8c`. Tidak perlu mengulang instalasi atau tes jaringan.
 
 ## Pembagian kerja
 
@@ -26,11 +26,11 @@ Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola sc
 
 [Checklist aktif](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
 
-Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Ganti lokasi atau key memakai preview dengan token dan membaca ulang satu profil setelah Apply. Pesan gagal dan konfirmasi tindakan berisiko tetap tersedia. Bukti 8C.1 dipakai kembali untuk benchmark. Boot dan verifikasi VPS menunggu cakupan rilis serta izin terpisah.
+Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Ganti lokasi atau key memakai preview dengan token dan membaca ulang satu profil setelah Apply. Pesan gagal dan konfirmasi tindakan berisiko tetap tersedia. Bukti 8C.1 dipakai kembali untuk benchmark. Uji boot tidak diulang.
 
 ## Cakupan 8C.3
 
-Review & Save menjadi satu layar dengan fokus awal Cancel. Profil dan key baru hanya disimpan saat Save atau Save & Connect. Rename pada pemilih key mengganti nama key tersimpan dan mengembalikan fokus untuk meneruskan impor. Esc kembali ke langkah asal. Jalur admin, kontrak CLI/JSON, dan aturan satu profil aktif per key memakai validasi yang sama. Pengujian kecepatan dan kapasitas di VPS tetap menunggu deployment yang disetujui.
+Review & Save menjadi satu layar dengan fokus awal Cancel. Profil dan key baru hanya disimpan saat Save atau Save & Connect. Rename pada pemilih key mengganti nama key tersimpan dan mengembalikan fokus untuk meneruskan impor. Esc kembali ke langkah asal. Jalur admin, kontrak CLI/JSON, dan aturan satu profil aktif per key memakai validasi yang sama.
 
 ## Revisi 8C.3 · R1
 
@@ -38,6 +38,6 @@ Pada Gum 0.17.0 di PTY dengan 15 file simulasi, `filter --strict --value=demo-fi
 
 ## VPS
 
-Ubuntu 24.04 XFCE, VPN utama dengan kill switch dan profil SOCKS5 localhost berport unik. Sasaran sekitar 10 aktif lalu puluhan tanpa batas aplikasi arbitrer. Catatan lama menunjukkan vpnmain dan vpn01–04 online, vpn05 offline, port 1081–1085. VPS pernah tidak terjangkau lewat SSH publik, Tailscale dan konsol provider lalu pulih. Penyebab belum diketahui.
+Ubuntu 24.04 XFCE, VPN utama dengan kill switch dan profil SOCKS5 localhost berport unik. Sasaran sekitar 10 aktif lalu puluhan tanpa batas aplikasi arbitrer. Setelah pemasangan, vpnmain, vpn01, vpn02 dan vpn04 online. vpn03 sudah offline sebelum pembaruan. VPS pernah tidak terjangkau lewat SSH publik, Tailscale dan konsol provider lalu pulih. Penyebab belum diketahui.
 
-Sebelum deployment yang disetujui, cek SHA, Git bersih, akses cadangan, konfigurasi dan pemulihan. Pertahankan SSH, Tailscale, XRDP, kill switch, profil, key dan port. Setelah pemasangan, cek status, DNS, IP, proxy dan akses admin. Minta pemilik mengamati waktu Enter hingga kursor siap untuk profil pertama dan ulang, Back/Esc, Diagnostics dan Private keys. Jangan reboot atau mengubah rute untuk tes. Pemilik menangani 1Browser.
+Pertahankan sesi awal saat membuka SSH baru lewat Tailscale. Jangan reboot atau mengubah rute untuk tes. Pemilik menangani 1Browser.
