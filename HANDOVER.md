@@ -6,7 +6,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 - **8C.1 selesai.** [PR #21](https://github.com/milyarderpro/vpnku/pull/21) masuk main di `411eb6d`. Kandidat `b775d72394a0eb3f977f0fca3ab6a2c66cec4203` lulus review Cloud dan sudah diverifikasi masuk origin/main.
 - [PR #22](https://github.com/milyarderpro/vpnku/pull/22) menyatukan handover dan aturan pembaruan di AGENTS.md. Gunakan versi file ini di main setelah merge. Pemilik menyetujui merge #21 dan #22 saja.
-- **Berikutnya 8C.2.** Prompt siap salin di bawah untuk implementer terpisah. Belum ada implementasi 8C.2. Mulai dari origin/main terbaru yang memuat kedua PR.
+- **Kandidat 8C.2 siap untuk review Technical Lead** di `codex/profile-actions` dari origin/main `11ebca0`. Gum menampilkan aksi langsung dan hasil rutin di profil biasa. Fokus awal ada di View details. Recover tetap meminta konfirmasi dan admin menolak jika keadaan pemulihan sudah berubah. Tes lokal lulus. Gunakan draft PR dan pemeriksaan CI pada SHA kandidat untuk review.
 - **VPS terakhir dikonfirmasi di `1d96e7b`** setelah #18 dan #19. Spinner berfungsi, VPN busy tidak terlihat pada sesi terakhir. Semua menu Diagnostics pernah berhasil. Membuka profil, Back/Esc, Diagnostics dan Private keys terasa lambat. 8C.1 belum dipasang. Rencanakan satu pembaruan VPS setelah 8C.1–3 lulus review. Minta izin tersendiri sebelum deployment.
 
 ## Pembagian kerja
@@ -20,19 +20,11 @@ Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola sc
 - Cloud TL melaporkan empat regresi lulus. Implementer melaporkan 268 tes Cloud lulus termasuk lima Gum. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51734570887) dan [integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51734602150) lulus pada kandidat tersebut. Lima tes Gum dilewati di CI. Boot dilewati.
 - [Pengukuran Gum 0.17.0](https://github.com/milyarderpro/vpnku/blob/b775d72394a0eb3f977f0fca3ab6a2c66cec4203/docs/TESTING.md#navigasi-profil-tahap-8c1) di terminal simulasi dengan 6/10/25/50 profil. Median 10 profil dalam ms untuk simpan label 280 → 111, Back dari hasil Connect 248 → 58, buka profil 85 → 84, startup 430 → 467. Kelambatan umum VPS belum tereproduksi. Kapasitas tunnel nyata belum diukur.
 
-## Prompt siap salin · 8C.2
+## Cakupan 8C.2
 
-```text
-Kamu implementer milyarderpro/vpnku. Kerjakan hanya 8C.2 setelah memastikan origin/main sudah memuat PR #21. Baca AGENTS.md, HANDOVER.md, plan aktif, PRD F13–F14 dan GUM terkait. Cek Git, pertahankan pekerjaan pengguna, lanjutkan branch dan PR terkait jika ada. Jika belum, gunakan codex/profile-actions dari origin/main dan satu draft PR. Lengkapi checklist sebelum coding.
+[Checklist aktif](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
 
-Target Gum untuk profil biasa, misalnya vpn01 → Disconnect → langsung halaman vpn01 Offline. Connect, Disconnect, Restart, Start/Stop proxy dan Enable/Disable autostart yang jelas cukup satu pilihan. Tunjukkan dampak putus sesi secara singkat sebelum dipilih. Jika autostart ambigu, tetap minta pilihan eksplisit. Edit label cukup input. Ganti lokasi/key offline cukup satu Apply setelah memilih. Pertahankan preview, validasi token dan konfirmasi penggantian online.
-
-Tampilkan sukses rutin di halaman yang sama hingga navigasi berikut, tanpa Back wajib atau jeda buatan. Jaga fokus agar Enter berulang tidak memicu aksi kebalikan. Pertahankan pesan gagal, peringatan dan laporan penting. Pertahankan konfirmasi Main VPN, Recover profile meski memakai down, hapus profil/key, Public Access, Exclude dan perubahan perlindungan.
-
-Jaga spinner 300 ms, batas tunggu lock, satu eksekusi tulis, validasi backend terkini, rollback, kerahasiaan key, CLI/JSON dan performa 8C.1. Uji alur dan fokus Gum/PTY, gagal sebagian, Unverified, aksi berisiko dan jumlah panggilan backend. Jangan ulang benchmark atau CI lama yang masih sah. Jalankan tes terarah, suite unit sekali di akhir, Ruff lint dan format, git diff --check serta CI terdampak sesuai AGENTS.md. Tanpa perubahan VPS, jaringan aktif atau 1Browser.
-
-Sinkronkan checklist, panduan dan HANDOVER.md. Periksa diff dan rahasia. Commit, push dan verifikasi SHA remote, buka atau perbarui PR. Laporkan PR, SHA, bukti tes/CI sesuai kandidat, hal yang dilewati dan risiko tersisa. Berhenti di review Technical Lead. Jangan merge, deploy atau mulai 8C.3.
-```
+Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Ganti lokasi atau key memakai preview dengan token dan membaca ulang satu profil setelah Apply. Pesan gagal dan konfirmasi tindakan berisiko tetap tersedia. Bukti 8C.1 dipakai kembali untuk benchmark. Boot dan verifikasi VPS menunggu cakupan rilis serta izin terpisah.
 
 ## Keputusan berikutnya · 8C.3
 

@@ -387,7 +387,7 @@ Setiap sel adalah median/p95 dalam milidetik, sebelum → sesudah. Median panggi
 
 Semua sasaran navigasi tercapai pada baseline dan kandidat. Keluhan navigasi VPS belum muncul di simulasi. Connect menunggu pembacaan metadata sebelum menampilkan hasil, sehingga layar hasil bertambah 29–35 ms. Durasi simulasi operasi tetap sekitar 285 ms dan Back menghapus 70/105/245/455 ms pemindaian untuk 6/10/25/50 profil. Startup bertambah 33–46 ms pada median sampel ini dengan jumlah proses dan pemeriksaan tetap. Refresh berubah antara −3 dan +6 ms. Pertama dan ulang menjalankan pembacaan metadata segar, tanpa cache key atau konfigurasi. Hasil kesehatan adalah snapshot dengan waktu pemeriksaan masing-masing.
 
-Reproduksi dari root checkout kandidat dengan Gum 0.17.0 di `PATH` dan Rich di Python yang dipakai.
+Reproduksi dari root checkout kandidat 8C.1 (`b775d72`) dengan Gum 0.17.0 di `PATH` dan Rich di Python yang dipakai.
 
 ```bash
 git worktree add --detach ../vpnku-8c1-baseline 504d0c2
@@ -398,6 +398,13 @@ PYTHONPATH=src:tests:tests/unit python3 -B tests/benchmark_menu.py
 Uji menu memverifikasi bahwa perubahan gagal atau ambigu tidak diulang, cakupan pembacaan aman, kondisi dari sesi lain terlihat, hitungan online dan proxy mengikuti hasil terbaru, serta IP duplikat tetap dibandingkan terhadap snapshot profil lain. Uji PTY memeriksa Back dan Esc dengan kursor kembali ke profil yang sama. Pengukuran VPS yang masih diperlukan adalah waktu Enter di beranda sampai kursor menu profil biasa tampil, pada pembukaan pertama dan ulang dengan sekitar 10 profil aktif.
 
 Regresi review PR #21 mengubah endpoint dan kunci dari sesi lain dengan port tetap. Saat profil dibuka ulang, hanya profil itu diperiksa dan detail memakai IP dari hasil yang baru. Pembukaan ulang tanpa perubahan cukup membaca metadata. Hasil tanpa penanda konfigurasi yang cocok ditampilkan sebagai **Unverified**. Penanda dibuat di admin dan dipakai di menu. Kontrak CLI dan JSON publik tetap sama.
+
+## Aksi profil Tahap 8C.2
+
+- 55 tes menu terarah lulus, termasuk tujuh tes Gum 0.17.0 di PTY. Uji Disconnect membuktikan vpn01 langsung tampil Offline dengan fokus View details. Enter berulang hanya membuka detail dan tidak memanggil Connect. PTY juga membuktikan Cancel pada Recover.
+- Tes dengan backend tiruan memeriksa jumlah panggilan. Label dan autostart membaca metadata, koneksi serta proxy memakai hasil pengukuran profil terkait, dan Apply lokasi/key memeriksa ulang satu profil. Tes juga mencakup gagal sebagian, Unverified, serta penolakan saat Disconnect atau Recover dipilih dari status pemulihan yang sudah berubah.
+- 15 tes terarah penggantian profil dan tunggu lock lulus. Suite akhir lulus 277 tes tanpa skip. Ruff 0.17.8 dan `git diff --check` lulus. [CI branch 8C.2](https://github.com/milyarderpro/vpnku/actions?query=branch%3Acodex%2Fprofile-actions)
+- Bukti benchmark 8C.1 tetap dipakai. Uji boot dan pengujian di VPS atau 1Browser tidak dijalankan pada tahap ini.
 
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 

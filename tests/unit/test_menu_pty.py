@@ -131,14 +131,110 @@ print("DONE")
             session.send(b"\x1b[B")
             session.expect("› vpn01".encode())
             session.send(b"\r")
-            session.expect("› Disconnect".encode())
+            session.expect("› View details".encode())
             session.send(b"\x1b")
             session.expect("› vpn01".encode())
             session.send(b"\r")
-            session.expect("› Disconnect".encode())
+            session.expect("› View details".encode())
             session.send(b"\x1b[B" * 9)
             session.expect("› Back".encode())
             session.send(b"\r")
+            session.expect("› vpn01".encode())
+            session.send(b"\x1b")
+            session.expect(b"DONE")
+
+    def test_disconnect_returns_directly_to_offline_and_enter_cannot_connect(self):
+        with GumSession(f"""
+import sys
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_menu import demo_profile, demo_report
+from vpn_manager.menu import Menu
+from vpn_manager.menu_terminal import Terminal
+
+original = demo_profile("vpn01")
+offline = dict(original, state="inactive", tunnel_unit="inactive", tunnel_link="down",
+               proxy_unit="inactive", public_ip=None, desired_up=False, route_protected=False,
+               is_connected=False, checked_at="2026-12-25T10:00:00+00:00", reasons=["tunnel_inactive"])
+calls = []
+def route(options, args):
+    calls.append(tuple(args))
+    assert args == ["status"]
+    return demo_report(), 0
+
+def admin(args, data):
+    calls.append(tuple(args))
+    action = args[2]
+    assert action in ("info", "down"), args
+    return (offline if action == "down" else original), 0
+
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    assert Menu(ui, route, admin, lambda path: b"").run() == 0
+assert [args[2] if len(args) > 1 else args[0] for args in calls] == ["status", "info", "down", "info"]
+print("DONE")
+""") as session:
+            session.expect("› vpnmain".encode())
+            session.send(b"\x1b[B")
+            session.expect("› vpn01".encode())
+            session.send(b"\r")
+            session.expect("› View details".encode())
+            session.send(b"\x1b[B")
+            session.expect("› Disconnect · closes sessions".encode())
+            session.send(b"\r")
+            session.expect("vpn01 · US LTM  ·  Offline".encode())
+            session.expect(b"Disconnected")
+            session.expect("› View details".encode())
+            session.send(b"\r\r\r")
+            session.expect(b"DETAILS")
+            session.expect("› Next page".encode())
+            session.send(b"\r")
+            session.expect("› Previous page".encode())
+            session.send(b"\x1b")
+            session.expect("› View details".encode())
+            session.send(b"\x1b")
+            session.expect("› vpn01".encode())
+            session.send(b"\x1b")
+            session.expect(b"DONE")
+            self.assertEqual(session.transcript.count(b"Disconnected"), 1)
+            self.assertNotIn(b"Esc Cancel", session.transcript)
+
+    def test_recover_shows_cancel_in_a_real_gum_terminal(self):
+        with GumSession(f"""
+import sys
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_menu import demo_profile, demo_report
+from vpn_manager.menu import Menu
+from vpn_manager.menu_terminal import Terminal
+
+report = demo_report()
+report["profiles"][0]["replacement_pending"] = True
+row = dict(demo_profile("vpn01"), replacement_pending=True)
+def route(options, args):
+    assert args == ["status"]
+    return report, 0
+
+def admin(args, data):
+    assert args == ["menu-data", "profile", "info", "vpn01"], args
+    return row, 0
+
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    assert Menu(ui, route, admin, lambda path: b"").run() == 0
+print("DONE")
+""") as session:
+            session.expect("› vpnmain".encode())
+            session.send(b"\x1b[B")
+            session.expect("› vpn01".encode())
+            session.send(b"\r")
+            session.expect(b"Configuration recovery pending.")
+            session.expect("› View details".encode())
+            session.send(b"\x1b[B")
+            session.expect("› Recover profile".encode())
+            session.send(b"\r")
+            session.expect("› Cancel".encode())
+            session.send(b"\r")
+            session.expect("› View details".encode())
+            session.send(b"\x1b")
             session.expect("› vpn01".encode())
             session.send(b"\x1b")
             session.expect(b"DONE")

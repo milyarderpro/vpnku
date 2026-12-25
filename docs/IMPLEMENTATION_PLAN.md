@@ -77,7 +77,14 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [ ] Review Technical Lead atas kandidat dan bukti CI.
 - [ ] Ukur waktu buka profil di VPS saat pemilik menguji kandidat yang terpasang.
 
-**8C.2 · Berikutnya** · Aksi profil satu langkah, proxy, autostart dan notifikasi.
+**8C.2 · Aksi profil dan notifikasi** · [F13–F14](PRD.md#f13f14--menu-gum-opsional) · [Desain Gum](GUM.md#profil-vpn) · [Bukti pengujian](TESTING.md#aksi-profil-tahap-8c2)
+
+- [x] Connect, Disconnect, Restart, Start/Stop proxy dan autostart yang jelas cukup satu pilihan. Tampilkan dampak putus sesi sebelum memilih. Autostart ambigu tetap meminta pilihan eksplisit.
+- [x] Edit label cukup input. Setelah pilihan lokasi/key, satu Apply offline dengan pratinjau dan token. Penggantian online tetap dikonfirmasi dan memakai pemulihan backend.
+- [x] Sukses rutin tampil di halaman profil sampai navigasi berikut. Fokus awal setelah perubahan aman untuk Enter berulang. Kegagalan, peringatan, laporan penting dan konfirmasi tindakan berisiko tetap tersedia.
+- [x] Buktikan alur, fokus dan tindakan berisiko dengan Gum/PTY. Uji juga gagal sebagian dan Unverified. Uji satu penulisan dan pembacaan hanya pada profil terdampak, pertahankan spinner 300 ms, batas tunggu lock, validasi backend, kerahasiaan key dan kontrak CLI/JSON.
+- [x] Tes terarah, suite unit akhir, Ruff dan pemeriksaan diff lulus.
+- [ ] Review Technical Lead atas draft PR dan bukti CI untuk SHA kandidat.
 
 **8C.3 · Berikutnya** · Import, alur pengelolaan key dan konsistensi navigasi.
 
