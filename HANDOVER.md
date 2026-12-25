@@ -15,7 +15,7 @@ Pemilik berhasil memasang v1.1.0 di Ubuntu 24.04.5 GNOME. Installer mula-mula me
 
 Pemilik mengonfirmasi `vpn menu` kini berfungsi setelah penanganan Gum terpisah. Simple Installer v1.1.0 tidak memasang Gum dan `vpn doctor` tidak melaporkan kekurangannya. Untuk PC lokal pemilik tidak memerlukan koneksi otomatis setelah reboot. Autostart berbeda dari perlindungan saat boot.
 
-**Review TL [PR #29](https://github.com/milyarderpro/vpnku/pull/29) di `93ca1ea`** · [Matriks Gum dan integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51773614889) serta Ruff lulus. Eksekusi arm64 belum diuji. R1 terbatas pada jalur ZIP Release candidate yang dilewati. Skenario fresh dan upgrade masih mengharapkan v1.1.0 dan tidak menyiapkan unduhan Gum. Simulasi curl terisolasi gagal karena gum-asset tidak ada. Verifikasi dua skenario paket v1.1.1 sebelum persetujuan akhir. Jangan ulangi tes PC, VPS atau boot.
+**Review TL [PR #29](https://github.com/milyarderpro/vpnku/pull/29) selesai** · R1 di `a8f7ed5` layak merge. Keputusan ini menggantikan status review terbuka pada catatan implementer. [Paket v1.1.1](https://github.com/milyarderpro/vpnku/actions/runs/51777783826) lulus instalasi bersih dan migrasi v1.0.0. [Gum, update v1.1.0 dan integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51777783856) serta Ruff lulus. Boot dilewati, eksekusi arm64 belum diuji. ZIP dari git archive dengan TZ=UTC di SHA kandidat cocok dengan SHA-256 log CI `f0ed1a25c84e4959d1d9da5e4e3c3c95e4628f5cb80bc769823d9986a2b7bbe5`. Akses langsung artifact dari shell Cloud mendapat HTTP 403. Sebelum publikasi cocokkan ZIP final dan 66 berkas dengan tag. Merge, publikasi dan deployment menunggu izin masing-masing.
 
 ## Posisi terakhir
 
