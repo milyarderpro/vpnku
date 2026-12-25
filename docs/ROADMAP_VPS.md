@@ -1,6 +1,9 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · VPN Manager `d605dfe` dan Gum 0.17.0 terpasang. Mode Automatic tetap aktif.
+**Status VPS** · Versi terakhir yang dikonfirmasi pemilik adalah `1d96e7b` dengan Gum 0.17.0. [Tahap 8C.1–3](https://github.com/milyarderpro/vpnku/commit/56009484f6cb79baa944018b62b16c43e1649b9c) sudah masuk main.
+
+- [ ] Perbarui dari folder proyek ke `5600948` lewat akun admin. Bandingkan status VPN utama, perlindungan, DNS, profil dan SOCKS5 sebelum dan sesudah. Pertahankan sesi awal dan cek login SSH baru.
+- [ ] Buka ulang `vpn menu`. Catat apakah membuka profil, Back/Esc, Diagnostics dan Private keys masih terasa lambat.
 
 **[Beranda Tahap 7](IMPLEMENTATION_PLAN.md#tahap-7--menu-gum) terverifikasi di VPS.** Pemilik sudah membuka [menu interaktif](QUICK_START.md#menu-interaktif). Pemilih file menampilkan subfolder USA. Impor `sg-sng.conf` memakai private key dari file secara otomatis. Pemilik menyimpan `vpn03` dalam keadaan offline dengan referensi key tersendiri, lalu memilih **Connect**. Menu menampilkan Online, DNS OK dan `socks5://127.0.0.1:1083`.
 
