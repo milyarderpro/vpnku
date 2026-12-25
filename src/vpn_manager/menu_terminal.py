@@ -16,6 +16,7 @@ from rich.text import Text
 
 from vpn_manager.errors import InputError, PermissionError, VpnError
 from vpn_manager.linux.commands import run_terminal
+from vpn_manager.messages import error_text
 from vpn_manager.output import Report
 
 INSTALL_HINT = "Install Gum 0.17+ from https://github.com/charmbracelet/gum/releases."
@@ -26,6 +27,13 @@ Request = Callable[..., Report]
 
 def one_line(value: str) -> str:
     return "".join(char if char.isprintable() else " " for char in value)
+
+
+def report_error(ui: "Terminal", error: VpnError) -> None:
+    heading = {2: "Check input", 3: "Permission denied", 4: "VPN busy"}.get(
+        error.exit_code, "Operation failed"
+    )
+    ui.message(heading, Text(one_line(error_text(str(error))), style="yellow"))
 
 
 def remaining_seconds(deadline_ns: int) -> float:
@@ -98,8 +106,43 @@ class Terminal:
         self.console.print(Text(f"↑↓ Move   Enter Select   {hint}", style="dim"))
         if header:
             self.console.print(Text(header, style="dim"))
-        # Reserve rows for the widget's prompt and pagination. Options use stable IDs.
-        height = max(2, min(12, self.console.height // 2, len(choices)))
+        labels = {label: key for key, label in choices}
+        selected_label = (
+            next((label for key, label in choices if key == selected), None) if selected else None
+        )
+        if search and selected_label is not None:
+            picked = self._choose_with_search(list(labels), selected_label, timeout_seconds)
+        else:
+            picked = self._choose_label(list(labels), selected_label, search, timeout_seconds)
+        return labels.get(picked) if picked is not None else None
+
+    def _choose_with_search(
+        self, labels: list[str], selected: str, timeout_seconds: float
+    ) -> str | None:
+        # Gum filter's preselection keeps returning the old item even after the cursor moves.
+        search_label = "Search…"
+        while search_label in labels:
+            search_label += "…"
+        browsable = [search_label, *labels]
+        deadline = time.monotonic() + timeout_seconds
+        while (remaining := deadline - time.monotonic()) > 0:
+            picked = self._choose_label(browsable, selected, False, remaining)
+            if picked != search_label:
+                return picked
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self.console.print(Text("Esc twice to return to the full list", style="dim"))
+            picked = self._choose_label(labels, None, True, remaining)
+            if picked is not None:
+                return picked
+        return None
+
+    def _choose_label(
+        self, labels: list[str], selected: str | None, search: bool, timeout_seconds: float
+    ) -> str | None:
+        # Reserve rows for the widget's prompt and pagination.
+        height = max(2, min(12, self.console.height // 2, len(labels)))
         if search:
             flags = [
                 "filter",
@@ -117,17 +160,13 @@ class Terminal:
                 f"--cursor.foreground={self.color}",
                 f"--selected.foreground={self.color}",
             ]
-            data = next((label for key, label in choices if key == selected), None)
+            data = selected
         flags += [
             f"--height={height}",
             "--no-show-help",
             f"--timeout={max(1, int(timeout_seconds * 1000))}ms",
         ]
-        labels = {label: key for key, label in choices}
-        selected_label = self._widget(
-            [*flags, "--", *labels], data=data, timeout_seconds=timeout_seconds + 1
-        )
-        return labels.get(selected_label) if selected_label is not None else None
+        return self._widget([*flags, "--", *labels], data=data, timeout_seconds=timeout_seconds + 1)
 
     def input(self, title: str, *, value: str = "", placeholder: str = "") -> str | None:
         self.draw(Text(title, style="bold"), Text("Enter Continue   Esc Cancel", style="dim"))

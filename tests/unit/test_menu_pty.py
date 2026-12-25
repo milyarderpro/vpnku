@@ -13,6 +13,7 @@ import sys
 import termios
 import time
 import unittest
+from base64 import b64encode
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -238,6 +239,187 @@ print("DONE")
             session.expect("› vpn01".encode())
             session.send(b"\x1b")
             session.expect(b"DONE")
+
+    def test_import_review_and_escape_keep_file_and_folder_focus(self):
+        with GumSession(f"""
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_profiles import wireguard_fixture
+from vpn_manager.menu_import import import_profile
+from vpn_manager.menu_terminal import Terminal
+
+config = wireguard_fixture(endpoint="demo.example:51820")
+preview = dict(profile="vpn01", label="demo", proxy_port=1081, key_name="demo",
+               client_public_key="simulated-public-id", endpoint="demo.example:51820")
+writes = []
+reads = []
+def request(*args, data=None):
+    if args == ("list", "--json"):
+        return {{"profiles": []}}
+    assert args == ("menu-data", "import-preview", "import", "-", "vpn01", "--label=demo", "--port=1081")
+    assert data == config
+    return preview
+
+def change(*args, data=None):
+    assert data == config
+    writes.append(args)
+    return {{"profile": "vpn01"}}
+
+with TemporaryDirectory() as root:
+    folder = Path(root) / "VPN-Manager" / "configs" / "region"
+    folder.mkdir(parents=True)
+    file = folder / "demo.conf"
+    file.touch()
+    def read(path):
+        reads.append(path)
+        assert path == str(file)
+        return config
+
+    ui = Terminal.open(no_color=True)
+    with patch("vpn_manager.menu_profile.Path.home", return_value=Path(root)), ui.screen():
+        import_profile(ui, request, change, read, set())
+assert reads == [str(file), str(file)]
+assert writes == [
+    ("menu-data", "import-save", "simulated-public-id", "demo",
+     "import", "-", "vpn01", "--label=demo", "--port=1081")
+]
+print("DONE")
+""") as session:
+            session.expect("› ../".encode())
+            session.send(b"\x1b[B" * 3)
+            session.expect("› Folder  region".encode())
+            session.send(b"\r")
+            session.expect("› ../".encode())
+            session.send(b"\x1b[B" * 3)
+            session.expect("› File    demo.conf".encode())
+            session.send(b"\r")
+            session.expect(b"REVIEW & SAVE")
+            session.expect("› Cancel".encode())
+            session.send(b"\x1b")
+            session.expect("› File    demo.conf".encode())
+            session.send(b"\x1b")
+            session.expect("› Folder  region".encode())
+            session.send(b"\r")
+            session.expect("› ../".encode())
+            session.send(b"\x1b[B" * 3)
+            session.expect("› File    demo.conf".encode())
+            session.send(b"\r")
+            session.expect(b"REVIEW & SAVE")
+            session.expect("› Cancel".encode())
+            session.send(b"\x1b[B" * 2)
+            session.expect("› Save".encode())
+            session.send(b"\r")
+            session.expect(b"Profile saved")
+            session.expect("› Back".encode())
+            session.send(b"\r")
+            session.expect(b"DONE")
+            self.assertNotIn(b"PROFILE SETTINGS", session.transcript)
+
+    def test_import_cancel_with_new_key_in_pty_leaves_no_profile_or_key(self):
+        private_input = b64encode(bytes([1]) * 32)
+        with GumSession(rf"""
+import sys
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_profiles import wireguard_fixture
+from vpn_manager.menu_import import import_profile
+from vpn_manager.menu_terminal import Terminal
+from vpn_manager.wg_config import parse_wireguard
+
+config = wireguard_fixture(endpoint="demo.example:51820")
+config = config.replace(parse_wireguard(config).private_key.encode(), b"")
+secret = {private_input!r}
+key = dict(name="draft-key", public_key="simulated-public-id", profiles=[])
+preview = dict(profile="vpn01", label="demo", proxy_port=1081, key_name=key["name"],
+               client_public_key=key["public_key"], endpoint="demo.example:51820")
+def request(*args, data=None):
+    if args == ("keys", "list"):
+        return {{"keys": []}}
+    if args == ("list", "--json"):
+        return {{"profiles": []}}
+    if args == ("menu-data", "key-preview", "keys", "add", "draft-key"):
+        assert data == secret + b"\n"
+        return {{"key": key, "created": True}}
+    assert args[:2] == ("menu-data", "import-preview") and args[-1] == "--new-key=draft-key"
+    assert data == secret + b"\n" + config
+    return preview
+
+change = Mock()
+ui = Terminal.open(no_color=True)
+with patch("vpn_manager.menu_import.ConfigFilePicker") as picker, ui.screen():
+    picker.return_value.choose.return_value = Path("demo.conf")
+    import_profile(ui, request, change, lambda path: config, set())
+change.assert_not_called()
+print("DONE")
+""") as session:
+            session.expect("› + Add private key".encode())
+            session.send(b"\r")
+            session.expect(b"New private key name")
+            session.expect(b">")
+            session.send(b"draft-key\r")
+            session.expect(b"WireGuard private key (hidden)")
+            session.expect(b">")
+            session.send(private_input + b"\r")
+            session.expect(b"REVIEW & SAVE")
+            session.expect("› Cancel".encode())
+            session.send(b"\r")
+            session.expect(b"DONE")
+            self.assertNotIn(private_input, session.transcript)
+
+    def test_long_picker_restores_focus_and_moves_to_the_next_choice(self):
+        with GumSession("""
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    choices = [(str(index), f"demo-file-{index}.conf") for index in range(15)]
+    picked = ui.choose(choices, search=True, selected="8")
+print("PICKED", picked)
+""") as session:
+            previous_rows = session.expect("› demo-file-8.conf".encode())
+            self.assertIn(b"demo-file-7.conf", previous_rows)
+            session.expect(b"demo-file-9.conf")
+            session.send(b"\x1b[B")
+            session.expect("› demo-file-9.conf".encode())
+            session.send(b"\r")
+            session.expect(b"PICKED 9")
+
+    def test_search_from_restored_list_starts_empty_and_can_return_to_focus(self):
+        with GumSession("""
+from vpn_manager.menu_terminal import Terminal
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    choices = [(str(index), f"demo-file-{index}.conf") for index in range(15)]
+    picked = ui.choose(choices, search=True, selected="0")
+print("PICKED", picked)
+""") as session:
+            session.expect("› demo-file-0.conf".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Search…".encode())
+            session.send(b"\r")
+            session.expect(b"> Search")
+            session.expect("• demo-file-0.conf".encode())
+            session.send(b"\x1b[B")
+            session.expect("• demo-file-1.conf".encode())
+            session.send(b"\x1b")
+            # Keep the two Escape presses from being parsed as one terminal sequence.
+            time.sleep(0.1)
+            session.send(b"\x1b")
+            session.expect("› demo-file-0.conf".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Search…".encode())
+            session.send(b"\r")
+            session.expect(b"> Search")
+            session.expect("• demo-file-0.conf".encode())
+            session.send(b"demo-file-14.conf")
+            session.expect("• demo-file-14.conf".encode())
+            session.send(b"\r")
+            session.expect(b"PICKED 14")
 
     def test_diagnostics_proxy_report_is_visible_and_returns_to_menu(self):
         with GumSession("""

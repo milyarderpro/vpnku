@@ -93,7 +93,7 @@ Konfirmasi penghapusan mencantumkan ID, label, port dan dampak permanen. Key ter
 
 ## Import profile
 
-**Alur cepat** · Pilih file → validasi → pilih kunci hanya bila perlu → periksa nilai otomatis → Save atau Save & Connect.
+**Alur cepat** · Pilih file → pilih key bila perlu → Review & Save.
 
 ### Pilih file
 
@@ -113,6 +113,7 @@ Konfirmasi penghapusan mencantumkan ID, label, port dan dampak permanen. Key ter
 
 - Mulai dari `~/VPN-Manager/configs/` milik pengguna pada setiap impor dan pergantian lokasi. Buat folder saat pertama diperlukan dengan izin `0700` sebagai pengguna biasa. Pertahankan izin folder yang sudah ada.
 - Tampilkan subfolder dan file `.conf`. Izinkan pindah ke induk, Downloads atau folder lain yang dapat dibaca. Jika folder awal kosong atau gagal dibuka, tetap tawarkan penjelajahan dan input lokasi manual.
+- Esc kembali ke folder atau langkah sebelumnya dan menyorot pilihan asal. Saat kembali ke daftar panjang, panah langsung berpindah dari pilihan sebelumnya. Pilih **Search…** di awal daftar untuk memulai pencarian kosong. Tekan Esc dua kali dari pencarian untuk kembali ke daftar lengkap.
 - Jangan mengubah, memindahkan atau menyalin file sumber otomatis ke koleksi. Setelah berhasil disimpan, profil memakai konfigurasi internal sehingga tetap berfungsi saat file asal dipindah atau dihapus.
 
 ### Tentukan private key
@@ -135,33 +136,34 @@ Periksa konfigurasi lengkap terlebih dahulu. Gunakan keputusan yang sama di CLI 
    Back
 ```
 
-Menu menampilkan setiap key satu kali. Setelah mengisi key baru, kamu bisa melanjutkan impor tanpa mengulang pilihan file. Jika batal sebelum Save, jangan tinggalkan profil atau key baru. CLI noninteraktif menolak sumber key yang hilang atau bertentangan dengan key valid di file. Public key server tetap berasal dari `[Peer]`.
+Menu menampilkan setiap key satu kali. **Add private key** menyiapkan key baru untuk disimpan bersama profil. Jika key itu sudah ada, **Use existing key** memakai referensi yang ada. **Rename saved key** mengubah nama key yang sudah ada dan mengembalikan fokus ke key itu. File yang sudah dipilih tetap dipakai. Perubahan nama key tersimpan berlaku saat Enter ditekan. **Cancel** sebelum Save membuang isian impor dan key baru. CLI noninteraktif menolak sumber key yang hilang atau bertentangan dengan key valid di file. Public key server tetap berasal dari `[Peer]`.
 
 ### Pengaturan dan ringkasan
 
-Rekaman layar ringkasan dari Gum v0.17.0 di pseudo-terminal 90 kolom dengan data simulasi.
+Contoh layar Review & Save di Gum.
 
 ```text
-IMPORT SUMMARY
+REVIEW & SAVE
 File         sg-sng.conf
 Profile      vpn03
 Label        sg sng
-Private key  demo-key · From file
-Endpoint     sg-sng.example.org:51820
 SOCKS5       socks5://127.0.0.1:1083
 Autostart    Off
-↑↓ Move   Enter Select   Esc Cancel
-› Save
-  Save & Connect
+Private key  demo-key · From file
+Endpoint     sg-sng.example.org:51820
+↑↓ Move   Enter Select   Esc Back
+› Cancel
   Edit settings
-  Cancel
+  Save
+  Save & Connect
 ```
 
 Menu menyarankan ID profil dan port berikutnya yang belum dipakai profil lain, mulai dari `vpn01` dan `1081`. Label mengikuti nama file. Kosongkan port di **Edit settings** untuk mematikan SOCKS5. Autostart awal Off dan bisa diatur dari layar profil setelah disimpan. Ringkasan menandai key bawaan sebagai **From file**.
 
 - **Save** menyimpan tanpa menyambungkan. Periksa kembali nama dan port saat menyimpan.
 - **Save & Connect** menyimpan lalu mencoba koneksi biasa setelah pemeriksaan konflik. Jika koneksi gagal, pertahankan profil dan jelaskan bahwa penyimpanan berhasil. Jika berhasil, tampilkan IP, DNS dan URL proxy lengkap.
-- **Edit settings** kembali tanpa menghilangkan isian. **Cancel** membatalkan sebelum penyimpanan. Profil tanpa port tidak otomatis menjadi VPN utama.
+- **Edit settings** membuka isian nama, label, dan port. Esc kembali ke Review & Save dengan isian yang sudah diedit. Jika ada nama atau port bentrok, perbaiki isian agar Save tersedia.
+- **Cancel** menutup impor. Esc dari Review & Save kembali ke pemilih key atau file dengan fokus sebelumnya. Profil tanpa port tetap profil biasa.
 
 ## Change location
 
@@ -202,9 +204,9 @@ Key ID adalah identitas pendek dari public key klien. Gunakan identitas lengkap 
 
 | Tindakan | Alur |
 |---|---|
-| Add private key | Nama → input tersembunyi → validasi format, nama dan identitas → Save. Bila key sama, tawarkan Use existing key. |
+| Add private key | Isi nama dan key tersembunyi, lalu pilih Save. Bila key sama, pilih Use existing key. Daftar kembali menyorot key tersebut. |
 | Detail | Tampilkan nama, ID pendek, jumlah profil dan daftar profil terkait beserta statusnya. |
-| Rename | Validasi nama baru, lalu ubah tanpa memutus tunnel. |
+| Rename | Masukkan nama baru. Detail tetap terbuka pada key yang sama dengan nama baru. Esc kembali ke daftar dan menyorot key itu. Tunnel tetap berjalan. |
 | Delete | Tolak bila ada profil terkait termasuk offline atau referensi pemulihan. Tampilkan nama profil penghalang. Untuk key bebas, tampilkan nama, ID dan Cancel sebelum Delete. |
 | Change private key | Pilih key tersimpan untuk profil tambahan. Jika menambah key dari sini, **Save private key** menyimpan key ke koleksi. Layar berikutnya meminta persetujuan untuk memasangnya ke profil. |
 

@@ -86,7 +86,14 @@ Kandidat berikutnya adalah percobaan ulang terbatas saat pemeriksaan baca sibuk,
 - [x] Tes terarah, suite unit akhir, Ruff dan pemeriksaan diff lulus.
 - [x] Review Technical Lead [PR #23](https://github.com/milyarderpro/vpnku/pull/23) lulus pada kode `6c92037`. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51742192062) dan [integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51742192693) lulus pada SHA yang sama.
 
-**8C.3 · Berikutnya** · Import, alur pengelolaan key dan konsistensi navigasi.
+**8C.3 · Import, Private keys dan navigasi** · [Panduan Gum](GUM.md) · [Serah terima](../HANDOVER.md) · [Bukti pengujian](TESTING.md#impor-dan-pengelolaan-key-tahap-8c3)
+
+- [x] Satu Review & Save. Edit mempertahankan isian. Cancel mengakhiri impor tanpa menyimpan profil atau key baru. Esc kembali ke langkah sebelumnya.
+- [x] Pertahankan saran nama/port, key otomatis atau pilihan key, validasi duplikat dan satu profil aktif per key. Bedakan simpan berhasil dari koneksi gagal tanpa impor ulang.
+- [x] Add/Rename kembali ke konteks asal, termasuk pemilih key saat impor. Delete tetap dikonfirmasi dan referensi terlindungi. Esc naik satu tingkat dengan fokus pada pilihan sebelumnya atau pilihan aman setelah perubahan.
+- [x] Uji alur berhasil, batal, konflik, gagal sebagian, fokus Gum/PTY dan kontrak CLI/JSON lulus. Pengujian memastikan spinner dan cakupan pembacaan 8C.1–2. Suite akhir, Ruff dan diff lulus.
+- [x] R1 · Fokus daftar lengkap kembali ke pilihan terakhir dan panah langsung berpindah. Search membuka saringan kosong. Regresi Gum/PTY dan suite 291 tes lulus. [Reproduksi dan hasil](../HANDOVER.md#revisi-8c3--r1)
+- [x] Review akhir [PR #24](https://github.com/milyarderpro/vpnku/pull/24) lulus. Dua regresi Gum/PTY dan [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51746466181) lulus di `7670449`. [Bukti integrasi](https://github.com/milyarderpro/vpnku/actions/runs/51745187610) di `9b468c7` tetap berlaku.
 
 ## Tahap 4 · Exclude App
 

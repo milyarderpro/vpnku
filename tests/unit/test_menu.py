@@ -658,8 +658,9 @@ class MenuTests(unittest.TestCase):
                 self.ui.input.return_value = "New label"
                 with (
                     patch("vpn_manager.menu_profile.choose_key", return_value=key),
-                    patch("vpn_manager.menu_profile.choose_file", return_value=Path("new.conf")),
+                    patch("vpn_manager.menu_profile.ConfigFilePicker") as picker,
                 ):
+                    picker.return_value.choose.return_value = Path("new.conf")
                     self.assertEqual(self.menu.run(), 0)
                 args = (
                     ["change-key", "vpn02", "new"]

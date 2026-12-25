@@ -8,7 +8,6 @@ from vpn_manager.errors import BusyError, VpnError
 from vpn_manager.menu_keys import add_key, select_key
 from vpn_manager.menu_terminal import Choice, Request, Terminal, one_line
 from vpn_manager.menu_views import fields, state, title
-from vpn_manager.messages import error_text
 from vpn_manager.output import Report, _dns, _reasons
 
 TRANSITIONAL = {"activating", "deactivating", "reloading", "maintenance"}
@@ -198,67 +197,89 @@ def choose_key(
     current: str | None,
     online: set[str],
 ) -> Report | None:
+    selected = ""
     while True:
-        action, key = select_key(ui, request, online, heading="SELECT PRIVATE KEY", current=current)
+        action, key = select_key(
+            ui, request, online, heading="SELECT PRIVATE KEY", current=current, selected=selected
+        )
         if action != "add":
             return key
-        if (key := add_key(ui, request, request)) is not None:
+        if (key := add_key(ui, request)) is not None:
             return key
+        selected = ":add"
 
 
-def choose_file(ui: Terminal) -> Path | None:
-    directory = Path.home() / "VPN-Manager" / "configs"
-    try:
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    except OSError:
-        pass
-    while True:
-        choices = [
-            ("parent", "../"),
-            ("downloads", "Browse Downloads"),
-            ("path", "Enter file or folder path"),
-        ]
+class ConfigFilePicker:
+    def __init__(self) -> None:
+        self.directory = Path.home() / "VPN-Manager" / "configs"
+        self.parents: list[tuple[Path, str]] = []
+        self.selected = ""
+        self.path_input = ""
         try:
-            with ui.progress("Loading configuration files…"):
-                paths = sorted(directory.iterdir(), key=lambda path: path.name.casefold())
-                for path in paths:
-                    if not path.name.isprintable():
-                        continue
-                    folder = path.is_dir()
-                    if folder or path.suffix == ".conf":
-                        choices.append(
-                            (str(path), ("Folder  " if folder else "File    ") + path.name)
-                        )
-            note = ""
+            self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         except OSError:
-            note = "Cannot open this folder. Enter another path."
-        ui.draw(title("SELECT CONFIGURATION"), Text(one_line(str(directory))), note)
-        option = ui.choose([*choices, ("back", "Back")], search=len(choices) > 10)
-        if option in {None, "back"}:
-            return None
-        if option == "parent":
-            directory = directory.parent
-            continue
-        if option == "downloads":
-            directory = Path.home() / "Downloads"
-            continue
-        if option == "path":
-            value = ui.input("Configuration file or folder", placeholder=str(directory))
-            if not value:
-                continue
+            pass
+
+    def choose(self, ui: Terminal) -> Path | None:
+        while True:
+            directory = self.directory
+            choices = [
+                ("parent", "../"),
+                ("downloads", "Browse Downloads"),
+                ("path", "Enter file or folder path"),
+            ]
             try:
-                path = directory / Path(value).expanduser()
-            except RuntimeError:
-                ui.message("Cannot find that home directory")
+                with ui.progress("Loading configuration files…"):
+                    paths = sorted(directory.iterdir(), key=lambda path: path.name.casefold())
+                    for path in paths:
+                        if not path.name.isprintable():
+                            continue
+                        folder = path.is_dir()
+                        if folder or path.suffix == ".conf":
+                            choices.append(
+                                (str(path), ("Folder  " if folder else "File    ") + path.name)
+                            )
+                note = ""
+            except OSError:
+                note = "Cannot open this folder. Enter another path."
+            ui.draw(title("SELECT CONFIGURATION"), Text(one_line(str(directory))), note)
+            option = ui.choose(
+                [*choices, ("back", "Back")], selected=self.selected, search=len(choices) > 10
+            )
+            if option in {None, "back"}:
+                if not self.parents:
+                    return None
+                self.directory, self.selected = self.parents.pop()
                 continue
-        else:
-            path = Path(option)
-        if path.is_dir():
-            directory = path
-        elif path.suffix == ".conf":
-            return path
-        else:
-            ui.message("Select a .conf file or a folder")
+            self.selected = option
+            if option == "parent":
+                path = directory.parent
+            elif option == "downloads":
+                path = Path.home() / "Downloads"
+            elif option == "path":
+                value = ui.input(
+                    "Configuration file or folder",
+                    value=self.path_input,
+                    placeholder=str(directory),
+                )
+                if not value:
+                    continue
+                self.path_input = value
+                try:
+                    path = directory / Path(value).expanduser()
+                except RuntimeError:
+                    ui.message("Cannot find that home directory")
+                    continue
+            else:
+                path = Path(option)
+            if option in {"parent", "downloads"} or path.is_dir():
+                if path != directory:
+                    self.parents.append((directory, option))
+                    self.directory, self.selected = path, ""
+            elif path.suffix == ".conf":
+                return path
+            else:
+                ui.message("Select a .conf file or a folder")
 
 
 def replacement(
@@ -279,7 +300,7 @@ def replacement(
             return None
         arguments = ["change-key", name, key["name"]]
     else:
-        path = choose_file(ui)
+        path = ConfigFilePicker().choose(ui)
         if path is None:
             return None
         label = ui.input("New location label", value=one_line(path.stem)[:80])
@@ -360,10 +381,3 @@ def delete_profile(ui: Terminal, change: Request, row: Report) -> None:
         "This permanently removes the profile. Saved keys are kept.",
     ):
         change("menu-data", "profile", "delete", row["profile"])
-
-
-def report_error(ui: Terminal, error: VpnError) -> None:
-    heading = {2: "Check input", 3: "Permission denied", 4: "VPN busy"}.get(
-        error.exit_code, "Operation failed"
-    )
-    ui.message(heading, Text(one_line(error_text(str(error))), style="yellow"))
