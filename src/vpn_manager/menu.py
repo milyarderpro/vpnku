@@ -122,6 +122,15 @@ def _profile_observation(report: object, name: str) -> Report | None:
     return None
 
 
+def _same_profile_config(observation: Report, details: Report) -> bool:
+    identity = details.get("health_config_id")
+    return (
+        isinstance(identity, str)
+        and bool(identity)
+        and observation.get("health_config_id") == identity
+    )
+
+
 class Menu:
     def __init__(self, ui: Terminal, route: Route, admin: Admin, read_config: ReadConfig) -> None:
         self.ui, self.route, self.admin = ui, route, admin
@@ -200,21 +209,16 @@ class Menu:
             if not inspect and not row.get("menu_unverified"):
                 current = self.request("menu-data", "profile", "info", name)
                 displayed = measured if measured is not None else row
-                inspect = any(
-                    current.get(key) != displayed.get(key)
-                    for key in ("proxy_port", "replacement_pending")
-                ) or bool(
-                    details
-                    and any(current.get(key) != details.get(key) for key in ("endpoint", "key_id"))
-                )
+                inspect = not _same_profile_config(displayed, current)
             else:
                 inspect = True
             if inspect:
                 current = self.request("menu-data", "profile", "inspect", name)
                 measured = _profile_observation(current.pop("health", None), name)
-                if measured is None:
+                if measured is None or not _same_profile_config(measured, current):
                     raise VpnError("Profile status could not be verified. Refresh the dashboard.")
         except VpnError:
+            row.pop("health_config_id", None)
             row.update(
                 state="unverified",
                 menu_unverified=True,
@@ -255,6 +259,13 @@ class Menu:
             for row in rows:
                 if row["uniqueness"] == "verified":
                     row["uniqueness"] = "unknown"
+
+    def _profile_info(self, row: Report, main: Report | None) -> Report:
+        if main:
+            return self.request("menu-data", "main", "info", row["profile"])
+        details: Report = {}
+        self._update_profile(row, details)
+        return details
 
     def online_profiles(self) -> set[str]:
         return {
@@ -353,7 +364,7 @@ class Menu:
                 elif target == ":exclude":
                     exclusions(self.ui, self.request, self.change)
                 elif target == ":diagnostics":
-                    diagnostics(self.ui, self.request, self.report)
+                    diagnostics(self.ui, self.request, self.report, self._profile_info)
                 else:
                     selected = target
                     self.open_profile(target)
@@ -393,11 +404,7 @@ class Menu:
         ):
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
-            config = {}
-            if main:
-                config = self.request("menu-data", "main", "info", name)
-            else:
-                self._update_profile(row, config)
+            config = self._profile_info(row, main)
             while not self.dirty:
                 action = self.profile_choice(row, config, main, selected)
                 if not action or action == "back":

@@ -153,7 +153,7 @@ def request(*args):
     return {"profiles": [{"profile": "demo", "proxy": "socks5://127.0.0.1:1084",
                           "proxy_unit": "active"}]}
 with ui.screen():
-    diagnostics(ui, request, {})
+    diagnostics(ui, request, {}, lambda row, main: {})
 print("DONE")
 """) as session:
             session.expect(b"View logs")

@@ -40,6 +40,7 @@ def child(count: int, events: str) -> None:
             address = f"192.0.2.{index}" if online else None
             return {
                 "profile": f"vpn{index:02d}",
+                "health_config_id": f"lab-profile-{index}",
                 "label": label if index == 1 else "Lab profile",
                 "state": "healthy" if online else "inactive",
                 "proxy_port": port,
@@ -82,6 +83,7 @@ def child(count: int, events: str) -> None:
                 }, 0
             metadata = {
                 "profile": "vpn01",
+                "health_config_id": "lab-profile-1",
                 "label": label,
                 "proxy_port": 1081,
                 "endpoint": "wg.example.org:51820",

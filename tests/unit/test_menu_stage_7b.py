@@ -269,7 +269,7 @@ class MenuStage7BTests(unittest.TestCase):
         route = Mock(return_value=(report, 1))
         menu = Menu(self.ui, route, Mock(), Mock())
         self.ui.choose.side_effect = ["health", "public", "duplicate", "back"]
-        diagnostics(self.ui, menu.request, report)
+        diagnostics(self.ui, menu.request, report, menu._profile_info)
         self.assertEqual(
             [call.args[0] for call in self.ui.page.call_args_list],
             ["VPN HEALTH", "PUBLIC IP", "DUPLICATE IPS"],
@@ -282,6 +282,7 @@ class MenuStage7BTests(unittest.TestCase):
 
     def test_diagnostics_dependencies_proxy_list_and_log_refresh(self):
         dashboard = demo_report()
+        profile_info = Mock(return_value={"reconnect_attempts": 0})
         self.request.side_effect = [
             {
                 "missing_packages": ["wireguard-tools"],
@@ -303,13 +304,16 @@ class MenuStage7BTests(unittest.TestCase):
             "logs",
             "vpnmain",
             "refresh",
+            "details",
             "back",
             "back",
         ]
-        diagnostics(self.ui, self.request, dashboard)
+        diagnostics(self.ui, self.request, dashboard, profile_info)
         self.assertEqual(
-            [call.args[0] for call in self.ui.page.call_args_list], ["DEPENDENCIES", "PROXY LIST"]
+            [call.args[0] for call in self.ui.page.call_args_list],
+            ["DEPENDENCIES", "PROXY LIST", "DETAILS · vpnmain"],
         )
+        profile_info.assert_called_once_with(dashboard["profiles"][2], dashboard["main_vpn"])
         self.assertIn(
             "Install missing packages with sudo apt install wireguard-tools",
             self.ui.page.call_args_list[0].args,

@@ -397,6 +397,8 @@ PYTHONPATH=src:tests:tests/unit python3 -B tests/benchmark_menu.py
 
 Uji menu memverifikasi bahwa perubahan gagal atau ambigu tidak diulang, cakupan pembacaan aman, kondisi dari sesi lain terlihat, hitungan online dan proxy mengikuti hasil terbaru, serta IP duplikat tetap dibandingkan terhadap snapshot profil lain. Uji PTY memeriksa Back dan Esc dengan kursor kembali ke profil yang sama. Pengukuran VPS yang masih diperlukan adalah waktu Enter di beranda sampai kursor menu profil biasa tampil, pada pembukaan pertama dan ulang dengan sekitar 10 profil aktif.
 
+Regresi review PR #21 mengubah endpoint dan kunci dari sesi lain dengan port tetap. Saat profil dibuka ulang, hanya profil itu diperiksa dan detail memakai IP dari hasil yang baru. Pembukaan ulang tanpa perubahan cukup membaca metadata. Hasil tanpa penanda konfigurasi yang cocok ditampilkan sebagai **Unverified**. Penanda dibuat di admin dan dipakai di menu. Kontrak CLI dan JSON publik tetap sama.
+
 ## Tahap 7B · Import, Private keys, Exclude dan Diagnostics
 
 - Tes menu dan admin memakai konfigurasi WireGuard simulasi, penyimpanan sementara dan hasil status tiruan. Tes mencakup key otomatis dan key tersimpan, batal sebelum Save, Save & Connect ketika koneksi gagal, benturan port dan identitas key, perlindungan referensi key, aplikasi yang belum didukung dan tujuan Direct yang bertumpang tindih.
