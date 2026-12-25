@@ -4,10 +4,10 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Codex Cloud
 
-- Codex Cloud sudah mengambil alih peran Technical Lead dan Project Manager dari lokal di `d2f572e`. Branch `codex/verify-public-release` memakai [PR #27](https://github.com/milyarderpro/vpnku/pull/27). Pada `d2f572e`, [verifikasi publik](https://github.com/milyarderpro/vpnku/actions/runs/51765612520) dan [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51765612610) lulus. Release candidate dilewati. Perubahan pengambilalihan hanya menyentuh HANDOVER.md.
+- Codex Cloud mengambil alih di `d2f572e`. Pemilik menyetujui merge [PR #27](https://github.com/milyarderpro/vpnku/pull/27) untuk menutup verifikasi pascarilis. Lanjutkan dari `origin/main` yang memuat PR ini. Pada `a548fe3`, [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51765782076) lulus dan [verifikasi publik](https://github.com/milyarderpro/vpnku/actions/runs/51765782073) lulus setelah satu percobaan ulang akibat HTTP 403. Release candidate dilewati.
 - **Rilis dan pemasangan VPS v1.1.0 selesai.** Pemilik menjalankan `vpn update`, SHA-256 OK, installer selesai dan `vpn --version` menampilkan VPN Manager v1.1.0. Ubuntu 24.04.5, WireGuard tersedia, Docker dan Tailscale aktif.
 - Hasil terbaru dari pemilik menunjukkan Main VPN verified, Protection active, Public Access Automatic. vpnmain, vpn01 dan vpn04 online, DNS OK, tanpa IP duplikat. vpn02 dan vpn03 offline. Belum ada keterangan apakah keduanya sengaja dimatikan. Jangan menyimpulkan penyebab atau menyalakan profil.
-- **Tersisa** · PR #27 menunggu izin khusus pemilik untuk merge. Cocokkan SHA dan CI sebelum merge. Jika sudah digabung, lanjut dari main. Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
+- **Tersisa** · Tidak perlu menerbitkan ulang, memasang ulang atau mengulang audit dan tes yang lulus. Login SSH baru pascapembaruan belum dilaporkan terpisah. Tunggu arahan pemilik untuk pekerjaan berikutnya. Pertahankan satu HANDOVER.md, perbarui dan push setiap progres penting. Jangan mengubah VPS atau menjalankan 1Browser.
 
 ## Posisi terakhir
 
@@ -22,7 +22,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 - Pemilik menyetujui merge dan publikasi. [PR #26](https://github.com/milyarderpro/vpnku/pull/26) masuk main di `eddaf9e`. [Rilis v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) terbit sebagai Latest pada 25 Desember 2026. Tag cocok dengan hasil merge. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51765029592) lulus.
 - ZIP terbit dari [kedua uji instalasi dan upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51763442435) di `89bac44`. Seluruh 65 berkas cocok dengan tag. SHA-256 `ecc05208c765ad079d78cca98a3d2e3cd980d4818651b328f8b10226425fa866`. Digest ZIP dan checksum pendamping cocok dengan metadata GitHub sebelum publikasi.
-- [Unduhan publik](https://github.com/milyarderpro/vpnku/actions/runs/51765217319) lulus di Ubuntu 24.04 tanpa login. Skrip Pages cocok dengan tag dan kedua aset cocok dengan digest. [PR #27](https://github.com/milyarderpro/vpnku/pull/27) mencatat bukti pascarilis dan menunggu persetujuan merge. Pemilik sudah memasang paket stabil di VPS.
+- [Unduhan publik](https://github.com/milyarderpro/vpnku/actions/runs/51765217319) lulus di Ubuntu 24.04 tanpa login. Skrip Pages cocok dengan tag dan kedua aset cocok dengan digest. [PR #27](https://github.com/milyarderpro/vpnku/pull/27) mencatat bukti pascarilis. Pemilik sudah memasang paket stabil di VPS.
 
 ## Pembagian kerja
 
