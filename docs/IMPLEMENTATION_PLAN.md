@@ -38,9 +38,11 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 
 **Change location dan Change private key**
 
-- [ ] **6. Gunakan pemilih dan validasi yang ada.** Perluas `change-location` dan `change-key` ke profil utama di admin serta Gum. Gunakan aturan key F17, pratinjau dan token yang sudah ada. Saat offline simpan tanpa menyambungkan. Saat online tolak konflik key aktif, perubahan lintas sesi, tujuan tidak valid dan konflik Exclude sebelum memutus tunnel lama.
-- [ ] **7. Ganti server secara aman.** Verifikasi DNS lokasi dan rute fisik ke alamat endpoint baru tanpa membuka trafik umum. Perbarui konfigurasi, endpoint tersimpan, key dan aturan terkait bersama-sama. Restart dan pergantian terencana tidak boleh dianggap Disconnect. Periksa IP host sesuai tunnel, DNS, jalur admin dan perlindungan. Jika gagal atau transaksi terputus, gunakan pemulihan independen untuk mengembalikan konfigurasi serta kebijakan lama. Jika server lama tidak tersedia, ikuti pilihan Kill Switch dan laporkan kondisi sebenarnya.
-- [ ] **8. Bukti 9B.** Uji ganti lokasi dan key saat offline dan online, key dari file atau tersimpan, konflik, endpoint hostname, kegagalan dan rollback. Pastikan Connect berikutnya memakai server terakhir yang berhasil. Dua proxy lain tetap aktif dengan port dan key yang sama. Tidak perlu menguji tiap negara.
+- [x] **6. Gunakan pemilih dan validasi yang ada.** Perluas `change-location` dan `change-key` ke profil utama di admin serta Gum. Gunakan aturan key F17, pratinjau dan token yang sudah ada. Saat offline simpan tanpa menyambungkan. Saat online tolak konflik key aktif, perubahan lintas sesi, tujuan tidak valid dan konflik Exclude sebelum memutus tunnel lama.
+- [x] **7. Ganti server secara aman.** Verifikasi DNS lokasi dan rute fisik ke alamat endpoint baru tanpa membuka trafik umum. Perbarui konfigurasi, endpoint tersimpan, key dan aturan terkait bersama-sama. Restart dan pergantian terencana tidak boleh dianggap Disconnect. Periksa IP host sesuai tunnel, DNS, jalur admin dan perlindungan. Jika gagal atau transaksi terputus, gunakan pemulihan independen untuk mengembalikan konfigurasi serta kebijakan lama. Jika server lama tidak tersedia, ikuti pilihan Kill Switch dan laporkan kondisi sebenarnya.
+- [x] **8. Bukti 9B.** Uji ganti lokasi dan key saat offline dan online, key dari file atau tersimpan, konflik, endpoint hostname, kegagalan dan rollback. Pastikan Connect berikutnya memakai server terakhir yang berhasil. Dua proxy lain tetap aktif dengan port dan key yang sama. Tidak perlu menguji tiap negara.
+
+[Bukti dan batas pengujian 9B](TESTING.md#tahap-9b--kendali-vpn-utama)
 
 - [ ] Review 9B. Pastikan Disconnect sengaja mengembalikan internet biasa, gangguan mengikuti Kill Switch dan dua proxy tetap mandiri.
 
