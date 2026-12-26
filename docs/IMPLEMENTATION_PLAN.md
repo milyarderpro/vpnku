@@ -45,7 +45,7 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 [Bukti dan batas pengujian 9B](TESTING.md#tahap-9b--kendali-vpn-utama)
 
 - [x] R1 review `97b9e3f` · Autostart menyimpan permintaan boot sebelum pemeriksaan key. Regresi membuktikan retry saat key bebas dengan Kill Switch On dan Off, Disconnect baru tetap menang, Autostart Off tetap offline, dan permintaan proxy profil tetangga tetap aktif. [Catatan R1](../HANDOVER.md#mulai-di-sini--rencana-v120)
-- [ ] Review 9B. Pastikan Disconnect sengaja mengembalikan internet biasa, gangguan mengikuti Kill Switch dan dua proxy tetap mandiri.
+- [x] Review 9B lulus pada `43ac1e8`. Disconnect manual mengembalikan internet biasa, gangguan mengikuti Kill Switch dan dua proxy tetap mandiri. R1 ditutup. Lanjut 9C.
 
 ### 9C · Scheduled Reconnect
 
