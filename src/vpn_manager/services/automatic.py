@@ -1,17 +1,30 @@
-"""Per-profile boot intent and bounded recovery, serialized with manual changes."""
+"""Per-profile boot intent and recovery, serialized with manual changes."""
 
-import time
+import sys
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from math import ceil
+from time import monotonic, time
 from typing import Any
+from zlib import crc32
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import (
+    BusyError,
+    InvalidProfileError,
+    KeyConflictError,
+    ServiceStopError,
+    VpnError,
+)
+from vpn_manager.errors import ReconnectIssue as Issue
 from vpn_manager.linux import namespace, probes, socks, systemd
-from vpn_manager.services import connections, proxy, recovery
+from vpn_manager.services import connections, proxy, recovery, schedule
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
-DELAYS = (20, 40, 80, 120)
+DELAYS = (20, 40, 80, 120, 300)
+HANDSHAKE_FRESH_SECONDS = 180
+IPResult = tuple[str | None, Issue | None]
 
 
 @dataclass(frozen=True)
@@ -19,6 +32,24 @@ class Retry:
     mode: str
     attempts: int = 0
     due: int = 0
+    reason: str | None = None
+    blocked: bool = False
+    connected_at: int | None = None
+    scheduled_interval: int = 0
+    scheduled_since: int | None = None
+    scheduled_pending: bool = False
+    before_ip: str | None = None
+    after_ip: str | None = None
+
+    @property
+    def legacy_exhausted(self) -> bool:
+        return self.attempts >= 4 and self.reason is None
+
+
+@dataclass(frozen=True)
+class Observation:
+    issue: Issue | None = None
+    address: str | None = None
 
 
 def _timer(name: str) -> str:
@@ -32,8 +63,18 @@ def _state(name: str) -> Retry | None:
         return None
     try:
         state = Retry(**config.read_json(path))
-        if state.mode not in ("profile", "main", "down") or any(
-            type(value) is not int or value < 0 for value in (state.attempts, state.due)
+        if (
+            state.mode not in ("profile", "main", "down")
+            or any(type(value) is not int or value < 0 for value in (state.attempts, state.due))
+            or (state.reason is not None and not isinstance(state.reason, str))
+            or type(state.blocked) is not bool
+            or type(state.scheduled_interval) is not int
+            or state.scheduled_interval < 0
+            or any(
+                value is not None and (type(value) is not int or value < 0)
+                for value in (state.connected_at, state.scheduled_since)
+            )
+            or type(state.scheduled_pending) is not bool
         ):
             raise ValueError
     except (TypeError, ValueError):
@@ -55,6 +96,95 @@ def _setting(name: str) -> str | None:
     return mode
 
 
+def main_autostart(name: str) -> bool:
+    return _setting(name) == "main" and systemd.timer_enabled(_timer(name))
+
+
+def _deadline(state: Retry, seconds: int) -> int | None:
+    if seconds and state.scheduled_interval == seconds and state.scheduled_since is not None:
+        return state.scheduled_since + seconds
+    return None
+
+
+def _wall_time(deadline: int) -> str | None:
+    remaining = max(0, deadline - monotonic())
+    try:
+        return datetime.fromtimestamp(time() + remaining, UTC).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _recovering(state: Retry) -> bool:
+    return bool(state.due or state.attempts or state.blocked or state.scheduled_pending)
+
+
+def schedule_status(name: str) -> dict[str, Any]:
+    seconds = schedule.interval(name)
+    state = _state(name)
+    due = None
+    if not seconds:
+        status = "off"
+    elif state is None or state.mode == "down":
+        status = "paused"
+    elif _recovering(state):
+        status = "recovering"
+    else:
+        due = _deadline(state, seconds)
+        status = "scheduled" if due is not None else "waiting"
+    return {
+        "profile": name,
+        **_recovery_status(state),
+        "scheduled_reconnect": {
+            "interval_seconds": seconds,
+            "status": status,
+            "next_at": _wall_time(due) if due is not None else None,
+            "before_ip": state.before_ip if state else None,
+            "after_ip": state.after_ip if state else None,
+        },
+    }
+
+
+def configure_schedule(name: str, setting: str) -> dict[str, Any]:
+    if setting == "status":
+        return schedule_status(name)
+    seconds = schedule.parse(setting)
+    state = _state(name)
+    previous = schedule.interval(name) if seconds else 0
+    if seconds and previous == seconds:
+        return schedule_status(name)
+    if seconds:
+        # A timer reading a new interval with an old runtime record starts a fresh countdown.
+        schedule.save(name, seconds)
+    if state and state.mode != "down":
+        since = None
+        due = _deadline(state, previous)
+        now = ceil(monotonic())
+        if seconds and not _recovering(state):
+            since = state.scheduled_since if previous else state.connected_at
+            if since is None or (due is not None and due <= now) or since + seconds <= now:
+                since = now
+        _save(name, replace(state, scheduled_interval=seconds, scheduled_since=since))
+    if not seconds:
+        schedule.save(name, 0)
+    report = schedule_status(name)
+    return {**report, "warning": schedule.WARNING} if seconds else report
+
+
+def record_connection(name: str) -> None:
+    seconds = schedule.interval(name)
+    if (state := _state(name)) and state.mode != "down":
+        now = ceil(monotonic())
+        _save(
+            name,
+            replace(
+                state,
+                connected_at=now,
+                scheduled_interval=seconds,
+                scheduled_since=now if seconds else None,
+            ),
+        )
+
+
 def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
     name = profile.name
     path = config.STATE_DIR / (resource_name(name) + ".autostart")
@@ -65,22 +195,30 @@ def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
     elif action == "on":
         systemd.configure_timer("enable", _timer(name))
         config.write_json(path, mode)
-    state = _state(name)
     setting = _setting(name)
     return {
         "profile": name,
         "autostart": setting,
         "autostart_armed": bool(setting and systemd.timer_enabled(_timer(name))),
-        "reconnect": (
-            "idle"
-            if state is None or state.mode == "down"
-            else "exhausted"
-            if state.attempts >= len(DELAYS)
-            else "waiting"
-            if state.due
-            else "monitoring"
-        ),
+        **_recovery_status(_state(name)),
+    }
+
+
+def _recovery_status(state: Retry | None) -> dict[str, Any]:
+    status, next_retry = "idle", None
+    if state and state.mode != "down":
+        if state.blocked:
+            status = "blocked"
+        elif state.due:
+            status = "waiting"
+            next_retry = _wall_time(state.due)
+        else:
+            status = "monitoring"
+    return {
+        "reconnect": status,
         "reconnect_attempts": state.attempts if state else 0,
+        "reconnect_next_retry": next_retry,
+        "reconnect_reason": state.reason if state else None,
     }
 
 
@@ -93,55 +231,221 @@ def pause(name: str) -> None:
     _save(name, Retry("down"))
 
 
-def _healthy(profile: Profile) -> bool:
-    name = resource_name(profile.name)
-    if not (
-        systemd.service_state(connections.network_unit(profile.name)) == "active"
-        and namespace.link_is_up(name)
-        and probes.route_guard_present(name)
+def restore_intent(name: str, state: Retry | None) -> None:
+    if state is None:
+        (config.RUNTIME_DIR / (resource_name(name) + ".retry.json")).unlink(missing_ok=True)
+    else:
+        _save(name, state)
+
+
+def recent_handshake(handshake: int | None) -> bool:
+    return handshake is not None and 0 <= time() - handshake < HANDSHAKE_FRESH_SECONDS
+
+
+def _proxy_health(profile: Profile, address: str) -> Observation:
+    if proxy.requested(profile.name) and (
+        profile.port is None
+        or any(systemd.service_state(unit) != "active" for unit in proxy.proxy_units(profile.name))
+        or not socks.socks_responds(profile.port)
     ):
-        return False
-    if proxy.requested(profile.name):
-        port = profile.port
-        if port is None or not socks.socks_responds(port):
-            return False
-    return probes.lookup_probe_host(name) is not None
+        return Observation(Issue.PROXY)
+    return Observation(address=address)
 
 
-def _reconnect(profile: Profile) -> None:
+def _observe_profile(profile: Profile) -> Observation:
+    name = resource_name(profile.name)
+    if systemd.service_state(connections.network_unit(profile.name)) != "active":
+        return Observation(Issue.TUNNEL)
+    if not namespace.link_is_up(name):
+        return Observation(Issue.LINK)
+    if not probes.route_guard_present(name):
+        return Observation(Issue.ROUTE)
+    address = probes.lookup_probe_host(name)
+    if not address:
+        handshake = probes.last_handshake(name)
+        # A recent WireGuard handshake distinguishes DNS trouble from a dead peer
+        # even while the interface is administratively up.
+        return Observation(Issue.DNS if recent_handshake(handshake) else Issue.PEER)
+    return _proxy_health(profile, address)
+
+
+def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Observation:
+    if issue == Issue.DNS:
+        return Observation(issue)
     name = profile.name
     connections.check_key_available(profile)
-    # Stop both service layers while keeping the proxy request, including if startup fails.
-    systemd.change_services("stop", *proxy.proxy_units(name), connections.network_unit(name))
-    connections.start(profile, start_proxy=proxy.requested(name))
+    units = proxy.proxy_units(name)
+    if issue == Issue.PROXY:
+        systemd.stop_for_recovery(*units)
+        if proxy.requested(name):
+            proxy.start(profile)
+        return _observe_profile(profile)
+
+    systemd.stop_for_recovery(*units, connections.network_unit(name))
+    resource = resource_name(name)
+    if namespace.resources_present(resource):
+        namespace.remove_namespace(resource)
+        if namespace.namespace_exists(resource):
+            raise ServiceStopError(Issue.STOP)
+    connections.start(profile, start_proxy=False, rotate_endpoint=rotate_endpoint)
+    if proxy.requested(name):
+        try:
+            # Proxy startup checks the link and route guard independently of DNS.
+            proxy.start(profile)
+        except VpnError:
+            return Observation(Issue.PROXY)
+    return _observe_profile(profile)
+
+
+def _verify_profile_ip(profile: Profile, address: str) -> IPResult:
+    tunnel = probes.public_ip(namespace=resource_name(profile.name), address=address)
+    if not tunnel:
+        return None, Issue.IP
+    if proxy.requested(profile.name):
+        through_proxy = probes.public_ip(port=profile.port)
+        if not through_proxy:
+            return None, Issue.IP
+        if through_proxy != tunnel:
+            return None, Issue.IP_MISMATCH
+    return tunnel, None
+
+
+def _restart_profile(profile: Profile) -> IPResult:
+    observation = _reconnect(profile, Issue.LINK, rotate_endpoint=False)
+    if observation.address:
+        return _verify_profile_ip(profile, observation.address)
+    return None, observation.issue or Issue.START
+
+
+def _log(issue: Issue) -> None:
+    print(f"Reconnect — {issue}", file=sys.stderr)
+
+
+def _block(name: str, state: Retry, issue: Issue, *, detail: str | None = None) -> None:
+    blocked = replace(state, due=0, reason=detail or issue, blocked=True)
+    if blocked != state:
+        _save(name, blocked)
+        _log(issue)
+
+
+def _schedule(name: str, state: Retry, attempts: int, issue: Issue, now: int) -> None:
+    delay = DELAYS[min(attempts, len(DELAYS) - 1)]
+    if attempts == len(DELAYS) - 1 or state.legacy_exhausted:
+        # Spread the first long retry across timer ticks. Later attempts keep
+        # the resulting phase and use the same 300-second minimum.
+        delay += crc32(name.encode("ascii")) % 60
+    _save(name, replace(state, attempts=attempts, due=now + delay, reason=issue, blocked=False))
+    _log(issue)
+
+
+def _finish(name: str, state: Retry, result: IPResult, seconds: int) -> None:
+    address, problem = result
+    now = ceil(monotonic())
+    _save(
+        name,
+        replace(
+            state,
+            attempts=0,
+            due=0,
+            blocked=False,
+            reason=problem,
+            connected_at=now,
+            scheduled_interval=seconds,
+            scheduled_since=now if seconds else None,
+            after_ip=address if state.scheduled_pending else state.after_ip,
+            scheduled_pending=False,
+        ),
+    )
+    if problem:
+        _log(problem)
+
+
+def _run_scheduled(
+    name: str,
+    state: Retry,
+    before: str | None,
+    restart: Callable[[], IPResult],
+    seconds: int,
+) -> None:
+    pending = replace(state, scheduled_pending=True, before_ip=before, after_ip=None)
+    _save(name, pending)
+    try:
+        after, issue = restart()
+    except KeyConflictError as error:
+        _block(name, pending, Issue.KEY, detail=str(error))
+        return
+    except InvalidProfileError:
+        _block(name, pending, Issue.CONFIG)
+        return
+    except BusyError:
+        _save(name, state)
+        raise
+    except ServiceStopError:
+        after, issue = None, Issue.STOP
+    except (OSError, VpnError):
+        after, issue = None, Issue.START
+    if issue in (None, Issue.IP, Issue.IP_MISMATCH):
+        _finish(name, pending, (after, issue), seconds)
+    else:
+        _schedule(name, pending, 0, issue, ceil(monotonic()))
 
 
 def _check(
     name: str,
     state: Retry,
-    healthy: bool,
-    reconnect: Callable[[], None],
+    observation: Observation,
+    reconnect: Callable[[Issue], Observation],
+    verify_ip: Callable[[str], IPResult],
     *,
     immediate: bool = False,
+    restart: Callable[[], IPResult] | None = None,
 ) -> None:
-    if healthy:
-        if state.attempts or state.due:
-            _save(name, Retry(state.mode))
+    seconds = schedule.interval(name)
+    if observation.address:
+        if _recovering(state) or immediate:
+            result = (
+                verify_ip(observation.address)
+                if state.attempts or state.scheduled_pending
+                else (None, None)
+            )
+            _finish(name, state, result, seconds)
+        elif seconds and restart is not None:
+            due = _deadline(state, seconds)
+            if due is None:
+                record_connection(name)
+            elif due <= monotonic():
+                before, _ = verify_ip(observation.address)
+                _run_scheduled(name, state, before, restart, seconds)
         return
-    if state.attempts >= len(DELAYS):
+    issue = observation.issue or Issue.TUNNEL
+    now = int(monotonic())
+    if state.legacy_exhausted or (not state.due and not immediate and not state.blocked):
+        _schedule(name, state, state.attempts, issue, ceil(monotonic()))
         return
-    now = int(time.monotonic())
-    if not state.due and not immediate:
-        _save(name, Retry(state.mode, due=now + DELAYS[0]))
-    elif state.due <= now:
-        attempts = state.attempts + 1
-        delay = DELAYS[min(attempts, len(DELAYS) - 1)]
-        _save(name, Retry(state.mode, attempts, now + delay))
-        reconnect()
+    if state.due > now:
+        return
+    try:
+        result = reconnect(issue)
+    except KeyConflictError as error:
+        _block(name, state, Issue.KEY, detail=str(error))
+        return
+    except InvalidProfileError:
+        _block(name, state, Issue.CONFIG)
+        return
+    except BusyError:
+        raise
+    except ServiceStopError:
+        result = Observation(Issue.STOP)
+    except (OSError, VpnError):
+        result = Observation(Issue.PROXY if issue == Issue.PROXY else Issue.START)
+    if result.address:
+        _finish(name, state, verify_ip(result.address), seconds)
+    else:
+        _schedule(name, state, state.attempts + 1, result.issue or issue, ceil(monotonic()))
 
 
 def _needs_update(name: str) -> bool:
-    """Check steady-state health without excluding other readers."""
+    """Observe under a shared lock, acquiring the write lock only for an update."""
     from vpn_manager.services import main_vpn
 
     state = _state(name)
@@ -149,23 +453,41 @@ def _needs_update(name: str) -> bool:
         return _setting(name) is not None
     if state.mode == "down":
         return False
-    if state.due or state.attempts:
-        return True
     main = main_vpn.current()
     if (state.mode == "main") != bool(main and main.profile == name):
         return False
-    profile = ProfileStore().get(name)
-    if profile.replacement_pending:
+    if main and state.mode == "main" and not main.desired_up:
         return False
+    if state.legacy_exhausted or state.blocked or 0 < state.due <= int(monotonic()):
+        return True
+    try:
+        profile = ProfileStore().get(name)
+    except VpnError:
+        return True
+    if profile.replacement_pending:
+        return True
     if state.mode == "profile":
-        return not _healthy(profile)
-    with recovery.preview_guard() as pending:
-        if pending:
-            raise BusyError("Recovery pending. Retry the health check later.")
-        current = main_vpn.current()
-        if current is None or current.profile != name:
-            return False
-        return not main_vpn.automatic_health(current)[1]
+        observation = _observe_profile(profile)
+    else:
+        with recovery.preview_guard() as pending:
+            if pending:
+                raise BusyError("Recovery pending. Retry the health check later.")
+            current = main_vpn.current()
+            if current is None or current.profile != name:
+                return False
+            observation = main_vpn.automatic_health(current)
+            if (
+                not current.kill_switch
+                and not current.guard.passthrough
+                and observation.issue in (Issue.LINK, Issue.PEER)
+            ):
+                # The retry deadline delays connects, not restoration of the requested underlay.
+                return True
+    if observation.address:
+        seconds = schedule.interval(name)
+        due = _deadline(state, seconds)
+        return _recovering(state) or bool(seconds and (due is None or due <= monotonic()))
+    return not state.due
 
 
 def tick(name: str) -> None:
@@ -176,8 +498,7 @@ def tick(name: str) -> None:
         if not _needs_update(name):
             return
 
-    # A manual action may have won the gap. Re-read intent, role, profile and
-    # health under the exclusive lock before writing retry state or reconnecting.
+    # Re-read intent, role, profile and health after the gap between locks.
     with config.change_lock(config.LOCK_FILE):
         state = _state(name)
         boot = state is None
@@ -187,30 +508,59 @@ def tick(name: str) -> None:
         main = main_vpn.current()
         if (mode == "main") != bool(main and main.profile == name):
             return
-        profile = ProfileStore().get(name)
-        if profile.replacement_pending:
-            return
         state = state or Retry(mode)
+        try:
+            profile = ProfileStore().get(name)
+        except VpnError:
+            _block(name, state, Issue.CONFIG)
+            return
+        if profile.replacement_pending:
+            _block(name, state, Issue.RECOVERY)
+            return
         if mode == "main":
             with recovery.main_operation():
                 main = main_vpn.require()
-                if main.profile != name:
+                if main.profile != name or (not boot and not main.desired_up):
                     return
-                link, healthy = main_vpn.automatic_health(main)
+                if not main.desired_up:
+                    # Keep this boot's request even if a key conflict prevents reconnect.
+                    main = replace(main, desired_up=True)
+                    main_vpn.save(main)
+
+                def reconnect_main(issue: Issue) -> Observation:
+                    if issue == Issue.DNS:
+                        return Observation(issue)
+                    main_vpn.reconnect(main, profile)
+                    updated = main_vpn.require()
+                    result = main_vpn.automatic_health(updated)
+                    if main.guard.passthrough:
+                        main_vpn.fallback(updated, result.issue, retry=True)
+                    return result
+
+                observation = main_vpn.automatic_health(main)
+                main = main_vpn.fallback(main, observation.issue)
                 _check(
                     name,
                     state,
-                    healthy,
-                    lambda: main_vpn.reconnect(main, profile),
-                    immediate=boot or not link,
+                    observation,
+                    reconnect_main,
+                    main_vpn.verify_reconnect_ip,
+                    immediate=boot or observation.issue == Issue.LINK,
+                    restart=lambda: main_vpn.scheduled_restart(main, profile),
                 )
         else:
-            if boot and profile.port is not None:
-                proxy.record_request(profile)
-            _check(
-                name,
-                state,
-                not boot and _healthy(profile),
-                lambda: _reconnect(profile),
-                immediate=boot,
-            )
+            with recovery.main_operation():
+                if boot and profile.port is not None:
+                    proxy.record_request(profile)
+                restart = (
+                    (lambda: _restart_profile(profile)) if connections.requested(name) else None
+                )
+                _check(
+                    name,
+                    state,
+                    Observation(Issue.TUNNEL) if boot else _observe_profile(profile),
+                    lambda issue: _reconnect(profile, issue, rotate_endpoint=not boot),
+                    lambda address: _verify_profile_ip(profile, address),
+                    immediate=boot,
+                    restart=restart,
+                )

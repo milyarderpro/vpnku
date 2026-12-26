@@ -134,7 +134,15 @@ def _query_public_ip(prefix: list[str], options: list[str]) -> str | None:
 
 
 def last_handshake(name: str) -> int | None:
-    output = _read(["ip", "netns", "exec", name, "wg", "show", name, "latest-handshakes"])
+    return _handshake(["ip", "netns", "exec", name], name)
+
+
+def main_last_handshake(device: str) -> int | None:
+    return _handshake([], device)
+
+
+def _handshake(prefix: list[str], device: str) -> int | None:
+    output = _read([*prefix, "wg", "show", device, "latest-handshakes"])
     if output:
         fields = output.split()
         if len(fields) == 2 and fields[1].isdigit():

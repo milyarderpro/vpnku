@@ -1,6 +1,16 @@
 # Roadmap MVP VPN Manager di VPS Ubuntu XFCE
 
-**Status VPS** · Pemilik berhasil memasang [v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) melalui `vpn update`. SHA-256 dan versi terverifikasi. VPN utama terlindungi, Automatic, 3/5 online tanpa duplikat. vpn02 dan vpn03 offline.
+## Rilis v1.2.0
+
+[Rencana Tahap 9](IMPLEMENTATION_PLAN.md#tahap-9--v120) · Satu pembaruan VPS setelah 9A, 9B dan 9C selesai, direview dan dirilis. Versi stabil sekarang v1.1.1. Pemilik mengonfirmasi update v1.1.1 tanpa merinci perangkat.
+
+- [ ] Setelah izin pemasangan, catat versi, status profil dan akses cadangan. Pemilik memperbarui sekali melalui akun admin dan memeriksa versi, DNS, IP, SOCKS5 serta login admin baru.
+- [ ] Pemilik memeriksa internet biasa → Connect → ganti lokasi → Disconnect kembali ke IP asli. Pastikan proxy tetangga tetap berjalan dan jadwal bawaan Off.
+- [ ] Catat hasil di handover. Pakai bukti lab untuk gangguan, rollback, interval panjang dan boot. Tidak perlu memutus koneksi untuk simulasi gangguan atau mengulang 1Browser.
+
+## Riwayat pemasangan
+
+**v1.1.0** · Pemilik berhasil memasang [v1.1.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.0) melalui `vpn update`. SHA-256 dan versi terverifikasi. VPN utama terlindungi, Automatic, 3/5 online tanpa duplikat. vpn02 dan vpn03 offline.
 
 **Riwayat 8C** · Pemilik memasang [Tahap 8C.1–3](https://github.com/milyarderpro/vpnku/commit/56009484f6cb79baa944018b62b16c43e1649b9c) dari folder proyek melalui akun admin.
 

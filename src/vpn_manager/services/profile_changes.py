@@ -9,7 +9,7 @@ from typing import Any
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError
 from vpn_manager.linux.wireguard import format_endpoint
-from vpn_manager.services import connections
+from vpn_manager.services import connections, main_vpn
 from vpn_manager.services.private_keys import PrivateKey
 from vpn_manager.services.profiles import Profile, ProfileStore, validate_label
 from vpn_manager.wg_config import WireGuardConfig, parse_wireguard
@@ -55,6 +55,7 @@ def _confirmation_token(
     before: WireGuardConfig,
     after: WireGuardConfig,
     state: connections.ReplacementState,
+    main: tuple[main_vpn.MainVPN, main_vpn.MainVPN] | None = None,
 ) -> str:
     # Authenticate the complete state with a separate server-side secret. Only the tag leaves admin.
     payload = {
@@ -62,6 +63,7 @@ def _confirmation_token(
         "before": _effective_settings(before),
         "after": _effective_settings(after),
         "services": asdict(state),
+        "main": [asdict(item) for item in main] if main else None,
     }
     data = json.dumps(payload, sort_keys=True).encode()
     return hmac.digest(config.profile_confirmation_key(), data, "sha256").hex()[:16]
@@ -78,6 +80,7 @@ def change(
     label: str | None = None,
     dry_run: bool,
     confirmation: str | None = None,
+    main: main_vpn.MainVPN | None = None,
 ) -> dict[str, Any]:
     """Build the same candidate and preflight for both preview and apply under the change lock."""
     current, _ = store.keys.prepare(
@@ -105,7 +108,13 @@ def change(
         key_id=key.public_key,
         label=previous.label if label is None else validate_label(label),
     )
-    state = connections.prepare_replacement(store, candidate)
+    if main:
+        updated_main = main_vpn.prepare_change(main, previous, candidate, store)
+        active = main_vpn.main_guard.index(main.token) is not None
+        state = connections.ReplacementState("active" if active else "inactive", None, False)
+    else:
+        updated_main = None
+        state = connections.prepare_replacement(store, candidate)
     changed = previous.wireguard != candidate.wireguard or previous.label != candidate.label
     report = {
         **previous.public(),
@@ -117,7 +126,13 @@ def change(
         "proxy_active": state.proxy_active,
     }
     if dry_run or confirmation is not None:
-        token = _confirmation_token(report, previous.wireguard, candidate.wireguard, state)
+        token = _confirmation_token(
+            report,
+            previous.wireguard,
+            candidate.wireguard,
+            state,
+            (main, updated_main) if main and updated_main else None,
+        )
         if dry_run:
             return {**report, "dry_run": True, "confirmation": token}
         if not hmac.compare_digest(confirmation, token):
@@ -125,5 +140,11 @@ def change(
     if report["reconnect"] and confirmation is None:
         raise InputError("Preview the change and confirm it before reconnecting.")
     if changed:
+        if main and updated_main:
+            return {
+                **report,
+                **main_vpn.replace_profile(store, previous, candidate, main, updated_main),
+                "dry_run": False,
+            }
         candidate = connections.replace_profile(store, previous, candidate, state, verify)
     return {**report, **candidate.public(), "dry_run": False}

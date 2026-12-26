@@ -11,7 +11,7 @@ Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih 
 Contoh berikut diambil dari Gum v0.17.0 pada pseudo-terminal Cloud dengan data VPN simulasi.
 
 ```text
-VPN MANAGER v1.1.0   ·   Full check 17:41
+VPN MANAGER v1.2.0   ·   Full check 17:41
 Main VPN  Online        Protection  Active
 Main IP   203.0.113.21  DNS         OK
 Profiles  2/3 online    SOCKS5      1 active
@@ -267,30 +267,81 @@ Status **Enabled** dan **Disabled** menunjukkan aturan tersimpan. Gunakan [batas
 
 Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save** dan **Restore** memakai tenggat aktual. Periksa koneksi yang terdampak sebelum Save. Pilih Restore untuk mengembalikan aturan sebelumnya. Esc atau terminal terputus membiarkan timer pemulihan berjalan. Menu meneruskan ID transaksi secara otomatis. [Panduan pemeriksaan Direct](QUICK_START.md#7-direct-di-vm-uji)
 
+## Reconnect v1.2.0
+
+Pada halaman profil biasa atau **Main VPN**, lihat baris **Reconnect**. Saat pemulihan berjalan, halaman itu menampilkan jumlah percobaan, waktu lokal untuk **Next retry**, dan alasan terakhir. Informasi yang sama tersedia melalui `vpn autostart PROFIL status`. Log biasa dan log di menu memakai tanggal dan jam lokal.
+
+```text
+Reconnect     Waiting
+Attempts      5
+Next retry    2026-12-26 08:36:00
+Retry reason  SOCKS5 unavailable
+```
+
+Pemulihan berjalan selama koneksi masih diminta. **Disconnect** menghentikannya dan **Stop proxy** mempertahankan SOCKS5 dalam keadaan mati. **Blocked** menunjukkan masalah yang perlu selesai sebelum percobaan pemulihan berikutnya, seperti key yang sedang dipakai profil lain.
+
+Pilih profil biasa atau **Main VPN**, lalu buka **Reconnect** untuk melihat atau mengatur jadwal.
+
+```text
+RECONNECT · vpn01
+Auto reconnect       Monitoring
+Interval             Every 6 hours
+Status               Scheduled
+Next reconnect       2026-12-26 18:30:00
+IP before            192.0.2.10
+IP after             192.0.2.11
+
+› Scheduled reconnect
+  Back
+```
+
+Pilih **Off** (bawaan), **30 minutes**, **1 hour**, **3 hours**, **6 hours**, **12 hours**, **24 hours** atau **Custom interval**. Untuk Custom, pilih menit atau jam dan masukkan bilangan bulat positif. Baca peringatan putus sesi sebelum memilih **Save**. Perubahan hanya berlaku pada profil yang dipilih. Esc membatalkan perubahan.
+
+- Saat pemulihan aktif, **Next retry** menampilkan waktu percobaan 9A bila tersedia. Jadwal dihitung kembali setelah koneksi pulih. **Disconnect** menjeda jadwal hingga profil tersambung kembali.
+- Waktu ditampilkan dalam zona lokal. IP sebelum dan sesudah ditampilkan saat terverifikasi. Satu tanda pisah berarti IP belum diketahui. IP yang sama tetap berhasil.
+- Interval tersimpan setelah reboot. Pengaturan Autostart tetap berlaku secara terpisah. [Aturan reconnect](PRD.md#f12--reconnect-v120)
+
 ## Main VPN
+
+Setelah profil utama disetel, buka dari baris pertama. Pilih aksi langsung dan tampilkan hasil pada halaman yang sama. Fokus kembali ke View details agar Enter berulang aman.
+
+| Pilihan | Hasil |
+|---|---|
+| Connect | Gunakan lokasi dan key terakhir. Tampilkan IP VPN dan DNS setelah terverifikasi. |
+| Disconnect · use original IP | Kembali ke internet biasa. Tampilkan Offline dan Default network. Tersedia juga saat gangguan memblokir internet. |
+| Restart | Sambungkan ulang ke server yang sama. Tampilkan IP hasil pemeriksaan. |
+| Change location | Pilih file → tinjau lokasi dan key → Apply saat offline atau Apply & reconnect saat online. |
+| Change private key | Pilih key tersimpan atau tambahkan key melalui alur yang ada. Lokasi tetap. |
+| Kill Switch · On / Off | Berlaku untuk gangguan. Jelaskan bahwa Off mengizinkan IP asli ketika VPN putus. |
+
+Public Access, Autostart, View details, View logs dan Back tetap tersedia. Saat perlindungan benar-benar memblokir trafik, tampilkan **Internet blocked by the kill switch**. Saat jaringan bawaan dipakai, tampilkan **Default network** meskipun Kill Switch disetel On untuk gangguan berikutnya. Jangan menampilkan IP lama sebagai hasil baru. Jika perlu konfirmasi pemulihan, gunakan Save dan Restore dengan tenggat aktual.
 
 ```text
 MAIN VPN · vpnmain · US NYC  ·  Online
 Connection     Verified
 Protection     Active
+Kill Switch    On
 Public Access  Automatic
 Public IP      203.0.113.21
 DNS            OK
 Autostart      Enabled
 Reconnect      Monitoring
 ↑↓ Move   Enter Select   Esc Back
-› Disconnect
+› View details
+  Disconnect · use original IP
   Restart
+  Change location
+  Change private key
+  Kill Switch
   Public Access
   Autostart
-  View details
   View logs
   Back
 ```
 
-Status koneksi dan perlindungan ditampilkan terpisah. Saat VPN utama turun dan perlindungan terverifikasi aktif, menu menampilkan **Offline** dan **Internet blocked by the kill switch**. **Connect** muncul saat link turun. Periksa dampak di layar konfirmasi sebelum Connect, Disconnect atau Restart. Log menampilkan kejadian tersaring dari unit boot, LAN dan reconnect.
+Saat VPN utama turun, pilih **Connect** untuk memakai lokasi terakhir atau **Disconnect · use original IP** untuk membatalkan pemulihan dan kembali ke jaringan bawaan. Kill Switch tetap tersimpan untuk gangguan berikutnya. Ubah ke **Off** hanya setelah membaca dampak penggunaan IP asli. Penggantian lokasi dan key memakai pratinjau yang sama dengan profil tambahan. Log menampilkan kejadian tersaring dari unit boot, LAN dan reconnect.
 
-Jika VPN utama belum disetel, **Preview Main VPN** tersedia untuk profil yang memenuhi syarat. Aktivasi awal, penggantian profil atau key utama, pelepasan kill switch dan pemulihan darurat tetap tersedia lewat [CLI](QUICK_START.md).
+Jika VPN utama belum disetel, **Preview Main VPN** tersedia untuk profil yang memenuhi syarat. Gunakan CLI untuk aktivasi awal, pelepasan konfigurasi utama dan pemulihan darurat. [Panduan CLI](QUICK_START.md#kendali-vpn-utama)
 
 ### Public Access
 

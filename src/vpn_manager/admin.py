@@ -45,6 +45,8 @@ CHANGE_ACTIONS = {
     "proxy-start",
     "proxy-stop",
     "autostart",
+    "schedule",
+    "kill-switch",
 } | PROFILE_CHANGES
 
 RECOVERY_ACTIONS = {"confirm", "rollback", "recovery"}
@@ -86,7 +88,7 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         options.label = command[3]
     else:
         options = parse_arguments(command)
-    shared = {"info", "logs", "up", "down", "restart", "autostart"}
+    shared = {"info", "logs", "up", "down", "restart", "autostart", "schedule"}
     if (
         role == "access"
         and options.command == "public-access"
@@ -129,6 +131,8 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
     ):
         pass
     elif role in {"main", "profile"} and options.command in shared:  # noqa: SIM114
+        pass
+    elif role == "main" and options.command in PROFILE_CHANGES | {"kill-switch"}:  # noqa: SIM114
         pass
     elif role == "profile" and (
         options.command in {"delete", "label"} | PROFILE_CHANGES
@@ -208,7 +212,8 @@ def _read_action(
             fields = ("profile", "protection", "link_up")
             if any((main or {}).get(key) != (latest or {}).get(key) for key in fields):
                 raise BusyError("VPN state changed. Retry the status check.")
-            safe = not latest or (latest["protection"] == "active" and latest["link_up"])
+            default = bool(latest and latest["protection"] == "default")
+            safe = not latest or default or (latest["protection"] == "active" and latest["link_up"])
             host = health.inspect_host(check_ip=requested and safe)
         if main:
             reports.append(_main_health(store.get(main["profile"]), main))
@@ -218,9 +223,11 @@ def _read_action(
         result = {**host, "profiles": reports}
         if main:
             result.update(
-                main_vpn=main, host_network="main_vpn", host_network_status=main["protection"]
+                main_vpn=main,
+                host_network="jaringan bawaan" if default else "main_vpn",
+                host_network_status=main["protection"],
             )
-            if requested:
+            if requested and not default:
                 if (
                     not check["public_ip"]
                     or not main["public_ip"]
@@ -299,7 +306,7 @@ def _main_health(profile: Profile, status: dict[str, Any]) -> dict[str, Any]:
         "state": state,
         "public_ip": status["public_ip"],
         "ready": verified,
-        "desired_up": status["link_up"],
+        "desired_up": status.get("desired_up", status["link_up"]),
         "tunnel_link": "up" if status["link_up"] else "down",
         "tunnel_unit": None,
         "proxy_unit": None,
@@ -378,11 +385,20 @@ def _change(
             if options.setting == "on" and profile.replacement_pending:
                 raise BusyError("Finish profile recovery before enabling autostart.")
             return automatic.configure(profile, options.setting, "main" if is_main else "profile")
+    if action == "schedule":
+        if options.setting == "status":
+            return automatic.schedule_status(profile.name)
+        with recovery.main_operation():
+            return automatic.configure_schedule(profile.name, options.setting)
     if is_main:
         if action in {"up", "down", "restart"}:
             return main_vpn.profile_action(action, profile)
-        if action != "label":
+        if action == "kill-switch":
+            return main_vpn.profile_action(action, profile, options.setting)
+        if action not in PROFILE_CHANGES | {"label"}:
             raise InputError("Release main VPN protection before changing this profile.")
+    elif action == "kill-switch":
+        raise InputError("Kill Switch settings apply to the main VPN.")
     if profile.replacement_pending:
         if action == "down":
             automatic.pause(profile.name)
@@ -392,44 +408,60 @@ def _change(
     if action == "label":
         return store.relabel(profile.name, options.label).public()
     if action == "replace":
-        return connections.replace_config(store, profile, data, _verify_replacement).public()
+        updated = connections.replace_config(store, profile, data, _verify_replacement)
+        if connections.requested(profile.name):
+            automatic.record_connection(profile.name)
+        return updated.public()
     if action in PROFILE_CHANGES:
         location = action == "change-location"
-        return profile_changes.change(
-            store,
-            profile,
-            _verify_replacement,
-            data=data if location else None,
-            saved_key=options.key,
-            key_source=options.key_source if location else None,
-            label=options.label if location else None,
-            dry_run=options.dry_run,
-            confirmation=options.confirm,
-        )
+        operation = recovery.preview_guard() if options.dry_run else recovery.main_operation()
+        with operation as pending:
+            if pending:
+                raise BusyError("Recovery pending. Confirm or roll back the transaction first.")
+            report = profile_changes.change(
+                store,
+                profile,
+                _verify_replacement,
+                data=data if location else None,
+                saved_key=options.key,
+                key_source=options.key_source if location else None,
+                label=options.label if location else None,
+                dry_run=options.dry_run,
+                confirmation=options.confirm,
+                main=main_vpn.require(main.token) if is_main else None,
+            )
+            if not options.dry_run and report["reconnect"] and not is_main:
+                automatic.record_connection(profile.name)
+            return report
     if action == "delete":
         automatic.pause(profile.name)
         connections.stop(profile.name)
         automatic.configure(profile, "off", "")
+        automatic.configure_schedule(profile.name, "off")
         store.delete(profile)
         return {"profile": profile.name, "message": "Profil dihapus."}
     if action == "proxy-add":
         updated = proxy.set_port(store, profile, options.port)
         return {**updated.public(), "proxy": proxy.url(updated)}
     if action in {"up", "restart"}:
-        connections.check_key_available(profile)
-        automatic.begin(profile, "profile")
-    if action == "up":
-        connections.start(profile, retain_proxy_request=True)
+        with recovery.main_operation():
+            connections.check_key_available(profile)
+            automatic.begin(profile, "profile")
+            if action == "up":
+                connections.start(profile, retain_proxy_request=True)
+            else:
+                connections.restart(profile, retain_proxy_request=True)
     elif action == "down":
         automatic.pause(profile.name)
         connections.stop(profile.name)
-    elif action == "restart":
-        connections.restart(profile, retain_proxy_request=True)
     elif action == "proxy-start":
         proxy.start(profile)
     elif action == "proxy-stop":
         proxy.stop(profile.name)
-    return _measure_profile_change(profile, role)
+    report = _measure_profile_change(profile, role)
+    if action in {"up", "restart"} and report.get("dns_check") == "passed":
+        automatic.record_connection(profile.name)
+    return report
 
 
 def _recovery_action(options: argparse.Namespace) -> dict[str, Any]:
@@ -465,7 +497,9 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
     )
     with config.change_lock(
         config.LOCK_FILE,
-        shared=preview or action in READ_ACTIONS,
+        shared=preview
+        or action in READ_ACTIONS
+        or (action == "schedule" and options.setting == "status"),
         create=not preview,
         wait_seconds=3 if wait else 0,
     ):
@@ -522,8 +556,9 @@ def _key_action(options: argparse.Namespace, store: ProfileStore) -> dict[str, A
             if names:
                 raise InputError("Private key is referenced by: " + ", ".join(names) + ".")
             # Persist any previous unlink before dropping the key a backup would reference.
-            config.sync_directory(store.directory)
-            store.keys.delete(key)
+            with recovery.main_operation():
+                config.sync_directory(store.directory)
+                store.keys.delete(key)
             return {"key": key.public(names), "message": "Private key deleted."}
         result = {"key": key.public(names)}
         if action == "rename":

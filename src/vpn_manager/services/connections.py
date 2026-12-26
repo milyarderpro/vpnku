@@ -5,7 +5,13 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import (
+    BusyError,
+    EndpointResolutionError,
+    InvalidProfileError,
+    KeyConflictError,
+    VpnError,
+)
 from vpn_manager.linux import main_guard, namespace, systemd, wireguard
 from vpn_manager.linux.commands import run
 from vpn_manager.services import proxy
@@ -33,7 +39,7 @@ def check_key_available(profile: Profile, *, main: bool = False) -> None:
     """Check live client identities, including a device left by incomplete recovery."""
     public_key = wireguard.client_public_key(profile.wireguard.private_key)
     if profile.key_id is not None and profile.key_id != public_key:
-        raise VpnError("Saved WireGuard private key does not match its public identity.")
+        raise InvalidProfileError("Saved WireGuard private key does not match its public identity.")
     identity = public_key.encode("ascii")
     command = ["wg", "show", "all", "public-key"]
     current_device = main_guard.DEVICE if main else resource_name(profile.name)
@@ -46,7 +52,7 @@ def check_key_available(profile: Profile, *, main: bool = False) -> None:
             from vpn_manager.services import main_vpn
 
             state = main_vpn.current()
-            raise BusyError(
+            raise KeyConflictError(
                 f"Private key is already active on {state.profile if state else 'the main VPN'}."
             )
         other = name.removeprefix(RESOURCE_PREFIX)
@@ -55,7 +61,7 @@ def check_key_available(profile: Profile, *, main: bool = False) -> None:
             and name.startswith(RESOURCE_PREFIX)
             and PROFILE_NAME.fullmatch(other)
         ):
-            raise BusyError(f"Private key is already active on {other}.")
+            raise KeyConflictError(f"Private key is already active on {other}.")
 
     for path in sorted(namespace.NETNS_DIR.glob(RESOURCE_PREFIX + "*")):
         other = path.name.removeprefix(RESOURCE_PREFIX)
@@ -65,7 +71,7 @@ def check_key_available(profile: Profile, *, main: bool = False) -> None:
         if result.returncode and path.exists():
             raise VpnError("Cannot verify WireGuard private key use in a profile namespace.")
         if path.name.encode("ascii") + b"\t" + identity in result.stdout.splitlines():
-            raise BusyError(f"Private key is already active on {other}.")
+            raise KeyConflictError(f"Private key is already active on {other}.")
 
 
 def _wanted_file(name: str) -> Path:
@@ -93,13 +99,14 @@ def start(
     *,
     start_proxy: bool = True,
     retain_proxy_request: bool = False,
+    rotate_endpoint: bool = False,
 ) -> None:
     name = profile.name
     unit = network_unit(name)
     was_active = systemd.service_state(unit) == "active"
     if profile.port is not None and start_proxy and retain_proxy_request:
         proxy.record_request(profile)
-    config.write_file(_wanted_file(name), "up\n")
+    config.write_file(_wanted_file(name), "reconnect\n" if rotate_endpoint else "up\n")
     systemd.change_services("start", unit)
     if profile.port is not None and start_proxy:
         try:
@@ -294,31 +301,41 @@ def replace_profile(
     return candidate
 
 
-def _profile_endpoint(profile: Profile) -> str:
+def _profile_endpoint(profile: Profile, *, rotate: bool = False) -> str:
     settings = profile.wireguard
     host, port = settings.endpoint_host, settings.endpoint_port
     cache = config.STATE_DIR / (resource_name(profile.name) + ".endpoint.json")
-    try:
-        endpoint = wireguard.resolve_endpoint(settings)
-    except VpnError as error:
-        if not cache.exists():
-            raise
+    previous = None
+    if cache.exists():
         try:
             record = config.read_json(cache)
-            if record["host"] != host or record["port"] != port:
-                raise ValueError
-            address = str(ip_address(record["address"]))
+            if record["host"] == host and record["port"] == port:
+                address = ip_address(record["address"])
+                if wireguard.usable_dns_address(address):
+                    previous = str(address)
         except (KeyError, TypeError, ValueError, VpnError):
-            raise error from None
-        return wireguard.format_endpoint(address, port)
-    address = endpoint.rsplit(":", 1)[0].strip("[]")
+            pass
+    try:
+        addresses = wireguard.endpoint_addresses(host)
+    except VpnError as error:
+        if previous is None:
+            raise EndpointResolutionError(str(error)) from None
+        return wireguard.format_endpoint(previous, port)
+    address = addresses[0]
+    if rotate and previous in addresses:
+        ordered = sorted(addresses)
+        address = ordered[(ordered.index(previous) + 1) % len(ordered)]
     if host != address:
         config.write_json(cache, {"host": host, "port": port, "address": address})
-    return endpoint
+    return wireguard.format_endpoint(address, port)
 
 
 def setup_network(profile: Profile) -> None:
     with config.change_lock(activation_lock()):
         check_key_available(profile)
-        endpoint = _profile_endpoint(profile)
+        try:
+            rotate = _wanted_file(profile.name).read_text() == "reconnect\n"
+        except FileNotFoundError:
+            rotate = False
+        endpoint = _profile_endpoint(profile, rotate=rotate)
         namespace.create_namespace(resource_name(profile.name), profile.wireguard, endpoint)

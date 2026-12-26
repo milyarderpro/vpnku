@@ -19,7 +19,7 @@ vpn doctor
 
 Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gunakan `vpn update` untuk mengambil rilis stabil. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
 
-Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Mulai v1.1.0, cek versi dengan `vpn --version`. [Catatan v1.1.0](RELEASE_NOTES_V1.1.0.md)
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.2.0](RELEASE_NOTES_V1.2.0.md)
 
 ### Membaca tampilan terminal
 
@@ -162,8 +162,8 @@ Pratinjau dan aktivasi memerlukan gateway default pada prefiks LAN privat yang
 terhubung langsung ke uplink. Jika VPN utama sudah terkonfigurasi, installer memeriksa
 layanan firewall dan mencocokkan gateway dengan prefiks LAN yang tersimpan untuk boot.
 Jika pengecekan gagal, installer mempertahankan instalasi lama. Pembaruan rule berlaku
-saat guard berikutnya dipasang kembali, misalnya lewat `vpn down vpnmain` lalu
-`vpn up vpnmain` di lab, atau saat boot.
+saat guard berikutnya dipasang kembali, misalnya lewat `vpn restart vpnmain` di lab
+atau saat boot dengan perlindungan aktif.
 
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 
@@ -208,18 +208,31 @@ Pemeriksaan baca-saja bisa dilakukan sekarang. Lakukan perubahan unit di lab dah
 
 Gunakan bagian ini hanya di VM Ubuntu terpisah yang disetujui. Siapkan console lokal, resolver stub systemd-resolved, dan unit pemulihan boot yang diaktifkan terpisah untuk VM itu. NetworkManager dan systemd-networkd harus menunggu guard berhasil. Jika gagal, unit tidak meminta mode darurat. Gunakan console lokal untuk memeriksa `systemctl status vpn-manager-recovery-boot.service` dan jurnalnya. Perbaiki penyebab kegagalan sebelum mencoba kembali. Pembaruan menambahkan dependensi kedua pengelola jaringan hanya bila guard sebelumnya sudah diaktifkan lewat `network-pre.target`.
 
-Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard tidak terverifikasi atau tunnel turun, pemeriksaan host dilewati dan dilaporkan gagal. Jika status utama berubah selama pemeriksaan atau waktu pemulihan tersisa kurang dari 30 detik, perintah bisa berhenti dengan kode 4 sebelum mengukur IP host. Jangan konfirmasi transaksi bila hasilnya belum cocok.
+Saat VPN utama aktif, `vpn status --host-ip` mengukur IPv4 host tanpa mengikat antarmuka, lalu membandingkannya dengan IPv4 tunnel. JSON `host_ip_check.state` berisi `verified` bila keduanya cocok, `mismatch` bila berbeda dan `failed` bila salah satu tidak terverifikasi. Dua hasil terakhir memberi kode keluar 1. IP host yang terukur tetap ditampilkan. Jika guard aktif dan tunnel turun, pemeriksaan host dilewati. Jika statusnya Default network, pemeriksaan mengukur IP bawaan. Jika status utama berubah selama pemeriksaan atau waktu pemulihan tersisa kurang dari 30 detik, perintah bisa berhenti dengan kode 4 sebelum mengukur IP host. Jangan konfirmasi transaksi bila hasilnya belum cocok.
 
 Pemeriksaan guard memerlukan `unshare --net` dari util-linux dan nftables. VPN Manager
 memeriksa tabel guard utama dan tabel DNS keluaran yang terpisah. Jika salah satu
 tabel hilang, aturannya berbeda, atau namespace pembanding gagal dibuat, perlindungan
-dilaporkan `unverified`. Gunakan `vpn down vpnmain` dari konsol untuk memasang kembali
-perlindungan dalam keadaan tunnel terputus, lalu periksa statusnya.
+dilaporkan `unverified`. Gunakan konsol untuk memeriksa perlindungan sebelum menyambungkan kembali.
 
 1. Siapkan konsol dan klien admin sebelum menjalankan `vpn main vpnmain --dry-run`. Jika `available`, jalankan `vpn main vpnmain --apply` dan simpan ID. Batas 180 detik mulai saat timer dipasang, sebelum perintah selesai.
 2. Pertahankan sesi admin awal. Segera jalankan `vpn status --host-ip --json`. Harapkan `main_vpn.protection=active`, `connection=verified`, `dns_check=passed` dan `host_ip_check.state=verified`. Dalam hasil yang sama, periksa `profiles` untuk kedua SOCKS5. Masing-masing harus `healthy`, `uniqueness=verified` dan `proxy_public_ip` cocok dengan `tunnel_public_ip` miliknya. Buka SSH baru tanpa multiplexing (`ssh -o ControlMaster=no -o ControlPath=none` dengan tujuan Tailscale) dan lakukan login XRDP baru melalui IP Tailscale dari Remmina. Jalankan `vpn confirm ID` hanya jika semua lulus dalam waktu yang tersisa. Jika gagal atau waktu mepet, gunakan `vpn rollback ID` dari konsol atau tunggu timer. Kalau ID hilang atau pemulihan perlu diulang, gunakan `vpn recovery emergency`. Periksa kembali akses, IP awal dan proxy. Pemulihan dapat menampilkan IP publik asli.
-3. Setelah konfirmasi, `vpn down vpnmain` memutus tunnel sambil tetap memblokir trafik internet umum. `vpn up vpnmain` menyambung kembali dengan alamat endpoint yang tersimpan.
-4. Untuk kembali ke jaringan bawaan setelah konfirmasi, jalankan `vpn recovery release --allow-direct` dari console lokal. IP publik asli dapat terlihat kembali.
+### Kendali VPN utama
+
+Mulai v1.2.0, **Disconnect · use original IP** pada Gum atau `vpn down vpnmain` mengembalikan internet bawaan, termasuk saat Kill Switch disetel On. Pilihan Kill Switch tetap tersimpan dan berlaku saat sambungan yang masih diminta mengalami gangguan. Untuk kembali memakai VPN, pilih **Connect** atau jalankan `vpn up vpnmain`.
+
+| Perintah | Hasil |
+|---|---|
+| `vpn down vpnmain` | Putus manual, kembali ke rute dan DNS bawaan, pakai IP asli, dan jeda retry. |
+| `vpn up vpnmain` | Sambungkan memakai lokasi dan key tersimpan. |
+| `vpn restart vpnmain` | Sambungkan ulang dengan perlindungan tetap berlaku selama pergantian. |
+| `vpn kill-switch vpnmain status` | Lihat pilihan Kill Switch dan jaringan yang sedang dipakai. |
+| `vpn kill-switch vpnmain off --allow-direct` | Izinkan IP asli saat VPN gagal. |
+| `vpn kill-switch vpnmain on` | Blokir trafik umum saat VPN gagal. |
+| `vpn change-location vpnmain ~/Downloads/tokyo.conf --dry-run` | Pratinjau penggantian lokasi. |
+| `vpn change-key vpnmain work --dry-run` | Pratinjau penggantian key di lokasi yang sama. |
+
+Setelah perubahan online disetujui, timer pemulihan menjaga konfigurasi sebelumnya sampai koneksi dan IP host terverifikasi. Gunakan alur `--apply` dan token konfirmasi yang sama dengan profil tambahan. Saat offline, perubahan disimpan untuk Connect berikutnya. `vpn recovery release --allow-direct` melepas konfigurasi utama dan sesi Direct. Gunakan `vpn down vpnmain` untuk pemutusan rutin dengan konfigurasi tersimpan.
 
 VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
 
@@ -318,11 +331,28 @@ vpn autostart vpnmain on
 vpn autostart vpnmain status --json
 ```
 
-Saat boot, systemd menjalankan profil terpilih setelah jaringan siap. VPN utama memakai endpoint numerik yang disimpan saat aktivasi dan guard tetap berlaku saat endpoint tidak dapat dihubungi. Jika proxy memakai nama endpoint dan DNS host tertahan, proxy bisa memakai alamat terakhir bila sudah pernah disimpan.
+Saat boot, systemd menjalankan profil terpilih setelah jaringan siap. VPN utama memakai endpoint numerik yang disimpan saat aktivasi dan Kill Switch On melindungi jaringan sebelum tunnel yang di-autostart tersedia. Saat Off, jaringan bawaan tersedia sambil menunggu pemulihan. Jika proxy memakai nama endpoint dan DNS host tertahan, proxy bisa memakai alamat terakhir bila sudah pernah disimpan.
 
-VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, percobaan pertama dimulai saat gangguan terdeteksi. Gangguan koneksi lain menunggu pemeriksaan berikutnya setelah jeda 20 detik. Jeda percobaan berikutnya bertambah hingga 120 detik. Setelah empat upaya gagal, lihat `vpn autostart PROFIL status`, `vpn logs PROFIL` dan `vpn status`. Gunakan `vpn up PROFIL` untuk memulai percobaan lagi. Proxy yang dihentikan dengan `vpn proxy stop PROFIL` tetap berhenti saat tunnel disambungkan ulang pada boot yang sama.
+VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, percobaan pertama dimulai saat gangguan terdeteksi. Gangguan koneksi lain menunggu pemeriksaan berikutnya setelah jeda 20 detik. Jeda percobaan berikutnya 40, 80 dan 120 detik, lalu minimal 300 detik berulang setelah percobaan gagal selesai. Gunakan `vpn autostart PROFIL status`, `vpn logs PROFIL` dan `vpn status` untuk melihat progres. Proxy yang dihentikan dengan `vpn proxy stop PROFIL` tetap berhenti saat tunnel disambungkan ulang pada boot yang sama.
 
-`vpn down PROFIL` menghentikan sambung ulang sampai kamu menyambungkan profil lagi atau boot berikutnya. Jika profil juga perlu tetap mati setelah boot, jalankan `vpn autostart PROFIL off` sebelum `vpn down PROFIL`. Untuk VPN utama, kedua perintah ini mempertahankan kill switch. Setelah pelepasan guard, pilihan boot khusus utama tidak menjalankan profil sebagai tunnel terpisah.
+`vpn down PROFIL` menghentikan sambung ulang sampai kamu menyambungkan profil lagi atau boot berikutnya. Jika profil juga perlu tetap mati setelah boot, jalankan `vpn autostart PROFIL off` sebelum `vpn down PROFIL`. Untuk VPN utama, Disconnect mengembalikan jaringan bawaan. Pilihan Kill Switch tetap tersimpan untuk gangguan berikutnya.
+
+### Scheduled Reconnect
+
+Jadwal **Off** secara bawaan. Atur di **Reconnect** pada menu profil atau gunakan CLI berikut.
+
+```sh
+vpn schedule vpn01
+vpn schedule vpnmain 6h
+vpn schedule vpn01 90m
+vpn schedule vpn01 off
+```
+
+Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Di CLI, tulis bilangan bulat positif diikuti `m` untuk menit atau `h` untuk jam. Pakai `vpn schedule PROFIL status --json` untuk skrip.
+
+Restart terjadwal dapat memutus sesi aktif. Lihat waktu berikutnya serta IP sebelum dan sesudah saat terverifikasi. IP yang sama tetap berhasil. Jika restart gagal, pemulihan otomatis menangani koneksi dan interval mulai lagi setelah profil sehat.
+
+Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai lewat Connect atau Autostart. Disconnect menjeda jadwal. SOCKS5 yang sebelumnya dihentikan tetap mati selama restart terjadwal.
 
 ## 9. Pencopotan dan pemulihan tanpa internet
 

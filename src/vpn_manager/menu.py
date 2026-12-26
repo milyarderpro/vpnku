@@ -25,6 +25,7 @@ from vpn_manager.menu_profile import (
     edit_label,
     profile_actions,
     proxy_settings,
+    reconnect_schedule,
     replacement,
 )
 from vpn_manager.menu_terminal import Terminal, report_error
@@ -141,6 +142,7 @@ class Menu:
         *arguments: str,
         data: bytes | None = None,
         result_key: str | None = None,
+        profile_role: str = "profile",
     ) -> Report:
         args = list(arguments)
         with self.ui.progress(_progress_label(args)):
@@ -149,7 +151,7 @@ class Menu:
             else:
                 options = parse_arguments(args)
                 if options.command in PROFILE_CHANGES:
-                    options.menu_role = "profile"
+                    options.menu_role = profile_role
                 elif options.command == "exclude":
                     options.menu_role = "exclude"
                 elif options.command in {"status", "check", "list"} or args == ["proxy", "list"]:
@@ -171,7 +173,7 @@ class Menu:
 
     def _change_profile(self, row: Report, details: Report, *arguments: str) -> Report:
         action = arguments[2] if arguments[0] == "menu-data" else arguments[0]
-        metadata_only = action in {"label", "autostart"}
+        metadata_only = action in {"label", "autostart", "schedule"}
         try:
             result = self.request(*arguments)
         except VpnError:
@@ -397,13 +399,13 @@ class Menu:
 
     def open_profile(self, name: str) -> None:
         selected = ""
+        notice = None
         while row := next(
             (item for item in self.report.get("profiles", []) if item["profile"] == name), None
         ):
             main = self.report.get("main_vpn")
             main = main if main and main["profile"] == name else None
             config = self._profile_info(row, main)
-            notice = None
             while not self.dirty:
                 action = self.profile_choice(row, config, main, selected, notice)
                 if not action or action == "back":
@@ -414,6 +416,8 @@ class Menu:
                     notice = self.profile_action(action, row, config, main)
                 except VpnError as error:
                     report_error(self.ui, error)
+            if main:
+                selected = "details"
             self.update()
 
     def profile_choice(
@@ -431,12 +435,21 @@ class Menu:
         label = state(main["connection"] if main else row["state"]).plain
         extra = []
         if main:
-            actions = (
-                [("down", "Disconnect"), ("restart", "Restart")]
-                if main["link_up"]
-                else [("up", "Connect")]
+            actions = []
+            if not main["link_up"]:
+                actions.append(("up", "Connect"))
+            if main["link_up"] or main.get("desired_up") or main["protection"] == "active":
+                actions.append(("down", "Disconnect · use original IP"))
+            if main["link_up"]:
+                actions.append(("restart", "Restart"))
+            actions.extend(
+                [
+                    ("location", "Change location"),
+                    ("key", "Change private key"),
+                    ("kill-switch", "Kill Switch"),
+                    ("access", "Public Access"),
+                ]
             )
-            actions.append(("access", "Public Access"))
             if main["connection"] == "down" and main["protection"] == "active":
                 extra.append(Text("Internet blocked by the kill switch.", style="yellow"))
         else:
@@ -444,6 +457,7 @@ class Menu:
             if row.get("replacement_pending"):
                 extra.append(Text("Configuration recovery pending.", style="yellow"))
         if not row.get("replacement_pending"):
+            actions.append(("schedule", "Reconnect"))
             options = [] if main else autostart_options(config)
             if len(options) == 1:
                 setting, description = options[0]
@@ -454,10 +468,10 @@ class Menu:
             extra.append(Text(notice, style="green"))
         self.ui.draw(title(f"{name}  ·  {label}"), profile_summary(row, config, main), *extra)
         # The first choice stays read-only when ordinary profile actions swap after a write.
-        actions.insert(len(actions) if main else 0, ("details", "View details"))
+        actions.insert(0, ("details", "View details"))
         return self.ui.choose(
             [*actions, ("logs", "View logs"), ("back", "Back")],
-            selected=selected if main else "details",
+            selected=(selected or "details") if main else "details",
         )
 
     def profile_action(
@@ -479,9 +493,25 @@ class Menu:
             self.ui.page(f"RECENT LOGS · {name}", *event_lines(logs))
         elif action == "access":
             public_access(self.ui, self.request, self.change)
+        elif action == "kill-switch" and main:
+            enabled = main.get("kill_switch") != "off"
+            label = "Turn Off" if enabled else "Turn On"
+            warning = (
+                "Your original public IP will be used if the VPN goes down."
+                if enabled
+                else "Internet is blocked if the VPN fails."
+            )
+            if self.ui.confirm(
+                "KILL SWITCH", label, fields({"Current": "On" if enabled else "Off"}), warning
+            ):
+                args = ("off", "--allow-direct") if enabled else ("on",)
+                change("menu-data", "main", "kill-switch", name, *args)
+                return f"Kill Switch {'Off' if enabled else 'On'}"
         elif action in {"autostart", "autostart-on", "autostart-off"}:
             _, _, setting = action.partition("-")
             return autostart(self.ui, change, name, role, config, setting or None)
+        elif action == "schedule":
+            return reconnect_schedule(self.ui, self.request, change, name, role)
         elif action in {"proxy-start", "proxy-stop"}:
             return change_proxy(self.ui, change, name, action.removeprefix("proxy-"))
         elif action == "proxy":
@@ -494,8 +524,20 @@ class Menu:
         elif action == "label":
             return edit_label(self.ui, change, row)
         elif action in {"location", "key"}:
+            request = partial(self.request, profile_role=role) if main else self.request
+
+            def apply(*arguments: str) -> Report:
+                self.dirty = True
+                return request(*arguments)
+
             return replacement(
-                self.ui, self.request, change, row, config, action, self.online_profiles()
+                self.ui,
+                request,
+                apply if main else change,
+                row,
+                config,
+                action,
+                self.online_profiles(),
             )
         return None
 

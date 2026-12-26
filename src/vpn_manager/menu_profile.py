@@ -4,11 +4,12 @@ from pathlib import Path
 
 from rich.text import Text
 
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.menu_keys import add_key, select_key
 from vpn_manager.menu_terminal import Choice, Request, Terminal, one_line
 from vpn_manager.menu_views import fields, state, title
-from vpn_manager.output import Report, _dns, _reasons
+from vpn_manager.output import Report, _dns, _reasons, schedule_fields
+from vpn_manager.services import schedule
 
 TRANSITIONAL = {"activating", "deactivating", "reloading", "maintenance"}
 
@@ -64,7 +65,7 @@ def connection(
             description = (
                 "The main VPN connection may be interrupted. Keep Tailscale or the console open."
                 if action != "down"
-                else "The kill switch stays configured. With protection active, public internet traffic is blocked."
+                else "Internet returns to the default network and uses your original public IP."
             )
         else:
             description = "Restore the previous configuration and keep this profile offline."
@@ -75,6 +76,11 @@ def connection(
     status = updated.get("connection", updated.get("state"))
     reasons = set(updated.get("reasons", ()))
     proxy_unit = updated.get("proxy_unit")
+    if main and action == "down" and updated.get("protection") == "default":
+        return "Disconnected · Default network"
+    if main and action in {"up", "restart"} and status == "verified":
+        label = "Restarted" if action == "restart" else "Connected"
+        return f"{label} · {updated['public_ip']}"
     if not main and action in {"up", "restart"} and status == "healthy" and not reasons:
         if action == "restart" and previous_ip:
             return f"Restarted · previous IP {previous_ip}"
@@ -141,6 +147,43 @@ def autostart(
 
 def next_proxy_port(used_ports: set[int]) -> int | None:
     return next((port for port in range(1081, 65536) if port not in used_ports), None)
+
+
+def reconnect_schedule(
+    ui: Terminal, request: Request, change: Request, name: str, role: str
+) -> str | None:
+    arguments = ("menu-data", role, "schedule", name)
+    report = request(*arguments, "status")
+    ui.draw(title(f"RECONNECT · {name}"), fields(schedule_fields(report)))
+    if ui.choose([("set", "Scheduled reconnect"), ("back", "Back")], selected="back") != "set":
+        return None
+    ui.draw(title("SCHEDULED RECONNECT"))
+    setting = ui.choose(
+        [("off", "Off"), *schedule.PRESETS, ("custom", "Custom interval"), ("back", "Back")],
+        selected="back",
+    )
+    if not setting or setting == "back":
+        return None
+    if setting == "custom":
+        ui.draw(title("CUSTOM INTERVAL"))
+        unit = ui.choose([("m", "Minutes"), ("h", "Hours"), ("back", "Back")], selected="back")
+        if not unit or unit == "back":
+            return None
+        value = ui.input("Positive whole number")
+        if value is None:
+            return None
+        if not value.strip():
+            raise InputError("Enter a positive whole number.")
+        setting = value.strip() + unit
+    seconds = schedule.parse(setting)
+    if seconds == report["scheduled_reconnect"]["interval_seconds"]:
+        return None
+    if seconds and not ui.confirm(
+        "SAVE SCHEDULE", "Save", fields({"Interval": schedule.describe(seconds)}), schedule.WARNING
+    ):
+        return None
+    change(*arguments, setting)
+    return "Schedule saved" if seconds else "Schedule disabled"
 
 
 def proxy_action(row: Report) -> Choice:

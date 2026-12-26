@@ -8,6 +8,7 @@ trap 'printf "Release check failed at line %s.\n" "$LINENO" >&2' ERR
 [[ ! -e /etc/vpn-manager && ! -e /usr/local/bin/vpn ]]
 scenario=$1
 owner=$2
+candidate=${4:-v1.1.1}
 tests_dir=$(realpath "$(dirname "$0")/../unit")
 private_gum=/usr/local/lib/vpn-manager/gum
 if command -v gum; then
@@ -18,14 +19,14 @@ test ! -e "$private_gum"
 cd "$3"
 
 # Embed the fixture location because the installer crosses sudo's environment boundary.
-printf '#!/bin/bash\nfixture_dir=%q\n' "$PWD" > fixture-curl
+printf '#!/bin/bash\nfixture_dir=%q\ncandidate=%q\n' "$PWD" "$candidate" > fixture-curl
 cat >> fixture-curl <<'CURL'
 case "${!#}" in
     https://milyarderpro.github.io/vpnku/install.sh) cat "$fixture_dir/install.sh" ;;
     https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.0.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$fixture_dir/vpn-manager.zip" ;;
+    "https://github.com/milyarderpro/vpnku/releases/download/$candidate/vpn-manager.zip") cat "$fixture_dir/vpn-manager.zip" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
         [[ "${@: -3:1}" == --output ]] || exit 2
         cat "$fixture_dir/$(cat "$fixture_dir/gum-asset")" > "${@: -2:1}" ;;
@@ -37,7 +38,6 @@ mount --bind "$PWD/fixture-curl" /usr/bin/curl
 
 as_owner() { runuser -u "$owner" -- "$@"; }
 vpn() { as_owner /usr/local/bin/vpn "$@"; }
-candidate=v1.1.1
 printf 'gum.tar.gz\n' > gum-asset
 release() {
     local tag=$1 digest
@@ -76,7 +76,7 @@ assert (r["gum"]["status"], r["gum"]["version"]) == (sys.argv[1], sys.argv[2] or
 ' "$1" "$2"
 }
 check_menu() {
-    as_owner env "PYTHONPATH=$tests_dir" EXPECT_MENU="$1" /usr/bin/python3 -B - <<'PY'
+    as_owner env "PYTHONPATH=$tests_dir" EXPECT_MENU="$1" EXPECT_VERSION="${2:-}" /usr/bin/python3 -B - <<'PY'
 import os
 from test_menu_pty import GumSession
 
@@ -90,6 +90,8 @@ result = subprocess.run(["/usr/local/bin/vpn", "menu", "--no-color"])
 print(f"MENU_EXIT_{result.returncode}")
 """) as session:
     if expect_menu:
+        if version := os.environ["EXPECT_VERSION"]:
+            session.expect(f"VPN MANAGER {version}".encode())
         session.expect(b"Private keys")
         session.send(b"\x1b")
         session.expect(b"MENU_EXIT_0")
@@ -97,6 +99,20 @@ print(f"MENU_EXIT_{result.returncode}")
         session.expect(b"Gum is required")
         session.expect(b"MENU_EXIT_2")
 PY
+}
+assert_schedule_off() {
+    vpn schedule "$1" status --json | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert r["schema_version"] == 1, r
+assert r["scheduled_reconnect"] == {
+    "interval_seconds": 0, "status": "off", "next_at": None,
+    "before_ip": None, "after_ip": None,
+}, r
+'
+}
+autostart_settings() {
+    vpn autostart "$@" --json | jq -S '{schema_version, profile, autostart, autostart_armed}'
 }
 assert_managed_gum() {
     assert_gum_status ready 0.17.0
@@ -197,11 +213,19 @@ case "$scenario" in
         vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "automatic"'
         test ! -e /var/lib/vpn-manager/main.json
         test -z "$(find /etc/vpn-manager/profiles -mindepth 1 -print -quit)"
+        umask 077
+        profile_fixture fresh.conf
+        vpn import "$PWD/fresh.conf" fresh --label 'Fresh SOCKS5' --port 1081 --json
+        assert_schedule_off fresh
+        umask 022
         ;;
     upgrade)
-        release v1.0.0 legacy.zip
+        unzip -p legacy.zip docs/install.sh > install.sh
+        release v1.1.1 legacy.zip
         install_stable
-        grep -qx v1.0.0 /usr/local/lib/vpn-manager/RELEASE
+        grep -qx v1.1.1 /usr/local/lib/vpn-manager/RELEASE
+        vpn --version | grep -Fx 'VPN Manager v1.1.1'
+        assert_managed_gum
         umask 077
         profile_fixture legacy.conf
         profile_fixture primary.conf
@@ -223,19 +247,22 @@ from vpn_manager import config
 config.write_json(Path("/var/lib/vpn-manager/main.json"), {
     "profile": "primary", "token": "a" * 32, "endpoint": "198.51.100.1",
     "guard": {"uplinks": ["uplink"], "local": [["uplink", "10.0.2.0/24"]],
-              "tailscale": False, "ipv6": False},
+              "tailscale": False, "ipv6": False, "public_access_mode": "restricted"},
 })
 PY
-        vpn autostart legacy on --json > legacy-autostart
-        vpn autostart primary on --json > primary-autostart
+        autostart_settings legacy on > legacy-autostart
+        autostart_settings primary on > primary-autostart
         systemctl is-enabled --quiet vpn-manager-auto@legacy.timer
         systemctl is-enabled --quiet vpn-manager-auto@primary.timer
         unit_snapshot > units-before
         config_files=(/etc/vpn-manager/settings.json /var/lib/vpn-manager/{main,exclusions}.json
+                      /etc/vpn-manager/profiles/{legacy,primary}.json /etc/vpn-manager/profiles/keys/*.key
                       /var/lib/vpn-manager/vpm-{legacy,primary}.autostart)
         sha256sum "${config_files[@]}" > preserved.sha256
+        vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "restricted"'
         umask 022
 
+        unzip -p vpn-manager.zip docs/install.sh > install.sh
         release "$candidate" vpn-manager.zip
         vpn update
         assert_managed_gum
@@ -260,25 +287,25 @@ keys = {key.public_key: key for key in store.keys.list()}
 assert len(keys) == len(profiles) == len({profile.key_id for profile in profiles})
 for profile in profiles:
     expected = parse_wireguard(Path(f"{profile.name}.conf").read_bytes())
-    assert keys[profile.key_id].value == expected.private_key, "Migrated key changed"
+    assert keys[profile.key_id].value == expected.private_key, "Saved key changed"
     assert profile.wireguard.private_key == expected.private_key, "Profile key changed"
     assert profile.wireguard.endpoint_host == expected.endpoint_host
     path = store.directory / (profile.name + ".json")
     assert "PrivateKey" not in json.loads(path.read_text())["wireguard"]
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-assert require().profile == "primary"
+main = require()
+assert main.profile == "primary" and main.kill_switch
 PY
-        vpn autostart legacy status --json | cmp legacy-autostart
-        vpn autostart primary status --json | cmp primary-autostart
+        autostart_settings legacy status | cmp legacy-autostart
+        autostart_settings primary status | cmp primary-autostart
         vpn exclude list --json | python3 -c '
 import json, sys
 with open("exclude-before") as original:
     assert json.load(sys.stdin)["exclusions"] == json.load(original)["exclusions"]'
-        vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "disabled"'
+        vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "restricted"'
         vpn public-admin list --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_admin"] == []'
-        sha256sum /etc/vpn-manager/profiles/{legacy,primary}.json /etc/vpn-manager/profiles/keys/*.key > migrated.sha256
-        vpn update
-        sha256sum --check --status preserved.sha256 migrated.sha256
+        assert_schedule_off legacy
+        assert_schedule_off primary
         ;;
     *) exit 2 ;;
 esac
@@ -292,7 +319,12 @@ unit_snapshot | cmp units-before
 network_snapshot | cmp network-before
 echo "PASS $scenario $candidate: verified release, installed files, systemd units and unchanged network."
 if [[ $scenario == upgrade ]]; then
-    echo 'PASS preserved profiles, private key, SOCKS5 port, main VPN, autostart, Exclude and default-off Public Access after repeat upgrade.'
+    echo 'PASS upgrade from v1.1.1 retained profiles, keys, SOCKS5 port, main VPN, autostart, Exclude and Restricted Public Access.'
+fi
+if [[ $scenario == fresh || $scenario == upgrade ]]; then
+    check_menu ready "$candidate"
+    test -z "$(find /var/lib/vpn-manager -maxdepth 1 -name '*.schedule.json' -print -quit)"
+    echo 'PASS default-off Scheduled Reconnect and installed Gum menu version.'
 fi
 if [[ $scenario == gum-fresh ]]; then
     uninstall

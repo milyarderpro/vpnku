@@ -124,7 +124,8 @@ def _candidate(guard: main_guard.Guard, options: Namespace) -> main_guard.Guard:
 
 def _verified(state: "MainVPN") -> int | None:
     index = main_guard.index(state.token, up_only=False)
-    if state.guard.public_replies != main_guard.public_admin_route_present() or not (
+    replies = state.guard.public_replies and not state.guard.passthrough
+    if replies != main_guard.public_admin_route_present() or not (
         main_guard.protected(state.guard, state.token, index)
         and main_guard.routes_match(state.guard)
     ):
@@ -202,10 +203,11 @@ def verify(snapshot: dict[str, Any]) -> None:
 def _install(state: "MainVPN", guard: main_guard.Guard, index: int | None) -> None:
     from vpn_manager.services import main_vpn
 
-    if guard.public_replies:
+    replies = guard.public_replies and not guard.passthrough
+    if replies:
         main_guard.public_admin_route(True)
     main_guard.firewall(guard, state.token, index)
-    if not guard.public_replies:
+    if not replies:
         main_guard.public_admin_route(False)
     main_vpn.save(replace(state, guard=guard))
 

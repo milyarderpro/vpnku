@@ -273,6 +273,65 @@ def expect_refusal(check: str, state: str) -> None:
     ), (preview, refused)
 
 
+def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
+    applied = json.loads(ssh("vpn main primary --apply --json"))
+    ssh("vpn confirm " + applied["transaction_id"])
+    ssh("vpn autostart lab-a on && vpn up lab-a && vpn up lab-b")
+    ssh("vpn autostart primary off")
+    setting = json.loads(ssh("vpn schedule primary 6h --json"))["scheduled_reconnect"]
+    assert setting["interval_seconds"] == 21600 and setting["next_at"], setting
+    report = json.loads(ssh("vpn down primary --json"))
+    assert report["main_vpn"]["protection"] == "default", report
+    ssh(f"{SCRIPT} controls-default 51301")
+    mesh_check(existing=True)
+    fresh_login("manual-down")
+    ssh(f"{SCRIPT} arm-boot")
+    packets(tap)
+    reboot(vm, expect_lan=False)
+    ssh(f"{SCRIPT} controls-default 51302")
+    ssh("! ip link show vpmmain0")
+    setting = json.loads(ssh("vpn schedule primary --json"))["scheduled_reconnect"]
+    assert setting["interval_seconds"] == 21600 and setting["status"] == "paused", setting
+    assert setting["next_at"] is None, setting
+    fresh_login("manual-down-boot")
+    print(
+        "PASS manual Disconnect and reboot without autostart use the original network", flush=True
+    )
+
+    ssh("vpn up primary && vpn autostart primary on")
+    ssh("vpn ready primary")
+    setting = json.loads(ssh("vpn schedule primary --json"))["scheduled_reconnect"]
+    assert setting["status"] == "scheduled" and setting["next_at"], setting
+    print("PASS Saved schedule waits for Connect after reboot with Autostart Off", flush=True)
+    mesh_check()
+    endpoint = fixtures.TRANSPORT_IPS[2] + "/32"
+    fixtures.ip("addr", "del", endpoint, "dev", "tap0")
+    try:
+        packets(tap)
+        ssh("sudo ip link delete vpmmain0")
+        ssh(f"{SCRIPT} link-loss")
+        no_leak(tap, "Kill Switch On blocks host and Docker after link loss")
+        reboot(vm)
+        ssh(f"{SCRIPT} protected")
+        fresh_login("switch-on-boot")
+        no_leak(tap, "Kill Switch On guards the boot before autostart can connect")
+
+        ssh("vpn kill-switch primary off --allow-direct")
+        ssh(f"{SCRIPT} controls-default 51303")
+        fresh_login("switch-off")
+        reboot(vm, expect_lan=False)
+        wait_for(f"{SCRIPT} controls-default 51304 >/dev/null 2>&1", seconds=55)
+        fresh_login("switch-off-boot")
+        print("PASS Kill Switch Off uses the original network during outage and boot", flush=True)
+    finally:
+        fixtures.ip("addr", "add", endpoint, "dev", "tap0")
+    wait_for("vpn ready primary >/dev/null", seconds=175)
+    ssh("curl -4fsS --max-time 8 https://api.ipify.org | grep -Fx 8.8.4.4")
+    ssh("curl -fsS --socks5-hostname 127.0.0.1:1080 https://api.ipify.org | grep -Fx 8.8.8.8")
+    fresh_login("automatic-return")
+    print("PASS systemd retry returns to WireGuard and preserves isolated SOCKS5", flush=True)
+
+
 def scenarios(
     vm: pexpect.spawn,
     tap: socket.socket,
@@ -310,6 +369,9 @@ def scenarios(
     ssh(f"{SCRIPT} baseline")
     assert {0, 68, 92} <= packets(tap), "Missing physical DNS, host or Docker positive control"
     print("PASS serial login, SSH, physical host/bridge, and uplink-bound LAN DNS", flush=True)
+    if SCENARIO == "main-controls":
+        main_controls(vm, tap)
+        return
     ssh(f"{SCRIPT} public-gateway-add")
     expect_refusal("host_routes", "gateway_unsupported")
     ssh(f"{SCRIPT} public-gateway-remove")

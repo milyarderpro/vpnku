@@ -135,15 +135,20 @@ class TerminalOutputTests(unittest.TestCase):
         def read(unit):
             ready.wait(timeout=2)
             return {
-                "network": [(2000000, "VPN Manager: jaringan dibersihkan.")],
-                "proxy": [(1000000, "VPN Manager: proxy siap.")],
+                "network": [(1704326400000000, "VPN Manager: jaringan dibersihkan.")],
+                "proxy": [(1704153600000000, "VPN Manager: proxy siap.")],
                 "socks": [],
             }[unit]
 
         with patch.object(systemd, "_events", side_effect=read):
             entries = systemd.timeline(("network", "proxy", "socks"))
-        out = self.render("logs vpn01", {"profile": "vpn01", "entries": entries})
+        with patch(
+            "vpn_manager.output._time", side_effect=["2024-01-02 00:00:00", "2024-01-04 00:00:00"]
+        ):
+            out = self.render("logs vpn01", {"profile": "vpn01", "entries": entries})
         self.assertLess(out.index("Listening"), out.index("Disconnected"))
+        self.assertIn("2024-01-02", out)
+        self.assertIn("2024-01-04", out)
         self.assertIn("INFO", out)
         data = {"events": ["VPN Manager: proxy siap."]}
         self.assertEqual(

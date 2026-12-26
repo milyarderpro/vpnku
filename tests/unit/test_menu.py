@@ -498,6 +498,27 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(self.ui.message.call_args.args[0], "vpn02 · Unknown")
         self.assertEqual(self.ui.message.call_args.args[-1], "dns failed")
 
+    def test_main_controls_show_disconnect_during_outage_and_confirm_kill_switch(self):
+        row = demo_profile("vpnmain")
+        main = {**demo_report()["main_vpn"], "link_up": False, "connection": "down"}
+        self.menu.profile_choice(row, row, main, "", None)
+        choices = dict(self.ui.choose.call_args.args[0])
+        self.assertEqual(choices["down"], "Disconnect · use original IP")
+        self.assertIn("up", choices)
+        self.assertIn("location", choices)
+        self.assertIn("key", choices)
+        self.assertEqual(self.ui.choose.call_args.kwargs["selected"], "details")
+        with patch.object(self.menu, "change") as change:
+            self.ui.confirm.return_value = False
+            self.menu.profile_action("kill-switch", row, row, main)
+            change.assert_not_called()
+            self.assertIn("original public IP", self.ui.confirm.call_args.args[-1])
+            self.ui.confirm.return_value = True
+            self.menu.profile_action("kill-switch", row, row, main)
+            change.assert_called_once_with(
+                "menu-data", "main", "kill-switch", "vpnmain", "off", "--allow-direct"
+            )
+
     def test_disconnect_with_proxy_still_active_keeps_the_result_report(self):
         row = demo_profile("vpn01")
         change = Mock(return_value={**row, "state": "inactive", "desired_up": False})

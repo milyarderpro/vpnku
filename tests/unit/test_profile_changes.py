@@ -178,13 +178,16 @@ class ProfileChangeTests(unittest.TestCase):
         self.states[unit] = "active"
         self.services.assert_not_called()
         self.assertFalse(self.store.get("lab").replacement_pending)
-        self.assertEqual(self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])[1], 0)
+        with patch.object(automatic, "monotonic", return_value=100):
+            self.assertEqual(
+                self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])[1], 0
+            )
         saved = self.store.get("lab")
         self.assertEqual(saved.key_id, key.public_key)
         self.assertEqual(saved.wireguard.endpoint_host, self.original.wireguard.endpoint_host)
         self.assertEqual(saved.wireguard.peer_key, self.original.wireguard.peer_key)
         self.assertEqual((saved.name, saved.port, saved.label), ("lab", 1081, "Office"))
-        self.assertEqual(automatic._state("lab"), retry)
+        self.assertEqual(automatic._state("lab"), replace(retry, connected_at=100))
         self.assertEqual(config.read_json(path), "profile")
         self.assertTrue(proxy.requested("lab"))
         self.assertEqual(self.states[proxy.proxy_units("lab")[0]], "active")
@@ -304,7 +307,11 @@ class ProfileChangeTests(unittest.TestCase):
         self.assertEqual(self.available.call_args.args[0].key_id, other.key_id)
         self.services.assert_not_called()
         self.assertEqual(self.store.get("lab"), self.original)
-        self.main.return_value = SimpleNamespace(profile="lab")
+        from vpn_manager.services.main_vpn import MainVPN, main_guard
+
+        self.main.return_value = MainVPN(
+            "lab", "a" * 32, "198.51.100.1", main_guard.Guard(("eth-lab",), (), False, False)
+        )
         self.assertEqual(self.run_cli("change-key", "lab", "other", "--dry-run")[1], 2)
         self.services.assert_not_called()
 

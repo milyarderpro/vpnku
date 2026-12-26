@@ -2,14 +2,17 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from vpn_manager.errors import VpnError
+from vpn_manager.errors import ReconnectIssue, ServiceStopError, VpnError
 from vpn_manager.linux.commands import run
 from vpn_manager.linux.socks import PROXY_FAILURE_MESSAGES
 
 SYSTEMD_TIMEOUT_SECONDS = 45
 UNIT_DIR = Path("/etc/systemd/system")
+CGROUP_DIR = Path("/sys/fs/cgroup")
 RECOVERY_BOOT_UNIT = "vpn-manager-recovery-boot.service"
 WORKER_MESSAGES = PROXY_FAILURE_MESSAGES | {
+    *(f"Reconnect — {issue}" for issue in ReconnectIssue),
+    "VPN Manager: endpoint DNS failed.",
     "VPN Manager: automatic connection check failed.",
     "VPN Manager: jaringan siap.",
     "VPN Manager: jaringan dibersihkan.",
@@ -62,6 +65,50 @@ def change_services(action: str, *units: str) -> None:
         ) from None
     if action == "stop" and any(service_state(unit) != "inactive" for unit in units):
         raise VpnError("Unit VPN belum berhenti normal. Periksa vpn logs untuk profil terkait.")
+
+
+def _stop_properties(unit: str) -> dict[str, str]:
+    properties = "ActiveState,MainPID,ControlPID,ControlGroup,Job"
+    result = run(["systemctl", "show", f"--property={properties}", unit])
+    return dict(line.split("=", 1) for line in result.stdout.decode().splitlines() if "=" in line)
+
+
+def _cgroup_empty(group: str) -> bool:
+    if not group:
+        return True
+    try:
+        events = (CGROUP_DIR / group.lstrip("/") / "cgroup.events").read_text()
+    except FileNotFoundError:
+        return True
+    return "populated 0" in events.splitlines()
+
+
+def stop_for_recovery(*units: str) -> None:
+    """Allow a stopped Failed unit to restart only after its stop job and processes exit."""
+    message = "Previous service stop incomplete."
+    try:
+        previous = [_stop_properties(unit) for unit in units]
+        run(["systemctl", "stop", *units], timeout_seconds=SYSTEMD_TIMEOUT_SECONDS)
+        failed = []
+        for unit, before in zip(units, previous, strict=True):
+            after = _stop_properties(unit)
+            active = after["ActiveState"]
+            if (
+                active not in {"inactive", "failed"}
+                or after["MainPID"] != "0"
+                or after["ControlPID"] != "0"
+                or after.get("Job", "") not in {"", "0"}
+                or not all(
+                    _cgroup_empty(record.get("ControlGroup", "")) for record in (before, after)
+                )
+            ):
+                raise ServiceStopError(message)
+            if active == "failed":
+                failed.append(unit)
+        if failed:
+            run(["systemctl", "reset-failed", *failed])
+    except (OSError, ValueError, KeyError, VpnError):
+        raise ServiceStopError(message) from None
 
 
 def configure_timer(action: str, unit: str) -> None:

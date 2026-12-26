@@ -205,8 +205,8 @@ def _import_profile(options: Any) -> tuple[dict[str, Any], int]:
 
 def _change_profile(options: Any) -> tuple[dict[str, Any], int]:
     arguments = [options.command, options.profile]
-    if getattr(options, "menu_role", None) == "profile":
-        arguments[:0] = ["menu-data", "profile"]
+    if getattr(options, "menu_role", None) in {"profile", "main"}:
+        arguments[:0] = ["menu-data", options.menu_role]
     data = None
     if options.command == "change-location":
         data = _read_import(options.file)

@@ -12,6 +12,7 @@ from rich.text import Text
 
 from vpn_manager.arguments import PROFILE_CHANGES
 from vpn_manager.messages import EVENTS, error_text
+from vpn_manager.services.schedule import describe as describe_schedule
 
 Report = dict[str, Any]
 EMPTY = "—"
@@ -42,7 +43,7 @@ def _dns(row: Report) -> str:
     return "OK" if all(value == "passed" for value in checks) else EMPTY
 
 
-def _time(value: str | int | None) -> str:
+def _time(value: str | float | None) -> str:
     if not value:
         return EMPTY
     dt = datetime.fromisoformat(value) if isinstance(value, str) else datetime.fromtimestamp(value)
@@ -204,7 +205,7 @@ def _logs(console: Console, payload: Report, verbose: bool) -> None:
         when = _time(stamp / 1_000_000 if stamp else None)
         console.print(
             Text.assemble(
-                (when if verbose else when[-8:], "dim"),
+                (when, "dim"),
                 (f"  {level:<5}", color),
                 f"  {payload['profile']}  ",
                 (f"{source:<6}  ", "dim"),
@@ -284,9 +285,10 @@ def _recovery(console: Console, payload: Report) -> None:
 
 
 def _main_status(console: Console, main: Report) -> None:
-    console.print(
-        f"{main['profile']}  Main VPN {main['connection']}  ·  Protection {main['protection']}"
-    )
+    protection = "Default network" if main["protection"] == "default" else main["protection"]
+    console.print(f"{main['profile']}  Main VPN {main['connection']}  ·  {protection}")
+    if mode := main.get("kill_switch"):
+        console.print(f"Kill Switch  {mode.capitalize()}")
     if mode := main.get("public_access"):
         console.print(f"Public Access  {mode.capitalize()}")
 
@@ -352,6 +354,23 @@ def _profile_change(console: Console, payload: Report) -> None:
         console.print(f"Confirmation  {payload['confirmation']}")
 
 
+def schedule_fields(report: Report) -> Report:
+    scheduled = report["scheduled_reconnect"]
+    return {
+        "Auto reconnect": report["reconnect"].capitalize(),
+        **(
+            {"Next retry": _time(report["reconnect_next_retry"])}
+            if report["reconnect_next_retry"]
+            else {}
+        ),
+        "Interval": describe_schedule(scheduled["interval_seconds"]),
+        "Status": scheduled["status"].capitalize(),
+        "Next reconnect": _time(scheduled["next_at"]),
+        "IP before": scheduled["before_ip"],
+        "IP after": scheduled["after_ip"],
+    }
+
+
 def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
     error = code != 0 and "message" in payload
     stream = sys.stderr if error else sys.stdout
@@ -390,10 +409,24 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
             if state:
                 console.print(state)
             console.print("Profiles  " + (", ".join(key["profiles"]) or "—"))
+    elif action == "schedule":
+        console.print(f"{name} · Scheduled reconnect")
+        _fields(console, schedule_fields(payload), width=17)
+        if warning := payload.get("warning"):
+            console.print(warning, style="yellow")
     elif action == "autostart":
         mode = payload["autostart"]
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")
         console.print(f"{name}  Autostart: {boot}  ·  Reconnect: {payload['reconnect']}")
+        if payload.get("reconnect_reason") or payload.get("reconnect_attempts"):
+            _fields(
+                console,
+                {
+                    "Attempts": payload["reconnect_attempts"],
+                    "Next retry": _time(payload.get("reconnect_next_retry")),
+                    "Reason": payload["reconnect_reason"],
+                },
+            )
     elif action in {"exclude", "run"}:
         if "applications" in payload:
             console.print(
