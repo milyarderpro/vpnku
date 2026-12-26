@@ -2,7 +2,7 @@ import ipaddress
 
 from vpn_manager.errors import VpnError
 from vpn_manager.linux.commands import run
-from vpn_manager.wg_config import WireGuardConfig, validate_private_key, validate_public_key
+from vpn_manager.wg_config import validate_private_key, validate_public_key
 
 TRANSPORT_MARK = "0x76500000"
 
@@ -13,6 +13,16 @@ def client_public_key(private_key: str) -> str:
         return validate_public_key(run(["wg", "pubkey"], data=data).stdout.decode("ascii").strip())
     except (UnicodeError, VpnError):
         raise VpnError("Cannot derive the WireGuard client public key. Run vpn doctor.") from None
+
+
+def usable_dns_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return not (
+        address.is_loopback
+        or address.is_multicast
+        or address.is_unspecified
+        or address.is_link_local
+        or address.is_reserved
+    )
 
 
 def endpoint_addresses(host: str) -> tuple[str, ...]:
@@ -27,13 +37,7 @@ def endpoint_addresses(host: str) -> tuple[str, ...]:
             address = ipaddress.ip_address(line.split()[0].decode("ascii"))
         except (IndexError, UnicodeError, ValueError):
             continue
-        if not (
-            address.is_loopback
-            or address.is_multicast
-            or address.is_unspecified
-            or address.is_link_local
-            or address.is_reserved
-        ):
+        if usable_dns_address(address):
             addresses[str(address)] = None
     if not addresses:
         raise VpnError("Nama endpoint tidak ditemukan. Periksa berkas dan DNS host.")
@@ -43,7 +47,3 @@ def endpoint_addresses(host: str) -> tuple[str, ...]:
 def format_endpoint(address: str, port: int) -> str:
     hostname = f"[{address}]" if ":" in address else address
     return f"{hostname}:{port}"
-
-
-def resolve_endpoint(wireguard: WireGuardConfig) -> str:
-    return format_endpoint(endpoint_addresses(wireguard.endpoint_host)[0], wireguard.endpoint_port)

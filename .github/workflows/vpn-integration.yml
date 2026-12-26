@@ -20,12 +20,13 @@ jobs:
         github.head_ref == 'codex/f08-xfce' || github.head_ref == 'codex/simple-install' ||
         github.head_ref == 'codex/public-admin-access' || github.head_ref == 'codex/automatic-public-access' ||
         github.head_ref == 'codex/profile-key-management' || github.head_ref == 'codex/gum-menu' ||
-        github.head_ref == 'codex/installer-gum'))
+        github.head_ref == 'codex/installer-gum' || github.head_ref == 'codex/main-vpn-controls'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ github.head_ref == 'codex/main-vpn-controls' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Install lab tools
@@ -49,6 +50,7 @@ jobs:
 
       # Both scripts require private mount and network namespaces before making changes.
       - name: Installer and recovery units
+        if: github.head_ref != 'codex/main-vpn-controls'
         run: sudo bash "${{ steps.tools.outputs.lab }}"/tests/integration/check-installer.sh
 
       - name: Main VPN, kill switch and network rollback

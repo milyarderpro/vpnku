@@ -25,6 +25,44 @@ class ShutdownTests(unittest.TestCase):
         with self.assertRaisesRegex(VpnError, "belum berhenti normal"):
             systemd.change_services("stop", "vpn-manager-proxy@lab.service")
 
+    def test_recovery_clears_failed_only_after_the_cgroup_is_empty(self):
+        unit = "vpn-manager-proxy@lab.service"
+        control_group = "/system.slice/test.service"
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        directory = root / control_group.lstrip("/")
+        directory.mkdir(parents=True)
+        events = directory / "cgroup.events"
+        before = (
+            f"ActiveState=failed\nMainPID=0\nControlPID=0\nControlGroup={control_group}\n"
+        ).encode()
+        after = b"ActiveState=failed\nMainPID=0\nControlPID=0\n"
+        query = subprocess.CompletedProcess([], 0, stdout=before)
+        stopped = subprocess.CompletedProcess([], 0, stdout=after)
+        with patch.object(systemd, "CGROUP_DIR", root), patch.object(systemd, "run") as run:
+            events.write_text("populated 1\nfrozen 0\n")
+            run.side_effect = [query, None, stopped]
+            with self.assertRaisesRegex(VpnError, "stop incomplete"):
+                systemd.stop_for_recovery(unit)
+            self.assertEqual(run.call_count, 3)
+            events.write_text("populated 0\nfrozen 0\n")
+            run.side_effect = [query, None, stopped, None]
+            systemd.stop_for_recovery(unit)
+            self.assertEqual(run.call_args.args[0], ["systemctl", "reset-failed", unit])
+
+    @patch("vpn_manager.linux.systemd.run")
+    def test_recovery_respects_stop_timeout_even_if_unit_was_failed(self, run):
+        unit = "vpn-manager-proxy@lab.service"
+        run.side_effect = [
+            subprocess.CompletedProcess(
+                [], 0, stdout=b"ActiveState=failed\nMainPID=0\nControlPID=0\n"
+            ),
+            VpnError("systemctl timed out"),
+        ]
+        with self.assertRaisesRegex(VpnError, "stop incomplete"):
+            systemd.stop_for_recovery(unit)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args.args[0], ["systemctl", "stop", unit])
+
     def test_down_reports_inactive_and_does_not_wait_for_any_network_probe(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
         runtime = Path(temporary)

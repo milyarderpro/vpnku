@@ -40,7 +40,7 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 
 **9A · Auto Reconnect.** Selama pemilik masih meminta koneksi, gangguan sementara tidak boleh membuat profil berhenti mencoba selamanya. Berlaku untuk profil yang dinyalakan manual maupun lewat autostart. Autostart hanya menentukan perilaku setelah boot.
 
-- Gunakan jeda 20, 40, 80, 120 detik, lalu 5 menit berulang. Ini waktu tunggu minimum sampai pemeriksaan berikutnya. Pertahankan percobaan awal segera saat boot dan saat link utama hilang. Kembali ke pemantauan biasa setelah sehat.
+- Gunakan jeda 20, 40, 80, 120 detik, lalu 5 menit berulang. Ini waktu tunggu minimum sampai pemeriksaan berikutnya. Saat memasuki jeda 5 menit, sebarkan waktu antarprofil. Pertahankan percobaan awal segera saat boot dan saat link utama hilang. Kembali ke pemantauan biasa setelah sehat.
 - Jika hanya SOCKS5 yang gagal, pulihkan layanan proxy profil itu tanpa memutus tunnel sehat. Jangan menyalakan proxy yang sengaja dihentikan. Jangan beralih ke IP host saat VPN profil gagal.
 - Untuk profil tambahan, coba alamat lain yang valid dari nama server yang sama bila tersedia. Pertahankan negara, konfigurasi, peer, key dan port lokal. VPN utama tetap memakai endpoint numerik tervalidasi dan perlindungan yang sudah ada. Jangan melepas kill switch untuk mencari alamat.
 - Disconnect manual membatalkan pemulihan profil. Saat konflik key, perubahan konfigurasi tertunda atau konfigurasi tidak valid, hentikan tindakan yang akan gagal sampai penyebabnya hilang atau pemilik memperbaikinya. Tampilkan alasan singkat. Jangan memutus profil lain.

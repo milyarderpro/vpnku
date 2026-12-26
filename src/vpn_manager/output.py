@@ -42,7 +42,7 @@ def _dns(row: Report) -> str:
     return "OK" if all(value == "passed" for value in checks) else EMPTY
 
 
-def _time(value: str | int | None) -> str:
+def _time(value: str | float | None) -> str:
     if not value:
         return EMPTY
     dt = datetime.fromisoformat(value) if isinstance(value, str) else datetime.fromtimestamp(value)
@@ -204,7 +204,7 @@ def _logs(console: Console, payload: Report, verbose: bool) -> None:
         when = _time(stamp / 1_000_000 if stamp else None)
         console.print(
             Text.assemble(
-                (when if verbose else when[-8:], "dim"),
+                (when, "dim"),
                 (f"  {level:<5}", color),
                 f"  {payload['profile']}  ",
                 (f"{source:<6}  ", "dim"),
@@ -394,6 +394,15 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         mode = payload["autostart"]
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")
         console.print(f"{name}  Autostart: {boot}  ·  Reconnect: {payload['reconnect']}")
+        if payload.get("reconnect_reason") or payload.get("reconnect_attempts"):
+            _fields(
+                console,
+                {
+                    "Attempts": payload["reconnect_attempts"],
+                    "Next retry": _time(payload.get("reconnect_next_retry")),
+                    "Reason": payload["reconnect_reason"],
+                },
+            )
     elif action in {"exclude", "run"}:
         if "applications" in payload:
             console.print(

@@ -2,8 +2,12 @@
 
 import re
 
+from vpn_manager.errors import ReconnectIssue
+
 EVENTS = {
+    **{f"Reconnect — {issue}": ("WARN", str(issue)) for issue in ReconnectIssue},
     "VPN Manager: automatic connection check failed.": ("ERROR", "Reconnect check failed"),
+    "VPN Manager: endpoint DNS failed.": ("ERROR", "Endpoint DNS failed"),
     "VPN Manager: jaringan siap.": ("INFO", "Connected"),
     "VPN Manager: jaringan dibersihkan.": ("INFO", "Disconnected"),
     "VPN Manager: proxy siap.": ("INFO", "Listening"),

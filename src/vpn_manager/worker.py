@@ -5,7 +5,7 @@ import sys
 import time
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import BusyError, EndpointResolutionError, VpnError
 from vpn_manager.linux import direct, namespace, socks
 from vpn_manager.services import automatic, exclusions, main_vpn, recovery
 from vpn_manager.services.connections import setup_network
@@ -102,6 +102,8 @@ def main() -> int:
             print(str(error), file=sys.stderr)
         if str(error) in socks.PROXY_FAILURE_MESSAGES:
             message = str(error)
+        elif action == "network-up" and isinstance(error, EndpointResolutionError):
+            message = "VPN Manager: endpoint DNS failed."
         print(message, file=sys.stderr)
         return 1
     return 0

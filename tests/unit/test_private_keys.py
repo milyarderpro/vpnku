@@ -343,15 +343,22 @@ class SharedKeyActivationTests(unittest.TestCase):
             patch.object(automatic.systemd, "timer_enabled", return_value=True),
             patch.object(automatic.systemd, "configure_timer"),
             patch.object(automatic, "ProfileStore", return_value=self.store),
-            patch.object(automatic, "_healthy", return_value=False),
-            patch.object(automatic.time, "monotonic", return_value=100) as clock,
+            patch.object(
+                automatic,
+                "_observe_profile",
+                return_value=automatic.Observation(automatic.Issue.LINK),
+            ),
+            patch.object(automatic, "monotonic", return_value=100) as clock,
         ):
             with self.assertRaisesRegex(BusyError, "travel"):
                 admin._change("restart", options, self.store, b"")
             automatic.configure(self.profile, "on", "profile")
-            with self.assertRaisesRegex(BusyError, "travel"):
-                automatic.tick("office")
+            automatic.tick("office")
+            status = automatic.configure(self.profile, "status", "")
+            self.assertEqual(status["reconnect"], "blocked")
+            self.assertEqual(status["reconnect_attempts"], 0)
+            self.assertIn("travel", status["reconnect_reason"])
             clock.return_value = 1000
-            with self.assertRaisesRegex(BusyError, "travel"):
-                automatic.tick("office")
+            automatic.tick("office")
+            self.assertEqual(automatic.configure(self.profile, "status", ""), status)
             services.assert_not_called()

@@ -1,6 +1,5 @@
 """Read-only presentation of structured VPN reports."""
 
-from datetime import datetime
 from typing import Any
 
 from rich.cells import cell_len
@@ -118,6 +117,14 @@ def profile_summary(row: Report, config: Report, main: Report | None) -> Table:
         ),
         "Reconnect": config["reconnect"].capitalize(),
     }
+    if config.get("reconnect_reason"):
+        common.update(
+            {
+                "Attempts": config["reconnect_attempts"],
+                "Next retry": _time(config.get("reconnect_next_retry")),
+                "Retry reason": config["reconnect_reason"],
+            }
+        )
     if main:
         return fields(
             {
@@ -171,6 +178,6 @@ def event_lines(report: Report) -> list[Text]:
     for stamp, source, event in report["entries"][-30:]:
         level, detail = EVENTS.get(event, ("WARN", "Unknown event"))
         color = {"INFO": "cyan", "WARN": "yellow", "ERROR": "red"}[level]
-        when = datetime.fromtimestamp(stamp / 1_000_000).strftime("%H:%M:%S") if stamp else EMPTY
+        when = _time(stamp / 1_000_000 if stamp else None)
         lines.append(Text.assemble((when, "dim"), "  ", (level, color), f"  {source}  {detail}"))
     return lines or [Text("No events", style="dim")]

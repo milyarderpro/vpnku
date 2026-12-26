@@ -57,15 +57,19 @@ class Resolver(socketserver.BaseRequestHandler):
         end = query.index(b"\0", 12) + 1
         question = query[12 : end + 4]
         kind = struct.unpack("!H", query[end : end + 2])[0]
-        answer = b""
+        addresses = ()
         if kind == 1:
-            answer = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 0, 4)
             if b"bootstrap" in question:
-                address = TRANSPORT_IPS[2]
+                addresses = (TRANSPORT_IPS[2],)
+            elif b"retry" in question:
+                addresses = TRANSPORT_IPS[:2]
             else:
-                address = IP_CHECK_ADDRESS if b"ipify" in question else PEER_ADDRESS
-            answer += socket.inet_aton(address)
-        response = query[:2] + struct.pack("!HHHHH", 0x8180, 1, bool(answer), 0, 0)
+                addresses = (IP_CHECK_ADDRESS if b"ipify" in question else PEER_ADDRESS,)
+        answer = b"".join(
+            b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 0, 4) + socket.inet_aton(address)
+            for address in addresses
+        )
+        response = query[:2] + struct.pack("!HHHHH", 0x8180, 1, len(addresses), 0, 0)
         connection.sendto(response + question + answer, self.client_address)
 
 
@@ -955,7 +959,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         return "active"
 
     command = partial(run_cli, store, service_state=state)
-    old = make_client(3, underlay="underlay", transport_ip=TRANSPORT_IPS[0])
+    old = make_client(3, underlay="underlay", transport_ip=TRANSPORT_IPS[0]).replace(
+        TRANSPORT_IPS[0].encode(), b"retry.vpn-manager.test"
+    )
     new = make_client(4, underlay="underlay", transport_ip=TRANSPORT_IPS[1])
     previous = store.add(name, old, "Lab location", str(port))
     other_key = parse_wireguard(new)
@@ -1001,6 +1007,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             patch.object(cli, "_read_import", side_effect=lambda path: Path(path).read_bytes())
         )
         cleanup.enter_context(patch.object(systemd, "change_services", side_effect=services))
+        cleanup.enter_context(
+            patch.object(systemd, "stop_for_recovery", side_effect=partial(services, "stop"))
+        )
         cleanup.enter_context(patch.object(systemd, "service_state", side_effect=state))
         cleanup.enter_context(patch.object(systemd, "configure_timer"))
         cleanup.enter_context(patch.object(systemd, "timer_enabled", return_value=True))
@@ -1019,6 +1028,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         assert store.get(name).key_id == old_public
         assert template.read_text() == other_key.without_private_key()
         assert command("autostart", name, "on")[1] == 0
+        (namespace.NETNS_CONFIG_DIR / resource).symlink_to(config.RUNTIME_DIR / (resource + ".dns"))
         automatic.tick(name)
         assert_echo(port, PROFILES[1])
         retry = automatic._state(name)
@@ -1089,7 +1099,47 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             assert code == 0 and setting["autostart_armed"] and setting["autostart"] == "profile", (
                 setting
             )
-            automatic._reconnect(restored)
+            with patch.object(automatic, "monotonic", return_value=100) as clock:
+                inode = (namespace.NETNS_DIR / resource).stat().st_ino
+                old_inner, old_host = children
+                old_host.kill()
+                old_host.wait(timeout=3)
+                automatic.tick(name)
+                assert automatic._state(name).reason == automatic.Issue.PROXY
+                clock.return_value = automatic._state(name).due
+                automatic.tick(name)
+                assert automatic._state(name) == retry
+                assert (namespace.NETNS_DIR / resource).stat().st_ino == inode
+                assert old_inner.poll() is not None and old_host.poll() is not None
+                assert_echo(port, PROFILES[0])
+
+                endpoint_file = config.STATE_DIR / (resource + ".endpoint.json")
+                first = config.read_json(endpoint_file)["address"]
+                assert first in TRANSPORT_IPS[:2]
+                endpoint_port = restored.wireguard.endpoint_port
+                filter_cmd = ["ip", "netns", "exec", "underlay", "nft"]
+                commands.run(
+                    [*filter_cmd, "-f", "-"],
+                    data=(
+                        "table inet retry_lab { chain input { type filter hook input "
+                        f"priority filter; ip daddr {first} udp dport {endpoint_port} drop; }} }}\n"
+                    ).encode(),
+                )
+                cleanup.callback(
+                    commands.run, [*filter_cmd, "delete", "table", "inet", "retry_lab"]
+                )
+                assert_unavailable(partial(connect, port, literal=True))
+                assert_echo(ports[1], PROFILES[1])
+                ip("-n", resource, "link", "set", resource, "down")
+                assert_unavailable(partial(connect, port, literal=True))
+                automatic.tick(name)
+                assert automatic._state(name).reason == automatic.Issue.LINK
+                clock.return_value = automatic._state(name).due
+                automatic.tick(name)
+                second = config.read_json(endpoint_file)["address"]
+                assert {first, second} == set(TRANSPORT_IPS[:2])
+                assert automatic._state(name) == retry
+                assert store.get(name) == restored
             assert_echo(port, PROFILES[0])
 
             neighbor.sendall(b"after")
@@ -1102,6 +1152,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
     print(
         "PASS Location/key replacement, rollback, SOCKS5, autostart, reconnect and neighboring tunnels."
     )
+    print("PASS Proxy-only recovery and alternate DNS endpoint with no underlay fallback.")
 
 
 def run_main_test(scratch: Path) -> None:
@@ -1314,16 +1365,29 @@ def run_main_test(scratch: Path) -> None:
             public.replies(enabled=True)
             public.outbound(expected_path=None)
             assert_old_session_closed(old)
-        report, code = run_cli(store, "down", MAIN_PROFILE)
-        assert code == 0 and report["main_vpn"]["protection"] == "active", report
-        _assert_direct(store, ports, connected=False)
-        _assert_guarded(ports)
-        public.replies(enabled=True)
-        public.outbound(expected_path=None)
-        ip("-n", "test-peer-2", "link", "set", "test-wg-2", "up")
-        ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")
-        report, code = run_cli(store, "up", MAIN_PROFILE)
-        assert code == 0 and report["main_vpn"]["connection"] == "verified", report
+        saved = main_vpn.require()
+        ip("link", "set", main_guard.DEVICE, "down")
+        with (
+            patch.object(automatic, "ProfileStore", return_value=store),
+            patch.object(automatic, "monotonic", return_value=200) as clock,
+            patch.object(main_guard, "release", side_effect=AssertionError("Guard released")),
+        ):
+            automatic.tick(MAIN_PROFILE)
+            retry = automatic._state(MAIN_PROFILE)
+            assert retry.attempts == 1 and retry.due == 240
+            assert main_vpn.require() == saved
+            assert main_vpn.status(check_ip=False)["protection"] == "active"
+            _assert_guarded(ports)
+            _assert_direct(store, ports, connected=False)
+            public.replies(enabled=True)
+            public.outbound(expected_path=None)
+            ip("-n", "test-peer-2", "link", "set", "test-wg-2", "up")
+            ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")
+            clock.return_value = retry.due
+            automatic.tick(MAIN_PROFILE)
+            assert automatic._state(MAIN_PROFILE) == automatic.Retry("main")
+            assert main_vpn.require() == saved
+            assert main_vpn.status()["connection"] == "verified"
         public.replies(enabled=True)
         public.outbound(expected_path="test-peer-2")
         _assert_path(MAIN_PROFILE, ports)
@@ -1350,6 +1414,7 @@ def run_main_test(scratch: Path) -> None:
     print(
         "PASS Shared client key blocked between the main VPN and isolated profiles in both directions."
     )
+    print("PASS Main VPN automatic recovery retained the saved endpoint and kill switch.")
 
 
 def main() -> None:

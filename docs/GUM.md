@@ -269,7 +269,18 @@ Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save*
 
 ## Reconnect v1.2.0
 
-**Rencana 9A dan 9C** · Pilih profil biasa atau Main VPN → **Reconnect**. Saat gangguan, tampilkan alasan singkat, jumlah percobaan dan waktu coba berikutnya. Saat koneksi sehat, jadwal opsional dapat diubah pada layar yang sama.
+Pada halaman profil biasa atau **Main VPN**, lihat baris **Reconnect**. Saat pemulihan berjalan, halaman itu menampilkan jumlah percobaan, waktu lokal untuk **Next retry**, dan alasan terakhir. Informasi yang sama tersedia melalui `vpn autostart PROFIL status`. Log biasa dan log di menu memakai tanggal dan jam lokal.
+
+```text
+Reconnect     Waiting
+Attempts      5
+Next retry    2026-12-26 08:36:00
+Retry reason  SOCKS5 unavailable
+```
+
+Pemulihan berjalan selama koneksi masih diminta. **Disconnect** menghentikannya dan **Stop proxy** mempertahankan SOCKS5 dalam keadaan mati. **Blocked** menunjukkan masalah yang perlu selesai sebelum percobaan pemulihan berikutnya, seperti key yang sedang dipakai profil lain.
+
+**Rencana 9C** · Pilih profil biasa atau Main VPN → **Reconnect** untuk mengatur jadwal opsional setelah fitur ini tersedia.
 
 ```text
 RECONNECT · vpn01

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, InputError, VpnError
+from vpn_manager.errors import BusyError, InputError, InvalidProfileError, ReconnectIssue, VpnError
 from vpn_manager.linux import direct, main_guard, main_network, probes, systemd, wireguard
 from vpn_manager.services import (
     automatic,
@@ -84,13 +84,19 @@ def require_unconfigured() -> None:
         raise BusyError("Main VPN protection is already configured.")
 
 
-def _use_profile(state: MainVPN, profile: Profile) -> None:
+def _validate_profile(state: MainVPN, profile: Profile) -> None:
     if (
         profile.port is not None
         or profile.replacement_pending
         or (state.guard.ipv6 != profile.wireguard.has_ipv6)
     ):
-        raise VpnError("The configured main VPN profile has changed. Release protection first.")
+        raise InvalidProfileError(
+            "The configured main VPN profile has changed. Release protection first."
+        )
+
+
+def _use_profile(state: MainVPN, profile: Profile) -> None:
+    _validate_profile(state, profile)
     settings = profile.wireguard
     endpoint = wireguard.format_endpoint(state.endpoint, settings.endpoint_port)
     with config.change_lock(connections.activation_lock()):
@@ -201,15 +207,25 @@ def profile_action(action: str, profile: Profile) -> dict[str, Any]:
         return {"main_vpn": _health(state, check_ip=action != "down")}
 
 
-def automatic_health(state: MainVPN) -> tuple[bool, bool]:
+def automatic_health(state: MainVPN) -> automatic.Observation:
     index = main_guard.index(state.token)
     if index is None:
-        return False, False
-    return True, (
+        return automatic.Observation(ReconnectIssue.LINK)
+    if not (
         main_guard.protected(state.guard, state.token, index)
         and main_guard.routes_match(state.guard)
-        and probes.lookup_main_probe(main_guard.DEVICE) is not None
+    ):
+        return automatic.Observation(ReconnectIssue.ROUTE)
+    address = probes.lookup_main_probe(main_guard.DEVICE)
+    return (
+        automatic.Observation(address=address)
+        if address
+        else automatic.Observation(ReconnectIssue.DNS)
     )
+
+
+def verify_reconnect_ip(address: str) -> ReconnectIssue | None:
+    return None if probes.main_public_ip(main_guard.DEVICE, address) else ReconnectIssue.IP
 
 
 def reconnect(state: MainVPN, profile: Profile) -> None:
@@ -217,7 +233,8 @@ def reconnect(state: MainVPN, profile: Profile) -> None:
     # transaction or release the guard on a reconnect failure.
     systemd.require_main_boot_guard()
     if main_network.nftables_service_state() != "compatible":
-        raise VpnError("The main VPN firewall service is incompatible.")
+        raise InvalidProfileError("The main VPN firewall service is incompatible.")
+    _validate_profile(state, profile)
     connections.check_key_available(profile, main=True)
     main_guard.disconnect(state.guard, state.token)
     try:

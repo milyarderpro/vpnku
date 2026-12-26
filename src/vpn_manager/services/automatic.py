@@ -1,17 +1,28 @@
-"""Per-profile boot intent and bounded recovery, serialized with manual changes."""
+"""Per-profile boot intent and recovery, serialized with manual changes."""
 
-import time
+import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from time import monotonic, time
 from typing import Any
+from zlib import crc32
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, VpnError
+from vpn_manager.errors import (
+    BusyError,
+    InvalidProfileError,
+    KeyConflictError,
+    ServiceStopError,
+    VpnError,
+)
+from vpn_manager.errors import ReconnectIssue as Issue
 from vpn_manager.linux import namespace, probes, socks, systemd
 from vpn_manager.services import connections, proxy, recovery
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
-DELAYS = (20, 40, 80, 120)
+DELAYS = (20, 40, 80, 120, 300)
+HANDSHAKE_FRESH_SECONDS = 180
 
 
 @dataclass(frozen=True)
@@ -19,6 +30,18 @@ class Retry:
     mode: str
     attempts: int = 0
     due: int = 0
+    reason: str | None = None
+    blocked: bool = False
+
+    @property
+    def legacy_exhausted(self) -> bool:
+        return self.attempts >= 4 and self.reason is None
+
+
+@dataclass(frozen=True)
+class Observation:
+    issue: Issue | None = None
+    address: str | None = None
 
 
 def _timer(name: str) -> str:
@@ -32,8 +55,11 @@ def _state(name: str) -> Retry | None:
         return None
     try:
         state = Retry(**config.read_json(path))
-        if state.mode not in ("profile", "main", "down") or any(
-            type(value) is not int or value < 0 for value in (state.attempts, state.due)
+        if (
+            state.mode not in ("profile", "main", "down")
+            or any(type(value) is not int or value < 0 for value in (state.attempts, state.due))
+            or (state.reason is not None and not isinstance(state.reason, str))
+            or type(state.blocked) is not bool
         ):
             raise ValueError
     except (TypeError, ValueError):
@@ -67,20 +93,24 @@ def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
         config.write_json(path, mode)
     state = _state(name)
     setting = _setting(name)
+    status, next_retry = "idle", None
+    if state and state.mode != "down":
+        if state.blocked:
+            status = "blocked"
+        elif state.due:
+            status = "waiting"
+            remaining = max(0, state.due - int(monotonic()))
+            next_retry = datetime.fromtimestamp(time() + remaining, UTC).isoformat()
+        else:
+            status = "monitoring"
     return {
         "profile": name,
         "autostart": setting,
         "autostart_armed": bool(setting and systemd.timer_enabled(_timer(name))),
-        "reconnect": (
-            "idle"
-            if state is None or state.mode == "down"
-            else "exhausted"
-            if state.attempts >= len(DELAYS)
-            else "waiting"
-            if state.due
-            else "monitoring"
-        ),
+        "reconnect": status,
         "reconnect_attempts": state.attempts if state else 0,
+        "reconnect_next_retry": next_retry,
+        "reconnect_reason": state.reason if state else None,
     }
 
 
@@ -93,55 +123,146 @@ def pause(name: str) -> None:
     _save(name, Retry("down"))
 
 
-def _healthy(profile: Profile) -> bool:
-    name = resource_name(profile.name)
-    if not (
-        systemd.service_state(connections.network_unit(profile.name)) == "active"
-        and namespace.link_is_up(name)
-        and probes.route_guard_present(name)
+def _proxy_health(profile: Profile, address: str) -> Observation:
+    if proxy.requested(profile.name) and (
+        profile.port is None
+        or any(systemd.service_state(unit) != "active" for unit in proxy.proxy_units(profile.name))
+        or not socks.socks_responds(profile.port)
     ):
-        return False
-    if proxy.requested(profile.name):
-        port = profile.port
-        if port is None or not socks.socks_responds(port):
-            return False
-    return probes.lookup_probe_host(name) is not None
+        return Observation(Issue.PROXY)
+    return Observation(address=address)
 
 
-def _reconnect(profile: Profile) -> None:
+def _observe_profile(profile: Profile, *, check_proxy: bool = True) -> Observation:
+    name = resource_name(profile.name)
+    if systemd.service_state(connections.network_unit(profile.name)) != "active":
+        return Observation(Issue.TUNNEL)
+    if not namespace.link_is_up(name):
+        return Observation(Issue.LINK)
+    if not probes.route_guard_present(name):
+        return Observation(Issue.ROUTE)
+    address = probes.lookup_probe_host(name)
+    if not address:
+        handshake = probes.last_handshake(name)
+        # A recent WireGuard handshake distinguishes DNS trouble from a dead peer
+        # even while the interface is administratively up.
+        recent = handshake and 0 <= time() - handshake < HANDSHAKE_FRESH_SECONDS
+        return Observation(Issue.DNS if recent else Issue.PEER)
+    return _proxy_health(profile, address) if check_proxy else Observation(address=address)
+
+
+def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Observation:
+    if issue == Issue.DNS:
+        return Observation(issue)
     name = profile.name
     connections.check_key_available(profile)
-    # Stop both service layers while keeping the proxy request, including if startup fails.
-    systemd.change_services("stop", *proxy.proxy_units(name), connections.network_unit(name))
-    connections.start(profile, start_proxy=proxy.requested(name))
+    units = proxy.proxy_units(name)
+    if issue == Issue.PROXY:
+        systemd.stop_for_recovery(*units)
+        if proxy.requested(name):
+            proxy.start(profile)
+        return _observe_profile(profile)
+
+    systemd.stop_for_recovery(*units, connections.network_unit(name))
+    resource = resource_name(name)
+    if namespace.resources_present(resource):
+        namespace.remove_namespace(resource)
+        if namespace.namespace_exists(resource):
+            raise ServiceStopError(Issue.STOP)
+    connections.start(profile, start_proxy=False, rotate_endpoint=rotate_endpoint)
+    observation = _observe_profile(profile, check_proxy=False)
+    if observation.address and proxy.requested(name):
+        try:
+            proxy.start(profile)
+        except VpnError:
+            return Observation(Issue.PROXY)
+        return _proxy_health(profile, observation.address)
+    return observation
+
+
+def _verify_profile_ip(profile: Profile, address: str) -> Issue | None:
+    tunnel = probes.public_ip(namespace=resource_name(profile.name), address=address)
+    if not tunnel:
+        return Issue.IP
+    if proxy.requested(profile.name):
+        through_proxy = probes.public_ip(port=profile.port)
+        if not through_proxy:
+            return Issue.IP
+        if through_proxy != tunnel:
+            return Issue.IP_MISMATCH
+    return None
+
+
+def _log(issue: Issue) -> None:
+    print(f"Reconnect — {issue}", file=sys.stderr)
+
+
+def _block(name: str, state: Retry, issue: Issue, *, detail: str | None = None) -> None:
+    blocked = Retry(state.mode, state.attempts, reason=detail or issue, blocked=True)
+    if blocked != state:
+        _save(name, blocked)
+        _log(issue)
+
+
+def _schedule(name: str, state: Retry, attempts: int, issue: Issue, now: int) -> None:
+    delay = DELAYS[min(attempts, len(DELAYS) - 1)]
+    if attempts == len(DELAYS) - 1 or state.legacy_exhausted:
+        # Spread the first long retry across timer ticks. Later attempts keep
+        # the resulting phase and use the same 300-second minimum.
+        delay += crc32(name.encode("ascii")) % 60
+    _save(name, Retry(state.mode, attempts, now + delay, issue))
+    _log(issue)
+
+
+def _finish(name: str, state: Retry, problem: Issue | None) -> None:
+    _save(name, Retry(state.mode, reason=problem))
+    if problem:
+        _log(problem)
 
 
 def _check(
     name: str,
     state: Retry,
-    healthy: bool,
-    reconnect: Callable[[], None],
+    observation: Observation,
+    reconnect: Callable[[Issue], Observation],
+    verify_ip: Callable[[str], Issue | None],
     *,
     immediate: bool = False,
 ) -> None:
-    if healthy:
-        if state.attempts or state.due:
-            _save(name, Retry(state.mode))
+    if observation.address:
+        if state.attempts or state.due or state.blocked or immediate:
+            problem = verify_ip(observation.address) if state.attempts else None
+            _finish(name, state, problem)
         return
-    if state.attempts >= len(DELAYS):
+    issue = observation.issue or Issue.TUNNEL
+    now = int(monotonic())
+    if state.legacy_exhausted or (not state.due and not immediate and not state.blocked):
+        _schedule(name, state, state.attempts, issue, now)
         return
-    now = int(time.monotonic())
-    if not state.due and not immediate:
-        _save(name, Retry(state.mode, due=now + DELAYS[0]))
-    elif state.due <= now:
-        attempts = state.attempts + 1
-        delay = DELAYS[min(attempts, len(DELAYS) - 1)]
-        _save(name, Retry(state.mode, attempts, now + delay))
-        reconnect()
+    if state.due > now:
+        return
+    try:
+        result = reconnect(issue)
+    except KeyConflictError as error:
+        _block(name, state, Issue.KEY, detail=str(error))
+        return
+    except InvalidProfileError:
+        _block(name, state, Issue.CONFIG)
+        return
+    except BusyError:
+        raise
+    except ServiceStopError:
+        result = Observation(Issue.STOP)
+    except (OSError, VpnError):
+        result = Observation(Issue.PROXY if issue == Issue.PROXY else Issue.START)
+    if result.address:
+        _finish(name, state, verify_ip(result.address))
+    else:
+        _schedule(name, state, state.attempts + 1, result.issue or issue, now)
 
 
 def _needs_update(name: str) -> bool:
-    """Check steady-state health without excluding other readers."""
+    """Observe under a shared lock, acquiring the write lock only for an update."""
     from vpn_manager.services import main_vpn
 
     state = _state(name)
@@ -149,23 +270,28 @@ def _needs_update(name: str) -> bool:
         return _setting(name) is not None
     if state.mode == "down":
         return False
-    if state.due or state.attempts:
-        return True
     main = main_vpn.current()
     if (state.mode == "main") != bool(main and main.profile == name):
         return False
-    profile = ProfileStore().get(name)
+    if state.legacy_exhausted or state.blocked or 0 < state.due <= int(monotonic()):
+        return True
+    try:
+        profile = ProfileStore().get(name)
+    except VpnError:
+        return True
     if profile.replacement_pending:
-        return False
+        return True
     if state.mode == "profile":
-        return not _healthy(profile)
-    with recovery.preview_guard() as pending:
-        if pending:
-            raise BusyError("Recovery pending. Retry the health check later.")
-        current = main_vpn.current()
-        if current is None or current.profile != name:
-            return False
-        return not main_vpn.automatic_health(current)[1]
+        observation = _observe_profile(profile)
+    else:
+        with recovery.preview_guard() as pending:
+            if pending:
+                raise BusyError("Recovery pending. Retry the health check later.")
+            current = main_vpn.current()
+            if current is None or current.profile != name:
+                return False
+            observation = main_vpn.automatic_health(current)
+    return bool(state.due) == bool(observation.address)
 
 
 def tick(name: str) -> None:
@@ -176,8 +302,7 @@ def tick(name: str) -> None:
         if not _needs_update(name):
             return
 
-    # A manual action may have won the gap. Re-read intent, role, profile and
-    # health under the exclusive lock before writing retry state or reconnecting.
+    # Re-read intent, role, profile and health after the gap between locks.
     with config.change_lock(config.LOCK_FILE):
         state = _state(name)
         boot = state is None
@@ -187,22 +312,33 @@ def tick(name: str) -> None:
         main = main_vpn.current()
         if (mode == "main") != bool(main and main.profile == name):
             return
-        profile = ProfileStore().get(name)
-        if profile.replacement_pending:
-            return
         state = state or Retry(mode)
+        try:
+            profile = ProfileStore().get(name)
+        except VpnError:
+            _block(name, state, Issue.CONFIG)
+            return
+        if profile.replacement_pending:
+            _block(name, state, Issue.RECOVERY)
+            return
         if mode == "main":
             with recovery.main_operation():
                 main = main_vpn.require()
                 if main.profile != name:
                     return
-                link, healthy = main_vpn.automatic_health(main)
+
+                def reconnect_main(_issue: Issue) -> Observation:
+                    main_vpn.reconnect(main, profile)
+                    return main_vpn.automatic_health(main)
+
+                observation = main_vpn.automatic_health(main)
                 _check(
                     name,
                     state,
-                    healthy,
-                    lambda: main_vpn.reconnect(main, profile),
-                    immediate=boot or not link,
+                    observation,
+                    reconnect_main,
+                    main_vpn.verify_reconnect_ip,
+                    immediate=boot or observation.issue == Issue.LINK,
                 )
         else:
             if boot and profile.port is not None:
@@ -210,7 +346,8 @@ def tick(name: str) -> None:
             _check(
                 name,
                 state,
-                not boot and _healthy(profile),
-                lambda: _reconnect(profile),
+                Observation(Issue.TUNNEL) if boot else _observe_profile(profile),
+                lambda issue: _reconnect(profile, issue, rotate_endpoint=not boot),
+                lambda address: _verify_profile_ip(profile, address),
                 immediate=boot,
             )

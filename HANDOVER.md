@@ -6,12 +6,12 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 - Codex lokal memegang peran Technical Lead dan Project Manager. [PR #30](https://github.com/milyarderpro/vpnku/pull/30) sudah masuk main di `e3a14a8`. [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) tetap rilis stabil. Pemilik mengonfirmasi update berhasil tanpa merinci perangkat. Jangan mengasumsikan kedua perangkat sudah diperbarui.
 - **Keputusan pemilik** · Satu rilis v1.2.0. Seluruh pekerjaan ada di [PR #31](https://github.com/milyarderpro/vpnku/pull/31) pada `codex/main-vpn-controls`. Rencana [#32](https://github.com/milyarderpro/vpnku/pull/32) dari `cfe727e` diserap ke 9A. Jangan lanjutkan branch lama atau menerbitkan v1.1.2.
-- **Baru perencanaan.** [Plan](docs/IMPLEMENTATION_PLAN.md#tahap-9--v120) · [PRD](docs/PRD.md#f12--reconnect-v120) · [Gum](docs/GUM.md#reconnect-v120) · [Roadmap VPS](docs/ROADMAP_VPS.md#rilis-v120). Belum ada perubahan kode atau deployment.
-- Berikutnya implementer terpisah mengerjakan **9A saja** setelah arahan pemilik. Review per subtahap di branch yang sama. Lanjut 9B untuk kontrol utama, Kill Switch opsional, lokasi dan key, lalu 9C untuk jadwal reconnect. Satu persiapan paket final dan satu pembaruan VPS setelah izin masing-masing.
+- **Kandidat 9A** · Pemulihan berkelanjutan, pemulihan proxy terpisah, rotasi alamat endpoint tambahan, dan status reconnect bertanggal sudah diimplementasikan. Timer yang ada tetap memegang jadwal. VPN utama memakai endpoint tersimpan dan tetap menjaga perlindungan selama pemulihan. [Checklist 9A](docs/IMPLEMENTATION_PLAN.md#9a--auto-reconnect-dan-stabilitas) · [Bukti pengujian](docs/TESTING.md#tahap-9a--auto-reconnect-dan-stabilitas) · [CI kandidat](https://github.com/milyarderpro/vpnku/pull/31/checks)
+- **Berikutnya** · Review Technical Lead atas 9A di PR yang sama. Setelah 9A disetujui, lanjutkan 9B untuk kontrol utama, Kill Switch opsional, lokasi dan key, lalu 9C untuk jadwal reconnect. Satu persiapan paket final dan satu pembaruan VPS setelah izin masing-masing.
 
 ## Insiden reconnect
 
-Pada 26 Desember 2026 pemilik melaporkan lima profil tambahan Blocked dengan link down, proxy Failed dan reconnect exhausted. Satu profil lain tetap sehat. Satu koneksi manual terverifikasi DNS OK dan pemilik melaporkan koneksi kembali online. Penyebab awal belum terbukti. Log timeout tanpa tanggal belum bisa dikaitkan dengan boot terakhir. Yang sudah dipastikan dari kode adalah batas empat percobaan dan pemilihan alamat DNS pertama. Jangan mengulang gangguan pada perangkat pemilik.
+Pada 26 Desember 2026 pemilik melaporkan lima profil tambahan Blocked dengan link down, proxy Failed dan reconnect exhausted. Satu profil lain tetap sehat. Satu koneksi manual terverifikasi DNS OK dan pemilik melaporkan koneksi kembali online. Simulasi `2502049` mereproduksi batas empat percobaan dan penolakan startup pengganti saat stop gagal. Penyebab awal di VPS belum diketahui. Log timeout lama belum bisa dikaitkan dengan boot tertentu. Jangan mengulang gangguan pada perangkat pemilik.
 
 ## PC lokal · Simple Installer
 
