@@ -57,9 +57,10 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 
 ### Penutupan Tahap 9
 
-- [ ] Per bagian, jalankan tes terarah, suite unit sekali di akhir perubahan kode, Ruff lint dan format serta pemeriksaan diff. Cocokkan CI dengan SHA yang diuji. Verifikasi paket v1.2.0 dan upgrade v1.1.1 sekali untuk kandidat final. Pastikan jadwal baru Off dan setelan sebelumnya bertahan.
-- [ ] Tes unit dan Gum/PTY dengan data simulasi. Uji kernel dan systemd lewat GitHub Actions. Gunakan VM Ubuntu terisolasi untuk perubahan boot, pemulihan saat CLI mati dan upgrade dari v1.1.1. Jangan menguji gangguan di PC atau VPS pengguna. Jangan mengulang CI yang masih berlaku.
-- [ ] Selaraskan panduan CLI, Gum dan catatan perubahan saat kode siap. Pisahkan review, izin merge, publikasi dan pemasangan. Setelah pemasangan yang disetujui, pemilik cukup memeriksa IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin. Tidak perlu uji ulang 1Browser.
+- [x] Naikkan versi CLI, Gum dan metadata ke v1.2.0. Selaraskan README, Quick Start, GitHub Pages dan [catatan v1.2.0](RELEASE_NOTES_V1.2.0.md).
+- [x] Jalankan suite unit akhir, Gum/PTY, Ruff lint dan format serta pemeriksaan diff. Gunakan kembali bukti kernel dan boot Tahap 9. [Bukti pengujian](TESTING.md#kandidat-rilis-v120)
+- [x] Bentuk satu ZIP dan SHA-256. Buktikan pemasangan baru dan upgrade resmi v1.1.1 dari ZIP yang sama pada Ubuntu terisolasi. Verifikasi konfigurasi lama dan Scheduled Reconnect bawaan Off.
+- [ ] Review akhir Technical Lead. Izin merge, publikasi dan pemasangan diputuskan terpisah. Setelah pemasangan yang disetujui, verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
