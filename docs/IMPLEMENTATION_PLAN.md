@@ -62,7 +62,13 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 - [x] Bentuk satu ZIP dan SHA-256. Buktikan pemasangan baru dan upgrade resmi v1.1.1 dari ZIP yang sama pada Ubuntu terisolasi. Verifikasi konfigurasi lama dan Scheduled Reconnect bawaan Off.
 - [x] Review akhir Technical Lead lulus. Digest ZIP `2e5832a` cocok dan instalasi baru serta upgrade lulus. [Bukti kandidat](TESTING.md#kandidat-rilis-v120)
 - [x] Pemilik menyetujui merge PR #31 ke main.
-- [ ] Publikasi dan pemasangan menunggu izin terpisah. Setelah pemasangan yang disetujui, verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
+- [x] [v1.2.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.2.0) terbit sebagai Latest di `a602d96`. Installer Pages, ZIP dan checksum terverifikasi tanpa login.
+- [x] Pemilik mengonfirmasi pemasangan v1.2.0 di VPS. Jaringan bawaan aktif, 6/10 profil online, DNS OK dan IP unik.
+- [x] VPS beralih dari IP biasa ke IP VPN utama terverifikasi. Enam profil tambahan tetap online dengan IP yang sama.
+- [x] Disconnect mengembalikan IP asli di VPS. Enam profil tambahan tetap online dengan IP sama.
+- [ ] Perbaiki pelaporan jaringan bawaan setelah Disconnect. Tampilkan Host Default network dan vpnmain Offline tanpa peringatan blokir palsu. Uji CLI dan JSON, cek Gum serta bedakan gangguan yang benar-benar terblokir.
+- [x] Pemilik mengonfirmasi VPN utama tersambung dengan IP Indonesia setelah pindah ke id-jak.
+- [x] Pemilik mengonfirmasi login SSH publik baru berhasil saat VPN utama aktif di VPS v1.2.0.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
@@ -264,6 +270,8 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [x] F08 · Pemilik memverifikasi IPv4 Chrome Direct dan Chrome biasa di [VPS target](ROADMAP_VPS.md#10-exclude-aplikasi-ip-dan-subnet) pada `ad1c784`.
 - [ ] Tuntaskan penerimaan Exclude App umum lewat [Tahap 4](#tahap-4--exclude-app).
 - [ ] Lengkapi catatan [syarat rilis VPS](PRD.md#keputusan-terpisah) yang belum terbukti. Jangan ulang aktivasi atau menguji gangguan di PC kerja maupun VPS aktif.
+
+- [ ] Usulan installer · Tunggu sebentar bila changes.lock sedang dipakai, lalu laporkan bila tetap sibuk. Pertahankan pemeriksaan transaksi pemulihan.
 
 **Backlog setelah MVP VPS** · Topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
 
