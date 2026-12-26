@@ -253,6 +253,16 @@ class MainVPNTests(unittest.TestCase):
         self.assertFalse(main_vpn.require().guard.passthrough)
         self.assertEqual(main_vpn.automatic._state("primary").mode, "main")
 
+    def test_connect_reports_unverified_ip_without_removing_healthy_tunnel(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        self.index.return_value = 12
+        self.health.return_value.update(connection="unverified", dns_check="passed", public_ip=None)
+        result = main_vpn.profile_action("up", self.profile)
+        self.assertEqual(result["main_vpn"]["connection"], "unverified")
+        self.disconnect.assert_not_called()
+        self.default.assert_not_called()
+
     def test_boot_honors_manual_disconnect_autostart_and_kill_switch(self):
         token = self.apply()
         recovery.finish(token, confirm=True)
@@ -312,6 +322,28 @@ class MainVPNTests(unittest.TestCase):
             return_value=main_vpn.automatic.Observation(address="8.8.4.4"),
         ):
             self.assertTrue(recovery.restore_pending())
+        self.assertEqual(main_vpn.require(), original)
+        self.assertEqual(self.store.get(self.profile.name), self.profile)
+        self.assertFalse(self.journal.exists())
+
+    def test_synchronous_rollback_accepts_the_in_memory_policy_snapshot(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        self.index.return_value = 12
+        original = main_vpn.require()
+        candidate = replace(original, endpoint="198.51.100.20")
+        other = replace(self.profile, wireguard=parse_wireguard(wireguard_fixture(2)), key_id=None)
+        with (
+            patch.object(main_vpn, "_verify_online", side_effect=VpnError("New VPN unavailable")),
+            patch.object(
+                main_vpn,
+                "automatic_health",
+                return_value=main_vpn.automatic.Observation(address="8.8.4.4"),
+            ),
+            self.assertRaisesRegex(VpnError, "Previous VPN restored"),
+            recovery.main_operation(),
+        ):
+            main_vpn.replace_profile(self.store, self.profile, other, original, candidate)
         self.assertEqual(main_vpn.require(), original)
         self.assertEqual(self.store.get(self.profile.name), self.profile)
         self.assertFalse(self.journal.exists())

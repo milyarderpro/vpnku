@@ -57,6 +57,10 @@ def current() -> MainVPN | None:
 def _decode(data: dict[str, Any]) -> MainVPN:
     try:
         guard = data["guard"]
+        grants = guard.get("public_admin", [])
+        if isinstance(grants, tuple):
+            # A synchronous rollback receives the in-memory snapshot before JSON round-tripping.
+            grants = list(grants)
         if not main_guard.TOKEN.fullmatch(data["token"]):
             raise ValueError
         return MainVPN(
@@ -68,7 +72,7 @@ def _decode(data: dict[str, Any]) -> MainVPN:
                 tuple(tuple(entry) for entry in guard["local"]),
                 guard["tailscale"],
                 guard["ipv6"],
-                public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
+                public_admin=main_guard.decode_public_admin(grants),
                 track_public_admin=guard.get("track_public_admin", False),
                 public_access_mode=guard.get("public_access_mode"),
                 public_bindings=tuple(
@@ -219,10 +223,19 @@ def _close(state: MainVPN) -> MainVPN:
     return state
 
 
-def _verify_online(state: MainVPN) -> dict[str, Any]:
+def _verify_online(state: MainVPN, *, allow_unverified_ip: bool = False) -> dict[str, Any]:
     public_admin.verify_path(state.guard)
     report = _health(state, check_ip=True)
-    if report["connection"] != "verified" or probes.host_public_ip() != report["public_ip"]:
+    tunnel_ip = report["public_ip"]
+    host_ip = probes.host_public_ip() if tunnel_ip else None
+    if (
+        allow_unverified_ip
+        and report["protection"] == "active"
+        and report.get("dns_check") == "passed"
+        and (not tunnel_ip or not host_ip)
+    ):
+        return {**report, "connection": "unverified", "public_ip": None}
+    if report["connection"] != "verified" or host_ip != tunnel_ip:
         raise VpnError("Main VPN DNS or host IP could not be verified.")
     return report
 
@@ -411,7 +424,7 @@ def profile_action(action: str, profile: Profile, setting: str = "") -> dict[str
             and not state.guard.passthrough
             and main_guard.index(state.token) is not None
         ):
-            return {"main_vpn": _verify_online(state)}
+            return {"main_vpn": _verify_online(state, allow_unverified_ip=True)}
 
         def apply(_: str) -> dict[str, Any]:
             candidate = _close(replace(state, desired_up=True))
@@ -429,7 +442,7 @@ def profile_action(action: str, profile: Profile, setting: str = "") -> dict[str
                 observation = automatic_health(candidate)
                 if observation.issue:
                     return _waiting(fallback(candidate, observation.issue))
-            return {"main_vpn": _verify_online(candidate)}
+            return {"main_vpn": _verify_online(candidate, allow_unverified_ip=action == "up")}
 
         return recovery.start_network({"main_update": _snapshot(state)}, apply, confirm=False)
 
