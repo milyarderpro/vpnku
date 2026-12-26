@@ -307,6 +307,13 @@ def _needs_update(name: str) -> bool:
             if current is None or current.profile != name:
                 return False
             observation = main_vpn.automatic_health(current)
+            if (
+                not current.kill_switch
+                and not current.guard.passthrough
+                and observation.issue in (Issue.LINK, Issue.PEER)
+            ):
+                # The retry deadline delays connects, not restoration of the requested underlay.
+                return True
     return bool(state.due) == bool(observation.address)
 
 

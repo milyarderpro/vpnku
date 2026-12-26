@@ -348,13 +348,14 @@ def restore_update(snapshot: dict[str, Any], *, reboot: bool) -> None:
     previous = _decode(snapshot["state"])
     state = require(previous.token)
     previous = replace(previous, guard=exclusions.policy(previous.guard, exclusions.load()))
-    if not reboot and (not state.guard.passthrough or not previous.guard.passthrough):
-        _close(state)
-    if (record := snapshot["profile"]) is not None:
-        profile = ProfileStore().restore_snapshot(previous.profile, record)
-    else:
-        profile = None
-    save(previous)
+    close = not reboot and (not state.guard.passthrough or not previous.guard.passthrough)
+    try:
+        if close:
+            main_guard.disconnect(_network(state, default=False).guard, state.token)
+    finally:
+        record = snapshot["profile"]
+        profile = ProfileStore().restore_snapshot(previous.profile, record) if record else None
+        save(previous)
     if reboot:
         return
     retry = snapshot["retry"]

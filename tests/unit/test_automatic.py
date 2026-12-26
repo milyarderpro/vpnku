@@ -234,7 +234,9 @@ class AutomaticTests(unittest.TestCase):
         automatic.begin(self.profile, "main")
         with (
             patch.object(
-                main_vpn, "current", return_value=SimpleNamespace(profile="office", desired_up=True)
+                main_vpn,
+                "current",
+                return_value=SimpleNamespace(profile="office", desired_up=True, kill_switch=True),
             ),
             patch.object(main_vpn, "automatic_health", return_value=self.online) as probe,
             config.change_lock(config.LOCK_FILE, shared=True),
@@ -246,6 +248,24 @@ class AutomaticTests(unittest.TestCase):
             with self.assertRaises(BusyError):
                 automatic.tick("office")
             probe.assert_called_once()
+
+    def test_off_restores_default_on_link_loss_during_existing_retry_delay(self):
+        automatic.begin(self.profile, "main")
+        retry = automatic.Retry("main", 5, 400, Issue.DNS)
+        automatic._save("office", retry)
+        guard = main_vpn.main_guard.Guard(("eth0",), (), False, False)
+        main = main_vpn.MainVPN("office", "a" * 32, "192.0.2.1", guard, kill_switch=False)
+        default = replace(main, guard=replace(guard, passthrough=True))
+        with (
+            patch.object(main_vpn, "current", return_value=main),
+            patch.object(main_vpn, "automatic_health", return_value=self.offline),
+            patch.object(main_vpn, "fallback", return_value=default) as fallback,
+            patch.object(main_vpn, "reconnect") as reconnect,
+        ):
+            automatic.tick("office")
+        fallback.assert_called_once_with(main, Issue.LINK)
+        reconnect.assert_not_called()
+        self.assertEqual(automatic._state("office"), retry)
 
     def test_slow_probe_does_not_block_other_monitors_or_readers(self):
         started, release = Event(), Event()

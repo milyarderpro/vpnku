@@ -162,8 +162,8 @@ Pratinjau dan aktivasi memerlukan gateway default pada prefiks LAN privat yang
 terhubung langsung ke uplink. Jika VPN utama sudah terkonfigurasi, installer memeriksa
 layanan firewall dan mencocokkan gateway dengan prefiks LAN yang tersimpan untuk boot.
 Jika pengecekan gagal, installer mempertahankan instalasi lama. Pembaruan rule berlaku
-saat guard berikutnya dipasang kembali, misalnya lewat `vpn down vpnmain` lalu
-`vpn up vpnmain` di lab, atau saat boot.
+saat guard berikutnya dipasang kembali, misalnya lewat `vpn restart vpnmain` di lab
+atau saat boot dengan perlindungan aktif.
 
 Pilih profil WireGuard yang diimpor tanpa port SOCKS5. Ganti `vpnmain` dengan nama profil tersebut.
 

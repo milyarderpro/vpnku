@@ -1470,8 +1470,14 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
     _assert_path("primary-alt", ports)
 
     alternate = store.get(MAIN_PROFILE)
-    change("change-key", MAIN_PROFILE, original_key, code=1)
-    assert store.get(MAIN_PROFILE) == alternate
+    failure = change("change-key", MAIN_PROFILE, original_key, code=1)
+    current = store.get(MAIN_PROFILE)
+    assert current == alternate, (
+        failure,
+        current.key_id == alternate.key_id,
+        main_vpn.require().endpoint,
+        recovery._journal().exists(),
+    )
     _assert_path("primary-alt", ports)
     for profile in PROFILES:
         reply, code = command("change-key", MAIN_PROFILE, profile, "--dry-run")
