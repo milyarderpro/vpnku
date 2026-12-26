@@ -15,6 +15,7 @@ STATUS = {
     "verified": ("Online", "green"),
     "inactive": ("Offline", "dim"),
     "down": ("Offline", "dim"),
+    "default": ("Default network", "dim"),
     "absent": ("Not configured", "dim"),
     "blocked": ("Blocked", "red"),
     "degraded": ("Degraded", "yellow"),
@@ -134,6 +135,7 @@ def profile_summary(row: Report, config: Report, main: Report | None) -> Table:
                     else state(main["connection"])
                 ),
                 "Protection": state(main["protection"]),
+                "Kill Switch": main.get("kill_switch", "on").capitalize(),
                 "Public Access": main["public_access"].capitalize(),
                 **common,
             }

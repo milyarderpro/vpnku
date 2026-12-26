@@ -332,6 +332,12 @@ case "$1" in
     link-loss)
         paths blocked link-loss 51206
         ;;
+    controls-default)
+        test "$(curl -4fsS --max-time 6 https://api.ipify.org/)" = 9.9.9.9
+        paths open "default network" "$2"
+        test "$(mapping "$2")" = 10.0.2.15
+        lan_dns open
+        ;;
     blocked)
         paths blocked disconnected 51005
         blocked_flows

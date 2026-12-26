@@ -2,7 +2,7 @@
 
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_interface, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from vpn_manager.services.profiles import (
     ProfileStore,
     validate_profile_name,
 )
+from vpn_manager.wg_config import parse_wireguard, validate_public_key
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,12 @@ class MainVPN:
     token: str
     endpoint: str
     guard: main_guard.Guard
+    desired_up: bool = True
+    kill_switch: bool = True
+
+    def __post_init__(self) -> None:
+        if type(self.desired_up) is not bool or type(self.kill_switch) is not bool:
+            raise ValueError("Invalid main VPN intent")
 
 
 def _path() -> Path:
@@ -43,7 +50,11 @@ def save(state: MainVPN) -> None:
 def current() -> MainVPN | None:
     if not _path().exists():
         return None
-    data = config.read_json(_path())
+    state = _decode(config.read_json(_path()))
+    return replace(state, guard=exclusions.policy(state.guard, exclusions.load()))
+
+
+def _decode(data: dict[str, Any]) -> MainVPN:
     try:
         guard = data["guard"]
         if not main_guard.TOKEN.fullmatch(data["token"]):
@@ -52,21 +63,21 @@ def current() -> MainVPN | None:
             validate_profile_name(data["profile"]),
             data["token"],
             str(ip_address(data["endpoint"])),
-            exclusions.policy(
-                main_guard.Guard(
-                    tuple(guard["uplinks"]),
-                    tuple(tuple(entry) for entry in guard["local"]),
-                    guard["tailscale"],
-                    guard["ipv6"],
-                    public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
-                    track_public_admin=guard.get("track_public_admin", False),
-                    public_access_mode=guard.get("public_access_mode"),
-                    public_bindings=tuple(
-                        tuple(binding) for binding in guard.get("public_bindings", ())
-                    ),
+            main_guard.Guard(
+                tuple(guard["uplinks"]),
+                tuple(tuple(entry) for entry in guard["local"]),
+                guard["tailscale"],
+                guard["ipv6"],
+                public_admin=main_guard.decode_public_admin(guard.get("public_admin", [])),
+                track_public_admin=guard.get("track_public_admin", False),
+                public_access_mode=guard.get("public_access_mode"),
+                public_bindings=tuple(
+                    tuple(binding) for binding in guard.get("public_bindings", ())
                 ),
-                exclusions.load(),
+                passthrough=guard.get("passthrough", False),
             ),
+            desired_up=data.get("desired_up", True),
+            kill_switch=data.get("kill_switch", True),
         )
     except (KeyError, TypeError, ValueError, InputError):
         raise VpnError("Main VPN state is invalid. Check the local console.") from None
@@ -109,15 +120,19 @@ def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
     binding = interface if interface is not None else main_guard.index(state.token, up_only=False)
     protected = main_guard.protected(state.guard, state.token, binding)
     protected = protected and main_guard.routes_match(state.guard)
+    default = state.guard.passthrough and protected and binding is None
+    guarded = protected and not state.guard.passthrough
     dns, public_ip = "not_checked", None
-    if protected and interface is not None and check_ip:
+    if guarded and interface is not None and check_ip:
         address = probes.lookup_main_probe(main_guard.DEVICE)
         dns = "passed" if address else "failed"
         if address:
             public_ip = probes.main_public_ip(main_guard.DEVICE, address)
     return {
         "profile": state.profile,
-        "protection": "active" if protected else "unverified",
+        "protection": "active" if guarded else "default" if default else "unverified",
+        "kill_switch": "on" if state.kill_switch else "off",
+        "desired_up": state.desired_up,
         "connection": "verified" if public_ip else ("unverified" if interface else "down"),
         "link_up": interface is not None,
         "dns_check": dns,
@@ -186,25 +201,225 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         return recovery.start_main(activate)
 
 
-def profile_action(action: str, profile: Profile) -> dict[str, Any]:
+def _network(state: MainVPN, *, default: bool) -> MainVPN:
+    return replace(state, guard=replace(state.guard, passthrough=default))
+
+
+def _use_default(state: MainVPN) -> MainVPN:
+    state = _network(state, default=True)
+    main_guard.open_default(state.guard, state.token)
+    save(state)
+    return state
+
+
+def _close(state: MainVPN) -> MainVPN:
+    state = _network(state, default=False)
+    main_guard.disconnect(state.guard, state.token)
+    save(state)
+    return state
+
+
+def _verify_online(state: MainVPN) -> dict[str, Any]:
+    public_admin.verify_path(state.guard)
+    report = _health(state, check_ip=True)
+    if report["connection"] != "verified" or probes.host_public_ip() != report["public_ip"]:
+        raise VpnError("Main VPN DNS or host IP could not be verified.")
+    return report
+
+
+def _require_protection() -> None:
+    systemd.require_main_boot_guard()
+    if main_network.nftables_service_state() != "compatible":
+        raise InvalidProfileError("The main VPN firewall service is incompatible.")
+
+
+def _snapshot(state: MainVPN, profile: Profile | None = None) -> dict[str, Any]:
+    retry = automatic._state(state.profile)
+    record = None
+    if profile is not None:
+        if profile.key_id is None:
+            raise InvalidProfileError("Migrate the saved private key before changing this profile.")
+        record = {
+            "key_id": profile.key_id,
+            "wireguard": profile.wireguard.without_private_key(),
+            "port": None,
+            "label": profile.label,
+        }
+    return {
+        "state": asdict(state),
+        "link_up": main_guard.index(state.token) is not None,
+        "retry": asdict(retry) if retry else None,
+        "profile": record,
+    }
+
+
+def prepare_change(
+    state: MainVPN, previous: Profile, candidate: Profile, store: ProfileStore
+) -> MainVPN:
+    store.validate_conflicts(candidate)
+    if candidate.port is not None:
+        raise InputError("The main VPN cannot have a SOCKS5 port.")
+    protected = [ip_network(net) for _, net in state.guard.local]
+    if state.guard.tailscale:
+        protected.extend(map(ip_network, main_guard.TAIL_NETWORKS))
+    settings = candidate.wireguard
+    for value in (*settings.addresses, *settings.nameservers):
+        network = ip_interface(value).network
+        if any(network.version == item.version and network.overlaps(item) for item in protected):
+            raise InputError("The VPN address or DNS overlaps a protected network.")
+    addresses = (
+        (state.endpoint,)
+        if previous.wireguard.endpoint_host == settings.endpoint_host
+        else sorted(wireguard.endpoint_addresses(settings.endpoint_host))
+    )
+    endpoint = next(
+        (
+            address
+            for address in addresses
+            if any(
+                main_network.endpoint_state(address, device, device, mark=wireguard.TRANSPORT_MARK)
+                == "uplink"
+                for device in state.guard.uplinks
+            )
+        ),
+        None,
+    )
+    if endpoint is None:
+        raise InputError("No endpoint has a verified physical route.")
+    exclusions.check_profile(
+        exclusions.load(), candidate, endpoint, state.guard.local, state.guard.uplinks
+    )
+    if main_guard.index(state.token) is not None:
+        connections.check_key_available(candidate, main=True)
+    return replace(state, endpoint=endpoint, guard=replace(state.guard, ipv6=settings.has_ipv6))
+
+
+def replace_profile(
+    store: ProfileStore, previous: Profile, candidate: Profile, state: MainVPN, updated: MainVPN
+) -> dict[str, Any]:
+    snapshot = _snapshot(state, previous)
+    if snapshot["link_up"]:
+        _require_protection()
+
+    def apply(_: str) -> dict[str, Any]:
+        if snapshot["link_up"]:
+            _close(state)
+        stored = store.save(candidate)
+        save(updated)
+        if snapshot["link_up"]:
+            _use_profile(updated, stored)
+            report = _verify_online(updated)
+            automatic.begin(stored, "main")
+        else:
+            report = _health(updated, check_ip=False)
+        return {**stored.public(), "main_vpn": report}
+
+    try:
+        return recovery.start_network({"main_update": snapshot}, apply, confirm=False)
+    except VpnError as error:
+        if not snapshot["link_up"] or recovery._read_pending() is not None:
+            raise
+        report = _health(require(state.token), check_ip=True)
+        if report["connection"] == "verified":
+            detail = "Previous VPN restored."
+        elif report["protection"] == "default":
+            detail = "Previous settings restored. Default network is in use."
+        else:
+            detail = "Previous settings restored. Check VPN protection and connectivity."
+        raise type(error)(f"{error} {detail}") from None
+
+
+def validate_snapshot(snapshot: dict[str, Any]) -> None:
+    _decode(snapshot["state"])
+    if type(snapshot["link_up"]) is not bool:
+        raise ValueError("Invalid main VPN recovery state")
+    if snapshot["retry"] is not None:
+        automatic.Retry(**snapshot["retry"])
+    record = snapshot["profile"]
+    if record is not None and (
+        not validate_public_key(record["key_id"])
+        or record["port"] is not None
+        or parse_wireguard(record["wireguard"].encode(), allow_missing_key=True).private_key
+    ):
+        raise ValueError("Invalid profile recovery state")
+
+
+def restore_update(snapshot: dict[str, Any], *, reboot: bool) -> None:
+    previous = _decode(snapshot["state"])
+    state = require(previous.token)
+    previous = replace(previous, guard=exclusions.policy(previous.guard, exclusions.load()))
+    if not reboot and (not state.guard.passthrough or not previous.guard.passthrough):
+        _close(state)
+    if (record := snapshot["profile"]) is not None:
+        profile = ProfileStore().restore_snapshot(previous.profile, record)
+    else:
+        profile = None
+    save(previous)
+    if reboot:
+        return
+    retry = snapshot["retry"]
+    automatic.restore_intent(previous.profile, automatic.Retry(**retry) if retry else None)
+    if previous.guard.passthrough:
+        _use_default(previous)
+    elif snapshot["link_up"]:
+        try:
+            _use_profile(previous, profile or ProfileStore().get(previous.profile))
+            if not automatic_health(previous).address:
+                raise VpnError("Previous VPN is unavailable.")
+        except (VpnError, OSError):
+            if previous.kill_switch:
+                _close(previous)
+            else:
+                _use_default(previous)
+
+
+IP_WARNING = "The original public IP is used when the main VPN is disconnected."
+
+
+def profile_action(action: str, profile: Profile, setting: str = "") -> dict[str, Any]:
     with recovery.main_operation():
         state = require()
         if profile.name != state.profile:
             raise InputError("This profile is not the main VPN.")
         if action == "down":
             automatic.pause(profile.name)
-        else:
-            connections.check_key_available(profile, main=True)
+            state = replace(state, desired_up=False)
+            save(state)
+            return {"main_vpn": _health(_use_default(state), check_ip=False), "warning": IP_WARNING}
+        if action == "kill-switch":
+            if setting == "status":
+                return {"main_vpn": _health(state, check_ip=False)}
+            enabled = setting == "on"
+            changed = replace(state, kill_switch=enabled)
+            issue = automatic_health(state).issue if state.desired_up else None
+            if state.desired_up and enabled and state.guard.passthrough:
+                changed = _close(changed)
+            elif not enabled and issue in (ReconnectIssue.LINK, ReconnectIssue.PEER):
+                changed = _use_default(changed)
+            else:
+                save(changed)
+            return {
+                "main_vpn": _health(changed, check_ip=False),
+                **({} if enabled else {"warning": IP_WARNING}),
+            }
+        _validate_profile(state, profile)
+        connections.check_key_available(profile, main=True)
+        _require_protection()
+        if (
+            action == "up"
+            and state.desired_up
+            and not state.guard.passthrough
+            and main_guard.index(state.token) is not None
+        ):
+            return {"main_vpn": _verify_online(state)}
+
+        def apply(_: str) -> dict[str, Any]:
+            candidate = _close(replace(state, desired_up=True))
             automatic.begin(profile, "main")
-        if action in {"down", "restart"}:
-            main_guard.disconnect(state.guard, state.token)
-        if action in {"up", "restart"} and main_guard.index(state.token) is None:
-            try:
-                _use_profile(state, profile)
-            except (VpnError, OSError):
-                main_guard.disconnect(state.guard, state.token)
-                raise
-        return {"main_vpn": _health(state, check_ip=action != "down")}
+            _use_profile(candidate, profile)
+            return {"main_vpn": _verify_online(candidate)}
+
+        return recovery.start_network({"main_update": _snapshot(state)}, apply, confirm=False)
 
 
 def automatic_health(state: MainVPN) -> automatic.Observation:
@@ -220,7 +435,11 @@ def automatic_health(state: MainVPN) -> automatic.Observation:
     return (
         automatic.Observation(address=address)
         if address
-        else automatic.Observation(ReconnectIssue.DNS)
+        else automatic.Observation(
+            ReconnectIssue.DNS
+            if automatic.recent_handshake(probes.main_last_handshake(main_guard.DEVICE))
+            else ReconnectIssue.PEER
+        )
     )
 
 
@@ -231,17 +450,29 @@ def verify_reconnect_ip(address: str) -> ReconnectIssue | None:
 def reconnect(state: MainVPN, profile: Profile) -> None:
     # Honor the saved policy and numeric endpoint. Never start a new activation
     # transaction or release the guard on a reconnect failure.
-    systemd.require_main_boot_guard()
-    if main_network.nftables_service_state() != "compatible":
-        raise InvalidProfileError("The main VPN firewall service is incompatible.")
+    _require_protection()
     _validate_profile(state, profile)
     connections.check_key_available(profile, main=True)
-    main_guard.disconnect(state.guard, state.token)
+    allow_default = state.guard.passthrough and not state.kill_switch
+    state = _close(replace(state, desired_up=True))
     try:
         _use_profile(state, profile)
     except (VpnError, OSError):
-        main_guard.disconnect(state.guard, state.token)
+        if allow_default:
+            _use_default(state)
+        else:
+            _close(state)
         raise
+
+
+def fallback(state: MainVPN, issue: ReconnectIssue | None, *, retry: bool = False) -> MainVPN:
+    if (
+        not state.kill_switch
+        and not state.guard.passthrough
+        and (issue in (ReconnectIssue.LINK, ReconnectIssue.PEER) or (retry and issue is not None))
+    ):
+        return _use_default(state)
+    return state
 
 
 def restore(token: str) -> None:
@@ -284,12 +515,14 @@ def boot() -> bool:
         firewall = main_network.nftables_service_state()
         if reasons := main_preview.blockers({"firewall": firewall}):
             raise VpnError(reasons[0]["message"])
-        main_guard.arm(
-            state.guard,
-            state.token,
-            main_guard.index(state.token),
-            before_network=True,
-        )
+        index = main_guard.index(state.token)
+        armed = automatic.main_autostart(state.profile)
+        if index is not None or (state.kill_switch and (state.desired_up or armed)):
+            state = _network(state, default=False)
+            main_guard.arm(state.guard, state.token, index, before_network=True)
+            save(state)
+        else:
+            _use_default(state)
         systemd.queue_main_lan()
         return True
 
@@ -297,5 +530,5 @@ def boot() -> bool:
 def boot_lan() -> None:
     with recovery.main_operation():
         state = current()
-        if state is not None:
+        if state is not None and not state.guard.passthrough:
             main_guard.local_policy(state.guard)

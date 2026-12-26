@@ -7,7 +7,7 @@ PROFILE_COMMANDS = {
     "info": "Show profile details",
     "delete": "Delete a profile",
     "up": "Connect",
-    "down": "Disconnect",
+    "down": "Disconnect (the main VPN returns to the original IP)",
     "restart": "Reconnect",
     "logs": "Show recent events",
     "label": "Rename a label",
@@ -95,6 +95,12 @@ def parser() -> ArgumentParser:
     autostart = commands.add_parser("autostart", help="Manage automatic boot connections")
     autostart.add_argument("profile")
     autostart.add_argument("setting", choices=("on", "off", "status"))
+    kill_switch = commands.add_parser("kill-switch", help="Manage main VPN failure protection")
+    kill_switch.add_argument("profile")
+    kill_switch.add_argument("setting", choices=("on", "off", "status"))
+    kill_switch.add_argument(
+        "--allow-direct", action="store_true", help="Allow the original public IP if the VPN fails"
+    )
     import_config = commands.add_parser(
         "import", help="Import a WireGuard file", allow_abbrev=False
     )
@@ -126,7 +132,7 @@ def parser() -> ArgumentParser:
     replace_config.add_argument("profile")
     replace_config.add_argument("file")
     location = commands.add_parser(
-        "change-location", help="Change an additional profile's server", allow_abbrev=False
+        "change-location", help="Change a profile's server", allow_abbrev=False
     )
     location.add_argument("profile")
     location.add_argument("file")
@@ -148,7 +154,7 @@ def parser() -> ArgumentParser:
     )
     location_key.add_argument("--key", metavar="NAME", help="Use a saved private key")
     change_key = commands.add_parser(
-        "change-key", help="Assign a saved key to an additional profile", allow_abbrev=False
+        "change-key", help="Assign a saved key to a profile", allow_abbrev=False
     )
     change_key.add_argument("profile")
     change_key.add_argument("key", metavar="KEY")
@@ -218,6 +224,8 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         options.new_key = options.new_key[0] if options.new_key else None
     if options.command == "main" and not (options.dry_run or options.apply):
         raise InputError("Use vpn main PROFILE --dry-run or --apply.")
+    if options.command == "kill-switch" and options.setting == "off" and not options.allow_direct:
+        raise InputError("The original public IP may be used if the VPN fails. Use --allow-direct.")
     if (
         options.command in PROFILE_CHANGES
         and options.confirm is not None

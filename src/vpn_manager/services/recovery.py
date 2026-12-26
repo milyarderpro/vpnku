@@ -81,6 +81,11 @@ def _read_pending() -> Transaction | None:
             raise ValueError
         if set(changes) == {"main"} and changes["main"] is True:
             return transaction
+        if set(changes) == {"main_update"}:
+            from vpn_manager.services import main_vpn
+
+            main_vpn.validate_snapshot(changes["main_update"])
+            return transaction
         if set(changes) == {"direct"}:
             from vpn_manager.services import exclusions
 
@@ -100,7 +105,7 @@ def _read_pending() -> Transaction | None:
             or set(marker) != {"before", "after"}
         ):
             raise ValueError
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, VpnError):
         raise VpnError("Invalid recovery journal. Check storage from the local console.") from None
     return transaction
 
@@ -144,6 +149,10 @@ def _restore(transaction: Transaction) -> None:
         from vpn_manager.services.main_vpn import restore
 
         restore(transaction.transaction_id)
+    elif "main_update" in transaction.changes:
+        from vpn_manager.services.main_vpn import restore_update
+
+        restore_update(transaction.changes["main_update"], reboot=transaction.boot_id != _boot_id())
     else:
         _set_marker(transaction.marker_before)
     _remove(_journal())
@@ -261,6 +270,8 @@ def finish(transaction_id: str, *, confirm: bool) -> dict[str, str]:
                 verify(transaction.changes["public_admin"])
                 if time.monotonic_ns() >= transaction.deadline_ns:
                     raise InputError("Recovery deadline passed. Run vpn rollback with its ID.")
+            elif "main_update" in transaction.changes:
+                raise InputError("This change completes automatically. Wait or roll it back.")
             elif _marker().exists() == transaction.marker_before:
                 raise VpnError("Recovery test did not finish applying. Run vpn rollback.")
             _remove(_journal())

@@ -302,8 +302,6 @@ Pilih **Off** (bawaan), **30 minutes**, **1 hour**, **3 hours**, **6 hours**, **
 
 ## Main VPN
 
-### Target v1.2.0 · Belum diterapkan
-
 Setelah profil utama disetel, buka dari baris pertama. Pilih aksi langsung dan tampilkan hasil pada halaman yang sama. Fokus kembali ke View details agar Enter berulang aman.
 
 | Pilihan | Hasil |
@@ -311,37 +309,38 @@ Setelah profil utama disetel, buka dari baris pertama. Pilih aksi langsung dan t
 | Connect | Gunakan lokasi dan key terakhir. Tampilkan IP VPN dan DNS setelah terverifikasi. |
 | Disconnect · use original IP | Kembali ke internet biasa. Tampilkan Offline dan Default network. Tersedia juga saat gangguan memblokir internet. |
 | Restart | Sambungkan ulang ke server yang sama. Tampilkan IP hasil pemeriksaan. |
-| Reconnect | Lihat pemulihan otomatis dan atur jadwal profil ini. |
 | Change location | Pilih file → tinjau lokasi dan key → Apply saat offline atau Apply & reconnect saat online. |
 | Change private key | Pilih key tersimpan atau tambahkan key melalui alur yang ada. Lokasi tetap. |
 | Kill Switch · On / Off | Berlaku untuk gangguan. Jelaskan bahwa Off mengizinkan IP asli ketika VPN putus. |
 
 Public Access, Autostart, View details, View logs dan Back tetap tersedia. Saat perlindungan benar-benar memblokir trafik, tampilkan **Internet blocked by the kill switch**. Saat jaringan bawaan dipakai, tampilkan **Default network** meskipun Kill Switch disetel On untuk gangguan berikutnya. Jangan menampilkan IP lama sebagai hasil baru. Jika perlu konfirmasi pemulihan, gunakan Save dan Restore dengan tenggat aktual.
 
-### Perilaku v1.1.1
-
 ```text
 MAIN VPN · vpnmain · US NYC  ·  Online
 Connection     Verified
 Protection     Active
+Kill Switch    On
 Public Access  Automatic
 Public IP      203.0.113.21
 DNS            OK
 Autostart      Enabled
 Reconnect      Monitoring
 ↑↓ Move   Enter Select   Esc Back
-› Disconnect
+› View details
+  Disconnect · use original IP
   Restart
+  Change location
+  Change private key
+  Kill Switch
   Public Access
   Autostart
-  View details
   View logs
   Back
 ```
 
-Status koneksi dan perlindungan ditampilkan terpisah. Saat VPN utama turun dan perlindungan terverifikasi aktif, menu menampilkan **Offline** dan **Internet blocked by the kill switch**. **Connect** muncul saat link turun. Periksa dampak di layar konfirmasi sebelum Connect, Disconnect atau Restart. Log menampilkan kejadian tersaring dari unit boot, LAN dan reconnect.
+Saat VPN utama turun, pilih **Connect** untuk memakai lokasi terakhir atau **Disconnect · use original IP** untuk membatalkan pemulihan dan kembali ke jaringan bawaan. Kill Switch tetap tersimpan untuk gangguan berikutnya. Ubah ke **Off** hanya setelah membaca dampak penggunaan IP asli. Penggantian lokasi dan key memakai pratinjau yang sama dengan profil tambahan. Log menampilkan kejadian tersaring dari unit boot, LAN dan reconnect.
 
-Jika VPN utama belum disetel, **Preview Main VPN** tersedia untuk profil yang memenuhi syarat. Aktivasi awal, penggantian profil atau key utama, pelepasan kill switch dan pemulihan darurat tetap tersedia lewat [CLI](QUICK_START.md).
+Jika VPN utama belum disetel, **Preview Main VPN** tersedia untuk profil yang memenuhi syarat. Gunakan CLI untuk aktivasi awal, pelepasan konfigurasi utama dan pemulihan darurat. [Panduan CLI](QUICK_START.md#kendali-vpn-utama)
 
 ### Public Access
 

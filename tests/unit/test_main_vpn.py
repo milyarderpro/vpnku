@@ -81,13 +81,20 @@ class MainVPNTests(unittest.TestCase):
         self.firewall = self.enterContext(patch.object(main_guard, "arm"))
         self.connect = self.enterContext(patch.object(main_guard, "connect"))
         self.disconnect = self.enterContext(patch.object(main_guard, "disconnect"))
+        self.default = self.enterContext(patch.object(main_guard, "open_default"))
         self.release = self.enterContext(patch.object(main_guard, "release"))
-        self.enterContext(patch.object(main_guard, "index", return_value=None))
+        self.index = self.enterContext(patch.object(main_guard, "index", return_value=None))
+        self.enterContext(patch.object(main_vpn, "ProfileStore", return_value=self.store))
+        self.enterContext(patch.object(main_vpn.probes, "host_public_ip", return_value="8.8.4.4"))
         self.health = self.enterContext(
             patch.object(
                 main_vpn,
                 "_health",
-                return_value={"connection": "verified", "protection": "active"},
+                return_value={
+                    "connection": "verified",
+                    "protection": "active",
+                    "public_ip": "8.8.4.4",
+                },
             )
         )
 
@@ -208,17 +215,25 @@ class MainVPNTests(unittest.TestCase):
         confirmed = self.apply()
         recovery.finish(confirmed, confirm=True)
         main_vpn.profile_action("down", self.profile)
-        self.disconnect.assert_called_once_with(self.guard, confirmed)
+        self.default.assert_called_once_with(replace(self.guard, passthrough=True), confirmed)
         self.release.assert_not_called()
         self.assertTrue(self.state.exists())
+        self.firewall.reset_mock()
         self.assertTrue(main_vpn.boot())
-        self.firewall.assert_called_with(self.guard, confirmed, None, before_network=True)
+        self.firewall.assert_not_called()
         self.queue_lan.assert_called_once()
-        with patch.object(main_guard, "local_policy") as local:
-            main_vpn.boot_lan()
-        local.assert_called_once_with(self.guard)
         main_vpn.release()
-        self.release.assert_called_once_with(self.guard, confirmed)
+        self.release.assert_called_once_with(replace(self.guard, passthrough=True), confirmed)
+
+    def test_manual_down_returns_to_default_network_and_keeps_identity(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        self.health.side_effect = lambda state, **_: {
+            "protection": "default" if getattr(state.guard, "passthrough", False) else "active"
+        }
+        result = main_vpn.profile_action("down", self.profile)
+        self.assertEqual(result["main_vpn"]["protection"], "default")
+        self.assertEqual(main_vpn.require().token, token)
 
     def test_boot_guard_restart_keeps_an_existing_tunnel_binding(self):
         token = self.apply()
@@ -226,6 +241,69 @@ class MainVPNTests(unittest.TestCase):
         with patch.object(main_guard, "index", return_value=12):
             self.assertTrue(main_vpn.boot())
         self.firewall.assert_called_with(self.guard, token, 12, before_network=True)
+
+    def test_boot_honors_manual_disconnect_autostart_and_kill_switch(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        main_vpn.profile_action("down", self.profile)
+        with patch.object(main_vpn.automatic, "main_autostart") as armed:
+            armed.return_value = False
+            self.firewall.reset_mock()
+            self.assertTrue(main_vpn.boot())
+            self.firewall.assert_not_called()
+            self.assertTrue(main_vpn.require().guard.passthrough)
+            armed.return_value = True
+            self.assertTrue(main_vpn.boot())
+            self.firewall.assert_called_once_with(self.guard, token, None, before_network=True)
+            main_vpn.profile_action("kill-switch", self.profile, "off")
+            self.firewall.reset_mock()
+            self.assertTrue(main_vpn.boot())
+            self.firewall.assert_not_called()
+            self.assertTrue(main_vpn.require().guard.passthrough)
+
+    def test_legacy_state_defaults_to_guarded_without_rewriting_saved_settings(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        record = config.read_json(self.state)
+        del record["desired_up"], record["kill_switch"], record["guard"]["passthrough"]
+        config.write_json(self.state, record)
+        state = main_vpn.require()
+        self.assertTrue(state.desired_up and state.kill_switch)
+        self.assertFalse(state.guard.passthrough)
+        self.assertEqual(config.read_json(self.state), record)
+
+    def test_independent_recovery_restores_interrupted_location_and_intent(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        self.index.return_value = 12
+        other = replace(
+            self.profile,
+            wireguard=parse_wireguard(wireguard_fixture(2, endpoint="us.example:51820")),
+            key_id=None,
+        )
+        original = main_vpn.require()
+        candidate = replace(original, endpoint="198.51.100.20")
+
+        with (
+            patch.object(main_vpn, "_use_profile", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+            recovery.main_operation(),
+        ):
+            main_vpn.replace_profile(self.store, self.profile, other, original, candidate)
+        self.assertEqual(main_vpn.require(), candidate)
+        self.assertNotEqual(self.store.get(self.profile.name).key_id, self.profile.key_id)
+        journal = self.journal.read_text()
+        self.assertNotIn(self.profile.wireguard.private_key, journal)
+        self.assertNotIn(other.wireguard.private_key, journal)
+        with patch.object(
+            main_vpn,
+            "automatic_health",
+            return_value=main_vpn.automatic.Observation(address="8.8.4.4"),
+        ):
+            self.assertTrue(recovery.restore_pending())
+        self.assertEqual(main_vpn.require(), original)
+        self.assertEqual(self.store.get(self.profile.name), self.profile)
+        self.assertFalse(self.journal.exists())
 
     def test_timer_failure_refuses_all_network_mutation(self):
         self.arm.side_effect = VpnError("timer failed")

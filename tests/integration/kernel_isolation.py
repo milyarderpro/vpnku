@@ -45,6 +45,7 @@ TEST_PUBLIC_IPS = {
     "lab-b": "1.1.1.1",
     "host": "9.9.9.9",
     MAIN_PROFILE: "8.8.4.4",
+    "primary-alt": "8.26.56.26",
 }
 DNS_NAME = b"echo.vpn-manager.test"
 PROFILES = ("lab-a", "lab-b")
@@ -61,6 +62,8 @@ class Resolver(socketserver.BaseRequestHandler):
         if kind == 1:
             if b"bootstrap" in question:
                 addresses = (TRANSPORT_IPS[2],)
+            elif b"backup" in question:
+                addresses = (TRANSPORT_IPS[1],)
             elif b"retry" in question:
                 addresses = TRANSPORT_IPS[:2]
             else:
@@ -1206,6 +1209,7 @@ def run_main_test(scratch: Path) -> None:
         return result
 
     with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(config, "PROFILES_DIR", store.directory))
         for target, stub in (
             (systemd, "arm_recovery_timer"),
             (systemd, "cancel_recovery_timer"),
@@ -1398,16 +1402,7 @@ def run_main_test(scratch: Path) -> None:
         public.replies(enabled=True)
         public.outbound(expected_path="test-peer-2")
         _assert_path(MAIN_PROFILE, ports)
-        report, code = run_cli(store, "down", MAIN_PROFILE)
-        assert code == 0 and report["main_vpn"]["protection"] == "active", report
-        # A simulated boot starts with no app table or interface. State recreates only protection.
-        state = main_vpn.require()
-        main_guard.release(state.guard, state.token)
-        assert main_vpn.boot()
-        main_vpn.boot_lan()
-        _assert_guarded(ports)
-        public.replies(enabled=True)
-        public.outbound(expected_path=None)
+        _assert_main_controls(store, scratch, stack, ports, public)
         report, code = run_cli(store, "recovery", "release", "--allow-direct")
         assert code == 0 and report["main_vpn"]["protection"] == "released", report
         _assert_path("host", ports)
@@ -1422,6 +1417,92 @@ def run_main_test(scratch: Path) -> None:
         "PASS Shared client key blocked between the main VPN and isolated profiles in both directions."
     )
     print("PASS Main VPN automatic recovery retained the saved endpoint and kill switch.")
+
+
+def _assert_main_controls(store, scratch, stack, ports, public) -> None:
+    command = partial(run_cli, store)
+    original = store.get(MAIN_PROFILE)
+    proxies = [store.get(name) for name in PROFILES]
+    saved = main_vpn.require()
+    stack.enter_context(
+        patch.object(cli, "_read_import", side_effect=lambda path: Path(path).read_bytes())
+    )
+    alt = make_client(5, underlay="underlay", transport_ip=TRANSPORT_IPS[1]).replace(
+        TRANSPORT_IPS[1].encode(), b"backup.vpn-manager.test"
+    )
+    stack.callback(
+        cleanup_child, start_child("peer", "primary-alt", str(scratch), device="test-peer-5")
+    )
+    alt_file, original_file = scratch / "alt.conf", scratch / "original.conf"
+    alt_file.write_bytes(alt)
+    original_file.write_bytes(original.wireguard.without_private_key().encode())
+
+    def change(*args, code=0):
+        preview, actual = command(*args, "--dry-run")
+        assert actual == 0, preview
+        reply, actual = command(*args, "--apply", "--confirm", preview["confirmation"])
+        assert actual == code, reply
+        return reply
+
+    report, code = command("down", MAIN_PROFILE)
+    assert code == 0 and report["main_vpn"]["protection"] == "default", report
+    assert main_vpn.require().token == saved.token
+    _assert_path("host", ports)
+    public.replies(enabled=True)
+    public.outbound(expected_path="underlay")
+    _assert_installed_apps(store)
+    status, code = command("status", "--host-ip")
+    assert code == 0 and status["host_ip_check"]["public_ip"] == TEST_PUBLIC_IPS["host"]
+    assert command("down", MAIN_PROFILE)[1] == 0
+
+    args = ("change-location", MAIN_PROFILE, str(alt_file), "--use-file-key")
+    assert not change(*args)["reconnect"]
+    assert main_guard.index(saved.token) is None
+    assert main_vpn.require().endpoint == TRANSPORT_IPS[1]
+    assert alt_file.read_bytes() == alt
+    assert command("up", MAIN_PROFILE)[1] == 0
+    _assert_path("primary-alt", ports)
+
+    alternate = store.get(MAIN_PROFILE)
+    original_key = store.keys.get(original.key_id).name
+    change("change-key", MAIN_PROFILE, original_key, code=1)
+    assert store.get(MAIN_PROFILE) == alternate
+    _assert_path("primary-alt", ports)
+    for profile in PROFILES:
+        reply, code = command("change-key", MAIN_PROFILE, profile, "--dry-run")
+        assert code == 4 and profile in reply["message"]
+
+    reply = change("change-location", MAIN_PROFILE, str(original_file), "--key", original_key)
+    assert reply["reconnect"]
+    assert store.get(MAIN_PROFILE) == original
+    _assert_path(MAIN_PROFILE, ports)
+    assert command("restart", MAIN_PROFILE)[1] == 0
+
+    assert command("kill-switch", MAIN_PROFILE, "off")[1] == 2
+    assert command("kill-switch", MAIN_PROFILE, "off", "--allow-direct")[1] == 0
+    _assert_path(MAIN_PROFILE, ports)
+    ip("-n", "test-peer-2", "link", "set", "test-wg-2", "down")
+    ip("link", "set", main_guard.DEVICE, "down")
+    with (
+        patch.object(automatic, "ProfileStore", return_value=store),
+        patch.object(automatic, "monotonic", return_value=200) as clock,
+    ):
+        automatic.tick(MAIN_PROFILE)
+        retry = automatic._state(MAIN_PROFILE)
+        assert retry.attempts == 1 and retry.due == 240
+        assert main_vpn.status(check_ip=False)["protection"] == "default"
+        _assert_path("host", ports)
+        public.outbound(expected_path="underlay")
+        ip("-n", "test-peer-2", "link", "set", "test-wg-2", "up")
+        ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")
+        clock.return_value = retry.due
+        automatic.tick(MAIN_PROFILE)
+        assert automatic._state(MAIN_PROFILE) == automatic.Retry("main")
+    _assert_path(MAIN_PROFILE, ports)
+    assert command("kill-switch", MAIN_PROFILE, "on")[1] == 0
+    assert command("down", MAIN_PROFILE)[1] == 0
+    assert [store.get(name) for name in PROFILES] == proxies
+    print("PASS Main VPN controls, alternate server, failed key rollback and SOCKS5 isolation.")
 
 
 def main() -> None:

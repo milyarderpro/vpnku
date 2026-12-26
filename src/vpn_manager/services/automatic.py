@@ -4,6 +4,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from math import ceil
 from time import monotonic, time
 from typing import Any
 from zlib import crc32
@@ -81,6 +82,10 @@ def _setting(name: str) -> str | None:
     return mode
 
 
+def main_autostart(name: str) -> bool:
+    return _setting(name) == "main" and systemd.timer_enabled(_timer(name))
+
+
 def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
     name = profile.name
     path = config.STATE_DIR / (resource_name(name) + ".autostart")
@@ -123,6 +128,17 @@ def pause(name: str) -> None:
     _save(name, Retry("down"))
 
 
+def restore_intent(name: str, state: Retry | None) -> None:
+    if state is None:
+        (config.RUNTIME_DIR / (resource_name(name) + ".retry.json")).unlink(missing_ok=True)
+    else:
+        _save(name, state)
+
+
+def recent_handshake(handshake: int | None) -> bool:
+    return handshake is not None and 0 <= time() - handshake < HANDSHAKE_FRESH_SECONDS
+
+
 def _proxy_health(profile: Profile, address: str) -> Observation:
     if proxy.requested(profile.name) and (
         profile.port is None
@@ -146,8 +162,7 @@ def _observe_profile(profile: Profile) -> Observation:
         handshake = probes.last_handshake(name)
         # A recent WireGuard handshake distinguishes DNS trouble from a dead peer
         # even while the interface is administratively up.
-        recent = handshake and 0 <= time() - handshake < HANDSHAKE_FRESH_SECONDS
-        return Observation(Issue.DNS if recent else Issue.PEER)
+        return Observation(Issue.DNS if recent_handshake(handshake) else Issue.PEER)
     return _proxy_health(profile, address)
 
 
@@ -236,7 +251,7 @@ def _check(
     issue = observation.issue or Issue.TUNNEL
     now = int(monotonic())
     if state.legacy_exhausted or (not state.due and not immediate and not state.blocked):
-        _schedule(name, state, state.attempts, issue, now)
+        _schedule(name, state, state.attempts, issue, ceil(monotonic()))
         return
     if state.due > now:
         return
@@ -257,7 +272,7 @@ def _check(
     if result.address:
         _finish(name, state, verify_ip(result.address))
     else:
-        _schedule(name, state, state.attempts + 1, result.issue or issue, now)
+        _schedule(name, state, state.attempts + 1, result.issue or issue, ceil(monotonic()))
 
 
 def _needs_update(name: str) -> bool:
@@ -271,6 +286,8 @@ def _needs_update(name: str) -> bool:
         return False
     main = main_vpn.current()
     if (state.mode == "main") != bool(main and main.profile == name):
+        return False
+    if main and state.mode == "main" and not main.desired_up:
         return False
     if state.legacy_exhausted or state.blocked or 0 < state.due <= int(monotonic()):
         return True
@@ -323,14 +340,21 @@ def tick(name: str) -> None:
         if mode == "main":
             with recovery.main_operation():
                 main = main_vpn.require()
-                if main.profile != name:
+                if main.profile != name or (not boot and not main.desired_up):
                     return
 
-                def reconnect_main(_issue: Issue) -> Observation:
+                def reconnect_main(issue: Issue) -> Observation:
+                    if issue == Issue.DNS:
+                        return Observation(issue)
                     main_vpn.reconnect(main, profile)
-                    return main_vpn.automatic_health(main)
+                    updated = main_vpn.require()
+                    result = main_vpn.automatic_health(updated)
+                    if main.guard.passthrough:
+                        main_vpn.fallback(updated, result.issue, retry=True)
+                    return result
 
                 observation = main_vpn.automatic_health(main)
+                main = main_vpn.fallback(main, observation.issue)
                 _check(
                     name,
                     state,
@@ -346,7 +370,12 @@ def tick(name: str) -> None:
                 name,
                 state,
                 Observation(Issue.TUNNEL) if boot else _observe_profile(profile),
-                lambda issue: _reconnect(profile, issue, rotate_endpoint=not boot),
+                lambda issue: _reconnect_isolated(profile, issue, rotate_endpoint=not boot),
                 lambda address: _verify_profile_ip(profile, address),
                 immediate=boot,
             )
+
+
+def _reconnect_isolated(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Observation:
+    with recovery.main_operation():
+        return _reconnect(profile, issue, rotate_endpoint=rotate_endpoint)

@@ -30,6 +30,7 @@ class PrivateKeyTests(unittest.TestCase):
             patch.multiple(
                 config,
                 PROFILES_DIR=directory,
+                STATE_DIR=self.root,
                 RUNTIME_DIR=self.root,
                 LOCK_FILE=self.root / "changes.lock",
             )

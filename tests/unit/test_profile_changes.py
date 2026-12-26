@@ -304,7 +304,11 @@ class ProfileChangeTests(unittest.TestCase):
         self.assertEqual(self.available.call_args.args[0].key_id, other.key_id)
         self.services.assert_not_called()
         self.assertEqual(self.store.get("lab"), self.original)
-        self.main.return_value = SimpleNamespace(profile="lab")
+        from vpn_manager.services.main_vpn import MainVPN, main_guard
+
+        self.main.return_value = MainVPN(
+            "lab", "a" * 32, "198.51.100.1", main_guard.Guard(("eth-lab",), (), False, False)
+        )
         self.assertEqual(self.run_cli("change-key", "lab", "other", "--dry-run")[1], 2)
         self.services.assert_not_called()
 

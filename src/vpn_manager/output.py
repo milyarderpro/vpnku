@@ -284,9 +284,10 @@ def _recovery(console: Console, payload: Report) -> None:
 
 
 def _main_status(console: Console, main: Report) -> None:
-    console.print(
-        f"{main['profile']}  Main VPN {main['connection']}  ·  Protection {main['protection']}"
-    )
+    protection = "Default network" if main["protection"] == "default" else main["protection"]
+    console.print(f"{main['profile']}  Main VPN {main['connection']}  ·  {protection}")
+    if mode := main.get("kill_switch"):
+        console.print(f"Kill Switch  {mode.capitalize()}")
     if mode := main.get("public_access"):
         console.print(f"Public Access  {mode.capitalize()}")
 

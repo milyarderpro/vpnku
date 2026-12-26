@@ -4,7 +4,7 @@
 
 ## Tahap 9 · v1.2.0
 
-**Rencana disetujui, implementasi belum dimulai.** Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https://github.com/milyarderpro/vpnku/pull/31), satu rilis stabil dan satu pembaruan VPS. Rencana [#32](https://github.com/milyarderpro/vpnku/pull/32) masuk 9A. Tidak ada rilis v1.1.2 terpisah. Pertahankan instalasi awal, penyedia VPN, protokol dan isolasi proxy.
+Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https://github.com/milyarderpro/vpnku/pull/31), satu rilis stabil dan satu pembaruan VPS. Rencana [#32](https://github.com/milyarderpro/vpnku/pull/32) masuk 9A. Pertahankan instalasi awal, penyedia VPN, protokol dan isolasi proxy.
 
 **Urutan** · 9A → review → 9B → review → 9C → review akhir. Lanjutkan di PR yang sama setelah tiap review. Catat SHA dan bukti tiap bagian di handover. Tidak perlu merge atau memasang versi antara. [PRD](PRD.md#f12--reconnect-v120) · [Menu](GUM.md#reconnect-v120) · [Insiden](../HANDOVER.md#insiden-reconnect) · [VPS](ROADMAP_VPS.md#rilis-v120)
 
@@ -26,7 +26,7 @@
 - [x] Unit dengan waktu simulasi. Buktikan pulih setelah lebih dari empat kegagalan, jeda 300 detik berulang, penghentian manual, konflik key, layanan gagal berhenti, pergantian alamat DNS, IP tetap serta IP publik yang tidak berubah. Uji beberapa profil gagal bersamaan dengan satu profil sehat.
 - [x] GitHub Actions Ubuntu terisolasi membuktikan proxy pulih tanpa restart tunnel sehat, alamat kedua berhasil saat alamat pertama gagal, dan profil sebelah tetap mengirim trafik. VPN utama pulih dengan endpoint tersimpan dan guard tetap aktif. Trafik profil yang gagal tidak keluar lewat IP host. [CI 9A](https://github.com/milyarderpro/vpnku/actions/runs/51901689105)
 - [x] Review 9A pada `4386281`. Disconnect menghentikan retry dan pemulihan proxy mempertahankan tunnel sehat. Lanjut 9B di PR yang sama.
-- [ ] Koreksi kecil saat memulai 9B. Hitung jeda dari akhir percobaan gagal di `automatic._check`. Uji percobaan 45 detik dengan jam simulasi agar waktu tunggu berikutnya tetap minimal 300 detik pada fase 5 menit.
+- [x] Koreksi jeda 9A. Simulasi percobaan yang dimulai di detik 100 dan gagal di detik 145 menjadwalkan percobaan berikutnya di detik 445.
 
 ### 9B · VPN utama
 

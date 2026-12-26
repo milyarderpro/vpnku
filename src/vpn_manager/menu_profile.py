@@ -64,7 +64,7 @@ def connection(
             description = (
                 "The main VPN connection may be interrupted. Keep Tailscale or the console open."
                 if action != "down"
-                else "The kill switch stays configured. With protection active, public internet traffic is blocked."
+                else "Internet returns to the default network and uses your original public IP."
             )
         else:
             description = "Restore the previous configuration and keep this profile offline."
@@ -75,6 +75,11 @@ def connection(
     status = updated.get("connection", updated.get("state"))
     reasons = set(updated.get("reasons", ()))
     proxy_unit = updated.get("proxy_unit")
+    if main and action == "down" and updated.get("protection") == "default":
+        return "Disconnected · Default network"
+    if main and action in {"up", "restart"} and status == "verified":
+        label = "Restarted" if action == "restart" else "Connected"
+        return f"{label} · {updated['public_ip']}"
     if not main and action in {"up", "restart"} and status == "healthy" and not reasons:
         if action == "restart" and previous_ip:
             return f"Restarted · previous IP {previous_ip}"

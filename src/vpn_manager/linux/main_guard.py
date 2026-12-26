@@ -3,7 +3,7 @@
 import json
 import re
 import socket
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network, collapse_addresses, ip_network
 from pathlib import Path
 from typing import Any
@@ -135,6 +135,7 @@ class Guard:
     track_public_admin: bool = False
     public_access_mode: str | None = None
     public_bindings: tuple[tuple[str, str], ...] = ()
+    passthrough: bool = False
 
     def app_links(self) -> tuple[tuple[str, str], ...]:
         legacy = ((self.app, direct.PEER),) if self.app else ()
@@ -165,6 +166,7 @@ class Guard:
             or not all(IFNAME.fullmatch(name) for name in self.uplinks)
             or type(self.tailscale) is not bool
             or type(self.ipv6) is not bool
+            or type(self.passthrough) is not bool
             or not all(
                 IFNAME.fullmatch(device) and main_network.private_lan(network)
                 for device, network in self.local
@@ -320,6 +322,14 @@ def _rules(guard: Guard, index: int | None) -> dict[str, list[str]]:
             )
         )
         nat.append(f"{peer} masquerade")
+    if guard.passthrough:
+        # Ordinary host/bridge traffic keeps its original policy. Direct app
+        # links retain their ingress isolation and uplink-only forwarding.
+        return {
+            "host_input": [f'iifname "{name}" drop' for name, _ in guard.app_links()],
+            "bridge_forward": forward,
+            "bridge_post": nat,
+        }
     if guard.destinations:
         targets = "{ " + ", ".join(guard.destinations) + " }"
         # Never allow host DNS on a physical exception. A transport socket
@@ -455,13 +465,18 @@ def _create_tables(guard: Guard, token: str, index: int | None) -> list[str]:
         commands.extend((f"create table inet {name}", f"add chain inet {name} {_ownership(token)}"))
     for chain, rules in _rules(guard, index).items():
         name = DNS_TABLE if chain == "dns_output" else TABLE
-        kind, hook, priority, policy = HOOKS[chain]
+        kind, hook, priority, policy = _hook(guard, chain)
         commands.append(
             f"add chain inet {name} {chain} "
             f"{{ type {kind} hook {hook} priority {priority}; policy {policy}; }}"
         )
         commands.extend(f"add rule inet {name} {chain} {rule}" for rule in rules)
     return commands
+
+
+def _hook(guard: Guard, chain: str) -> tuple[str, str, int, str]:
+    kind, hook, priority, policy = HOOKS[chain]
+    return kind, hook, priority, "accept" if guard.passthrough else policy
 
 
 def firewall(guard: Guard, token: str, index: int | None = None) -> None:
@@ -552,7 +567,9 @@ def protected(guard: Guard, token: str, index: int | None) -> bool:
         chains = {item["chain"]["name"]: item["chain"] for item in objects if "chain" in item}
         for name, rules in _rules(guard, index).items():
             chain = chains[name]
-            if tuple(chain[key] for key in ("type", "hook", "prio", "policy")) != HOOKS[name]:
+            if tuple(chain[key] for key in ("type", "hook", "prio", "policy")) != _hook(
+                guard, name
+            ):
                 return False
             if sum(item.get("rule", {}).get("chain") == name for item in objects) != len(rules):
                 return False
@@ -809,7 +826,8 @@ def _local_policy(before: Guard, after: Guard, *, remove: bool = False) -> None:
         known = {
             (net, dev) for dev, net in before.local if ip_network(net).version == int(family[-1])
         }
-        lan = set(known)
+        lan = {(net, dev) for dev, net in after.local if ip_network(net).version == int(family[-1])}
+        known.update(lan)
         if family == "-4":
             known.update((peer + "/32", name) for name, peer in before.app_links())
             peers = {(peer + "/32", name) for name, peer in after.app_links()}
@@ -950,13 +968,28 @@ def direct_routes(before: Guard, after: Guard) -> None:
 
 def routes_match(guard: Guard) -> bool:
     try:
-        if guard.public_replies and not public_admin_route_present():
+        if guard.passthrough:
+            if public_admin_route_present() or not _main_rules_absent():
+                return False
+        elif guard.public_replies and not public_admin_route_present():
             return False
         if not _selectors(guard) and not guard.track_direct:
             return True
         return _installed().keys() == _selectors(guard)
     except (VpnError, ValueError):
         return False
+
+
+def _main_rules_absent() -> bool:
+    for family in FAMILIES:
+        rows = main_network.rows(["ip", "-j", "-d", family, "rule", "show"])
+        if rows is None or any(
+            row.get("priority") == int(rule[1]) and _owned_rule(row, rule)
+            for row in rows
+            for rule in (*ROUTE_RULES, LEGACY_RULE)
+        ):
+            return False
+    return True
 
 
 def local_policy(guard: Guard) -> None:
@@ -973,6 +1006,8 @@ def arm(
     before_network: bool = False,
 ) -> None:
     """Install the guard and prevent a fall-through to the physical default route."""
+    if guard.passthrough:
+        raise ValueError("Expected a blocking VPN policy")
     firewall(guard, token, index)
     if before_network:
         _boot_gateways(guard)
@@ -1023,6 +1058,23 @@ def disconnect(guard: Guard, token: str) -> None:
     # Restore the closed policy before removing the tunnel, even if its table vanished.
     arm(guard, token)
     _delete_devices(token)
+
+
+def open_default(guard: Guard, token: str) -> None:
+    """Restore ordinary routing while retaining the filter around Direct app links."""
+    if not guard.passthrough:
+        raise ValueError("Expected a default network policy")
+    if any(_devices(token)):
+        disconnect(replace(guard, passthrough=False), token)
+    public_admin_route(False)
+    _policy(remove=True)
+    _boot_gateways(guard, remove=True)
+    _discard_device(token, remove=True)
+    _local_policy(guard, replace(guard, local=()))
+    direct_routes(guard, guard)
+    firewall(guard, token)
+    if not routes_match(guard) or any(_devices(token)):
+        raise VpnError("Default network restoration could not be verified.")
 
 
 def release(guard: Guard, token: str) -> None:

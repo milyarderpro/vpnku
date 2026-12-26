@@ -63,7 +63,9 @@ class ProfileStore:
     def _load(self, name: str, path: Path) -> Profile:
         if not path.exists():
             raise InputError("Profil VPN tidak ditemukan. Jalankan vpn list.")
-        data = config.read_json(path)
+        return self._decode(name, config.read_json(path))
+
+    def _decode(self, name: str, data: dict) -> Profile:
         try:
             port = data["port"]
             if port is not None and type(port) is not int:
@@ -241,6 +243,9 @@ class ProfileStore:
 
     def save(self, profile: Profile) -> Profile:
         return self._save(profile, self._path(profile.name))
+
+    def restore_snapshot(self, name: str, record: dict) -> Profile:
+        return self.save(self._decode(name, record))
 
     def begin_replacement(self, profile: Profile, candidate: Profile | None = None) -> None:
         backup = self._backup_path(profile.name)

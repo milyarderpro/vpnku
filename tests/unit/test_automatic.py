@@ -160,6 +160,18 @@ class AutomaticTests(unittest.TestCase):
             automatic.tick("office")
         self.assertEqual(automatic._state("office"), state)
 
+    def test_long_retry_delay_starts_after_slow_failure(self):
+        automatic.begin(self.profile, "profile")
+        automatic._save("office", automatic.Retry("profile", 4, 100, Issue.LINK))
+
+        def fail(*args, **kwargs):
+            self.clock.return_value = 145
+            return self.offline
+
+        self.reconnect.side_effect = fail
+        automatic.tick("office")
+        self.assertEqual(automatic._state("office").due, 445)
+
     def test_public_ip_unavailable_does_not_restart_a_healthy_profile(self):
         automatic.begin(self.profile, "profile")
         automatic._save("office", automatic.Retry("profile", 1, 100, Issue.LINK))
@@ -221,7 +233,9 @@ class AutomaticTests(unittest.TestCase):
     def test_main_monitor_shares_observation_and_respects_pending_recovery(self):
         automatic.begin(self.profile, "main")
         with (
-            patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="office")),
+            patch.object(
+                main_vpn, "current", return_value=SimpleNamespace(profile="office", desired_up=True)
+            ),
             patch.object(main_vpn, "automatic_health", return_value=self.online) as probe,
             config.change_lock(config.LOCK_FILE, shared=True),
             automatic.recovery.observation(),
