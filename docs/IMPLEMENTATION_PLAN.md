@@ -24,7 +24,7 @@
 **Bukti 9A** · [Catatan pengujian](TESTING.md#tahap-9a--auto-reconnect-dan-stabilitas)
 
 - [x] Unit dengan waktu simulasi. Buktikan pulih setelah lebih dari empat kegagalan, jeda 300 detik berulang, penghentian manual, konflik key, layanan gagal berhenti, pergantian alamat DNS, IP tetap serta IP publik yang tidak berubah. Uji beberapa profil gagal bersamaan dengan satu profil sehat.
-- [ ] GitHub Actions Ubuntu terisolasi. Buktikan proxy gagal bisa pulih tanpa restart tunnel sehat, endpoint pertama gagal lalu alamat kedua berhasil, dan profil sebelah tetap bisa mengirim trafik. Saat gagal tidak ada akses lewat IP host. Periksa kondisi VPN utama terputus dan pulih tanpa melepas guard. Gunakan VM boot hanya jika perubahan memengaruhi bukti boot.
+- [x] GitHub Actions Ubuntu terisolasi membuktikan proxy pulih tanpa restart tunnel sehat, alamat kedua berhasil saat alamat pertama gagal, dan profil sebelah tetap mengirim trafik. VPN utama pulih dengan endpoint tersimpan dan guard tetap aktif. Trafik profil yang gagal tidak keluar lewat IP host. [CI 9A](https://github.com/milyarderpro/vpnku/actions/runs/51901689105)
 - [ ] Review 9A. Pastikan pemulihan berhenti saat diminta dan tidak mengubah koneksi sehat. Lanjutkan 9B setelah lulus.
 
 ### 9B · VPN utama
