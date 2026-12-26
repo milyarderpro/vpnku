@@ -62,7 +62,8 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 - [x] Bentuk satu ZIP dan SHA-256. Buktikan pemasangan baru dan upgrade resmi v1.1.1 dari ZIP yang sama pada Ubuntu terisolasi. Verifikasi konfigurasi lama dan Scheduled Reconnect bawaan Off.
 - [x] Review akhir Technical Lead lulus. Digest ZIP `2e5832a` cocok dan instalasi baru serta upgrade lulus. [Bukti kandidat](TESTING.md#kandidat-rilis-v120)
 - [x] Pemilik menyetujui merge PR #31 ke main.
-- [ ] Publikasi dan pemasangan menunggu izin terpisah. Setelah pemasangan yang disetujui, verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
+- [x] [v1.2.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.2.0) terbit sebagai Latest di `a602d96`. Installer Pages, ZIP dan checksum terverifikasi tanpa login.
+- [ ] Setelah pemasangan yang disetujui, verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
