@@ -64,7 +64,8 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 - [x] Pemilik menyetujui merge PR #31 ke main.
 - [x] [v1.2.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.2.0) terbit sebagai Latest di `a602d96`. Installer Pages, ZIP dan checksum terverifikasi tanpa login.
 - [x] Pemilik mengonfirmasi pemasangan v1.2.0 di VPS. Jaringan bawaan aktif, 6/10 profil online, DNS OK dan IP unik.
-- [ ] Verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
+- [x] VPS beralih dari IP biasa ke IP VPN utama terverifikasi. Enam profil tambahan tetap online dengan IP yang sama.
+- [ ] Verifikasi pemilik berikutnya meliputi login admin baru, IP lokasi lain dan IP biasa setelah Disconnect.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
