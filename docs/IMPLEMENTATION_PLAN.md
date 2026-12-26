@@ -67,7 +67,8 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 - [x] VPS beralih dari IP biasa ke IP VPN utama terverifikasi. Enam profil tambahan tetap online dengan IP yang sama.
 - [x] Disconnect mengembalikan IP asli di VPS. Enam profil tambahan tetap online dengan IP sama.
 - [ ] Perbaiki pelaporan jaringan bawaan setelah Disconnect. Tampilkan Host Default network dan vpnmain Offline tanpa peringatan blokir palsu. Uji CLI dan JSON, cek Gum serta bedakan gangguan yang benar-benar terblokir.
-- [ ] Konfirmasi login admin baru dan IP saat tersambung di lokasi lain.
+- [x] Pemilik mengonfirmasi VPN utama tersambung dengan IP Indonesia setelah pindah ke id-jak.
+- [ ] Konfirmasi login admin baru.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
