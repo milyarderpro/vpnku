@@ -1119,13 +1119,19 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 assert first in TRANSPORT_IPS[:2]
                 endpoint_port = restored.wireguard.endpoint_port
                 filter_cmd = ["ip", "netns", "exec", "underlay", "nft"]
-                commands.run(
+                blocked = commands.run(
                     [*filter_cmd, "-f", "-"],
-                    data=(
-                        "table inet retry_lab { chain input { type filter hook input "
-                        f"priority filter; ip daddr {first} udp dport {endpoint_port} drop; }} }}\n"
-                    ).encode(),
+                    check=False,
+                    data=f"""
+                        table inet retry_lab {{
+                            chain input {{
+                                type filter hook input priority filter; policy accept;
+                                ip daddr {first} udp dport {endpoint_port} drop
+                            }}
+                        }}
+                    """.encode(),
                 )
+                assert blocked.returncode == 0, blocked.stderr.decode()
                 cleanup.callback(
                     commands.run, [*filter_cmd, "delete", "table", "inet", "retry_lab"]
                 )
