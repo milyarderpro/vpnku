@@ -133,7 +133,7 @@ def _proxy_health(profile: Profile, address: str) -> Observation:
     return Observation(address=address)
 
 
-def _observe_profile(profile: Profile, *, check_proxy: bool = True) -> Observation:
+def _observe_profile(profile: Profile) -> Observation:
     name = resource_name(profile.name)
     if systemd.service_state(connections.network_unit(profile.name)) != "active":
         return Observation(Issue.TUNNEL)
@@ -148,7 +148,7 @@ def _observe_profile(profile: Profile, *, check_proxy: bool = True) -> Observati
         # even while the interface is administratively up.
         recent = handshake and 0 <= time() - handshake < HANDSHAKE_FRESH_SECONDS
         return Observation(Issue.DNS if recent else Issue.PEER)
-    return _proxy_health(profile, address) if check_proxy else Observation(address=address)
+    return _proxy_health(profile, address)
 
 
 def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Observation:
@@ -170,14 +170,13 @@ def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Obse
         if namespace.namespace_exists(resource):
             raise ServiceStopError(Issue.STOP)
     connections.start(profile, start_proxy=False, rotate_endpoint=rotate_endpoint)
-    observation = _observe_profile(profile, check_proxy=False)
-    if observation.address and proxy.requested(name):
+    if proxy.requested(name):
         try:
+            # Proxy startup checks the link and route guard independently of DNS.
             proxy.start(profile)
         except VpnError:
             return Observation(Issue.PROXY)
-        return _proxy_health(profile, observation.address)
-    return observation
+    return _observe_profile(profile)
 
 
 def _verify_profile_ip(profile: Profile, address: str) -> Issue | None:

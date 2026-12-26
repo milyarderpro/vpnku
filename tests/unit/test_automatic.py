@@ -382,6 +382,20 @@ class ProfileRecoveryTests(unittest.TestCase):
         self.assertFalse(proxy.requested("office"))
         self.socks.assert_not_called()
 
+    def test_proxy_starts_on_protected_link_before_dns_is_ready(self):
+        proxy.record_request(self.profile)
+        self.dns.return_value = None
+        with patch.object(automatic.probes, "last_handshake", return_value=None):
+            observed = automatic._reconnect(self.profile, Issue.LINK, rotate_endpoint=False)
+        self.assertEqual(observed.issue, Issue.PEER)
+        self.assertEqual(
+            [item.args for item in self.start.call_args_list],
+            [
+                ("start", connections.network_unit("office")),
+                ("start", proxy.proxy_units("office")[0]),
+            ],
+        )
+
     def test_endpoint_rotation_tracks_last_address_across_dns_order_changes(self):
         hostname = "vpn.example.com"
         profile = replace(

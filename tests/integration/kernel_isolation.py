@@ -1031,6 +1031,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         (namespace.NETNS_CONFIG_DIR / resource).symlink_to(config.RUNTIME_DIR / (resource + ".dns"))
         automatic.tick(name)
         assert_echo(port, PROFILES[1])
+        automatic.tick(name)
         retry = automatic._state(name)
         assert retry.mode == "profile" and proxy.requested(name)
 
