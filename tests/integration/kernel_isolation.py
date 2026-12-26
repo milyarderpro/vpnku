@@ -1157,11 +1157,12 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 commands.run([*filter_cmd, "delete", "table", "inet", "retry_lab"])
             assert_echo(port, PROFILES[0])
 
-            with patch.object(automatic, "monotonic", return_value=100) as clock:
+            connected_at = automatic._state(name).connected_at
+            with patch.object(automatic, "monotonic", return_value=connected_at) as clock:
                 assert command("proxy", "stop", name)[1] == 0
                 status, code = command("schedule", name, "30m")
                 assert code == 0 and status["scheduled_reconnect"]["next_at"], status
-                clock.return_value = 1900
+                clock.return_value = connected_at + 1800
                 with patch.object(connections, "start", wraps=connections.start) as start:
                     automatic.tick(name)
                     start.assert_called_once()
@@ -1548,17 +1549,18 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
         _assert_guarded(ports)
         use_profile(state, profile)
 
+    connected_at = automatic._state(MAIN_PROFILE).connected_at
     with (
         patch.object(automatic, "ProfileStore", return_value=store),
-        patch.object(automatic, "monotonic", return_value=100) as clock,
+        patch.object(automatic, "monotonic", return_value=connected_at) as clock,
         patch.object(main_vpn, "_use_profile", side_effect=use_profile_guarded) as restart,
     ):
         status, code = command("schedule", MAIN_PROFILE, "30m")
         assert code == 0 and status["scheduled_reconnect"]["next_at"], status
-        clock.return_value = 1899
+        clock.return_value = connected_at + 1799
         automatic.tick(MAIN_PROFILE)
         restart.assert_not_called()
-        clock.return_value = 1900
+        clock.return_value = connected_at + 1800
         automatic.tick(MAIN_PROFILE)
         restart.assert_called_once()
         status, code = command("schedule", MAIN_PROFILE, "status")
