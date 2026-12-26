@@ -60,7 +60,8 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 - [x] Naikkan versi CLI, Gum dan metadata ke v1.2.0. Selaraskan README, Quick Start, GitHub Pages dan [catatan v1.2.0](RELEASE_NOTES_V1.2.0.md).
 - [x] Jalankan suite unit akhir, Gum/PTY, Ruff lint dan format serta pemeriksaan diff. Gunakan kembali bukti kernel dan boot Tahap 9. [Bukti pengujian](TESTING.md#kandidat-rilis-v120)
 - [x] Bentuk satu ZIP dan SHA-256. Buktikan pemasangan baru dan upgrade resmi v1.1.1 dari ZIP yang sama pada Ubuntu terisolasi. Verifikasi konfigurasi lama dan Scheduled Reconnect bawaan Off.
-- [ ] Review akhir Technical Lead. Izin merge, publikasi dan pemasangan diputuskan terpisah. Setelah pemasangan yang disetujui, verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
+- [x] Review akhir Technical Lead lulus. Digest ZIP `2e5832a` cocok dan instalasi baru serta upgrade lulus. [Bukti kandidat](TESTING.md#kandidat-rilis-v120)
+- [ ] Izin merge, publikasi dan pemasangan diputuskan terpisah. Setelah pemasangan yang disetujui, verifikasi pemilik meliputi IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
