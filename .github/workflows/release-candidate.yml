@@ -9,17 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  package-install:
+  package:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.head_ref == 'codex/release-readiness' ||
-       (github.head_ref == 'codex/installer-gum' && github.event.pull_request.number == 29))
+      github.head_ref == 'codex/main-vpn-controls' &&
+      github.event.pull_request.number == 31
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [fresh, upgrade]
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -34,20 +30,56 @@ jobs:
           git rev-parse HEAD
           git archive --format=zip -o "$FIXTURE/vpn-manager.zip" HEAD docs/install.sh scripts src systemd
           python3 tests/integration/check_release_package.py "$FIXTURE/vpn-manager.zip"
-          cp docs/install.sh "$FIXTURE/install.sh"
           cd "$FIXTURE"
           sha256sum vpn-manager.zip | tee vpn-manager.zip.sha256
 
-      - name: Download and verify the published v1.0.0 package
+      - name: Store the package shared by both installation checks
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: vpn-manager-v1.2.0-candidate
+          path: |
+            ${{ env.FIXTURE }}/vpn-manager.zip
+            ${{ env.FIXTURE }}/vpn-manager.zip.sha256
+          if-no-files-found: error
+
+  package-install:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set the fixture directory
+        run: echo "FIXTURE=$RUNNER_TEMP/vpn-release" >> "$GITHUB_ENV"
+
+      - name: Fetch the shared candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: vpn-manager-v1.2.0-candidate
+          path: ${{ env.FIXTURE }}
+
+      - name: Verify the candidate digest and prepare its bootstrap
+        run: |
+          cp docs/install.sh "$FIXTURE/install.sh"
+          cd "$FIXTURE"
+          sha256sum --check vpn-manager.zip.sha256
+          cat vpn-manager.zip.sha256
+
+      - name: Download and verify the published v1.1.1 package
         if: matrix.scenario == 'upgrade'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.0.0" \
-            --jq '.assets[] | select(.name == "vpn-manager.zip") | .digest')
-          [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
-          gh release download v1.0.0 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
-          printf '%s  %s\n' "${digest#sha256:}" "$FIXTURE/legacy.zip" | sha256sum --check --status
+          gh release download v1.1.1 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
+          printf '%s  %s\n' f0ed1a25c84e4959d1d9da5e4e3c3c95e4628f5cb80bc769823d9986a2b7bbe5 \
+            "$FIXTURE/legacy.zip" | sha256sum --check
 
       - name: Download and verify the official Gum fixture
         run: |
@@ -74,14 +106,4 @@ jobs:
         run: |
           sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT \
             unshare --net --mount --propagation private \
-            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE"
-
-      - name: Save the verified candidate
-        if: matrix.scenario == 'fresh'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: vpn-manager-v1.1.1-candidate
-          path: |
-            ${{ env.FIXTURE }}/vpn-manager.zip
-            ${{ env.FIXTURE }}/vpn-manager.zip.sha256
-          if-no-files-found: error
+            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE" v1.2.0

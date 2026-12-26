@@ -19,7 +19,7 @@ vpn doctor
 
 Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gunakan `vpn update` untuk mengambil rilis stabil. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
 
-Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Mulai v1.1.0, cek versi dengan `vpn --version`. [Catatan v1.1.0](RELEASE_NOTES_V1.1.0.md)
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.2.0](RELEASE_NOTES_V1.2.0.md)
 
 ### Membaca tampilan terminal
 
@@ -218,6 +218,8 @@ dilaporkan `unverified`. Gunakan konsol untuk memeriksa perlindungan sebelum men
 1. Siapkan konsol dan klien admin sebelum menjalankan `vpn main vpnmain --dry-run`. Jika `available`, jalankan `vpn main vpnmain --apply` dan simpan ID. Batas 180 detik mulai saat timer dipasang, sebelum perintah selesai.
 2. Pertahankan sesi admin awal. Segera jalankan `vpn status --host-ip --json`. Harapkan `main_vpn.protection=active`, `connection=verified`, `dns_check=passed` dan `host_ip_check.state=verified`. Dalam hasil yang sama, periksa `profiles` untuk kedua SOCKS5. Masing-masing harus `healthy`, `uniqueness=verified` dan `proxy_public_ip` cocok dengan `tunnel_public_ip` miliknya. Buka SSH baru tanpa multiplexing (`ssh -o ControlMaster=no -o ControlPath=none` dengan tujuan Tailscale) dan lakukan login XRDP baru melalui IP Tailscale dari Remmina. Jalankan `vpn confirm ID` hanya jika semua lulus dalam waktu yang tersisa. Jika gagal atau waktu mepet, gunakan `vpn rollback ID` dari konsol atau tunggu timer. Kalau ID hilang atau pemulihan perlu diulang, gunakan `vpn recovery emergency`. Periksa kembali akses, IP awal dan proxy. Pemulihan dapat menampilkan IP publik asli.
 ### Kendali VPN utama
+
+Mulai v1.2.0, **Disconnect · use original IP** pada Gum atau `vpn down vpnmain` mengembalikan internet bawaan, termasuk saat Kill Switch disetel On. Pilihan Kill Switch tetap tersimpan dan berlaku saat sambungan yang masih diminta mengalami gangguan. Untuk kembali memakai VPN, pilih **Connect** atau jalankan `vpn up vpnmain`.
 
 | Perintah | Hasil |
 |---|---|

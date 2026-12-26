@@ -4,6 +4,12 @@
 
 VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
 
+## Yang baru di v1.2.0
+
+- **Disconnect VPN utama** mengembalikan rute dan DNS bawaan. **Connect** memakai lokasi dan key yang masih tersimpan.
+- **Kill Switch** bisa diatur On atau Off. Saat VPN putus karena gangguan, On memblokir trafik umum sambil mencoba pulih. Off mengizinkan jaringan bawaan dan IP asli.
+- **Scheduled Reconnect** tersedia untuk setiap profil dan bawaan Off. Atur dari menu **Reconnect** atau dengan `vpn schedule PROFIL`. [Catatan v1.2.0](docs/RELEASE_NOTES_V1.2.0.md)
+
 ## Instalasi
 
 Gunakan akun pemilik dengan akses sudo, Python 3, curl dan systemd. Jalankan tanpa sudo.
@@ -32,6 +38,7 @@ vpn status --host-ip
 | Lihat profil dan proxy | `vpn list` · `vpn proxy list` |
 | Sambungkan atau putuskan proxy | `vpn up vpn01` · `vpn down vpn01` |
 | Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
+| Lihat jadwal reconnect | `vpn schedule vpn01` |
 | Lihat aturan Exclude | `vpn exclude list` |
 | Perbarui ke rilis stabil | `vpn update` |
 | Cek versi aplikasi mulai v1.1.0 | `vpn --version` |
