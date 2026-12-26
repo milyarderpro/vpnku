@@ -2,7 +2,7 @@
 
 import sys
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from math import ceil
 from time import monotonic, time
@@ -349,6 +349,10 @@ def tick(name: str) -> None:
                 main = main_vpn.require()
                 if main.profile != name or (not boot and not main.desired_up):
                     return
+                if not main.desired_up:
+                    # Keep this boot's request even if a key conflict prevents reconnect.
+                    main = replace(main, desired_up=True)
+                    main_vpn.save(main)
 
                 def reconnect_main(issue: Issue) -> Observation:
                     if issue == Issue.DNS:

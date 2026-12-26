@@ -7,9 +7,9 @@ from unittest.mock import patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, InputError, VpnError
+from vpn_manager.errors import BusyError, InputError, KeyConflictError, ReconnectIssue, VpnError
 from vpn_manager.linux import main_guard, systemd, wireguard
-from vpn_manager.services import connections, main_preview, main_vpn, recovery
+from vpn_manager.services import automatic, connections, main_preview, main_vpn, proxy, recovery
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
 
@@ -292,6 +292,112 @@ class MainVPNTests(unittest.TestCase):
         self.assertTrue(state.desired_up and state.kill_switch)
         self.assertFalse(state.guard.passthrough)
         self.assertEqual(config.read_json(self.state), record)
+
+    def _boot_after_disconnect(self, *, autostart: bool) -> None:
+        main_vpn.profile_action("down", self.profile)
+        automatic.configure(self.profile, "on" if autostart else "off", "main")
+        # The boot keeps the saved Disconnect but starts with an empty runtime retry state.
+        automatic.restore_intent(self.profile.name, None)
+        self.assertTrue(main_vpn.boot())
+        self.assertFalse(main_vpn.require().desired_up)
+        self.connect.reset_mock()
+        self.key_available.reset_mock()
+
+    def test_main_autostart_recovers_after_key_conflict_with_previous_disconnect(self):
+        recovery.finish(self.apply(), confirm=True)
+        neighbor = self.store.add("neighbor", wireguard_fixture(2), "", "1080")
+        automatic.begin(neighbor, "profile")
+        proxy.record_request(neighbor)
+        neighbor_intent = automatic._state(neighbor.name)
+        for kill_switch in (True, False):
+            with (
+                self.subTest(kill_switch=kill_switch),
+                patch.object(automatic, "ProfileStore", return_value=self.store),
+                patch.object(systemd, "configure_timer"),
+                patch.object(systemd, "timer_enabled", return_value=True),
+                patch.object(
+                    automatic,
+                    "_observe_profile",
+                    return_value=automatic.Observation(address="8.8.8.8"),
+                ),
+                patch.object(automatic, "_reconnect") as reconnect_neighbor,
+                patch.object(main_vpn.probes, "main_public_ip", return_value="8.8.4.4"),
+            ):
+                main_vpn.profile_action("kill-switch", self.profile, "on" if kill_switch else "off")
+                self._boot_after_disconnect(autostart=True)
+                expected_guard = main_vpn.require().guard
+                self.assertEqual(expected_guard.passthrough, not kill_switch)
+                self.key_available.side_effect = KeyConflictError(
+                    "Private key is already active on peer."
+                )
+
+                automatic.tick(self.profile.name)
+                self.assertTrue(automatic._state(self.profile.name).blocked)
+                self.assertEqual(main_vpn.require().guard, expected_guard)
+                self.key_available.assert_called_once_with(self.profile, main=True)
+                self.connect.assert_not_called()
+                self.key_available.side_effect = None
+
+                with patch.object(
+                    main_vpn,
+                    "automatic_health",
+                    side_effect=(
+                        automatic.Observation(ReconnectIssue.LINK),
+                        automatic.Observation(address="93.184.215.14"),
+                    ),
+                ):
+                    automatic.tick(self.profile.name)
+                self.connect.assert_called_once_with(
+                    self.guard,
+                    main_vpn.require().token,
+                    self.profile.wireguard,
+                    "198.51.100.7:51820",
+                )
+                self.assertTrue(main_vpn.require().desired_up)
+                self.assertEqual(main_vpn.require().kill_switch, kill_switch)
+                self.assertEqual(automatic._state(self.profile.name), automatic.Retry("main"))
+
+                automatic.tick(neighbor.name)
+                reconnect_neighbor.assert_not_called()
+                self.assertEqual(automatic._state(neighbor.name), neighbor_intent)
+                self.assertTrue(proxy.requested(neighbor.name))
+
+    def test_disconnect_during_key_conflict_pauses_main_autostart_until_next_boot(self):
+        recovery.finish(self.apply(), confirm=True)
+        with (
+            patch.object(automatic, "ProfileStore", return_value=self.store),
+            patch.object(systemd, "configure_timer"),
+            patch.object(systemd, "timer_enabled", return_value=True),
+        ):
+            self._boot_after_disconnect(autostart=True)
+            self.key_available.side_effect = KeyConflictError(
+                "Private key is already active on peer."
+            )
+            automatic.tick(self.profile.name)
+            self.assertTrue(automatic._state(self.profile.name).blocked)
+            main_vpn.profile_action("down", self.profile)
+
+            self.key_available.side_effect = None
+            automatic.tick(self.profile.name)
+            self.key_available.assert_called_once_with(self.profile, main=True)
+            self.connect.assert_not_called()
+            self.assertEqual(automatic._state(self.profile.name), automatic.Retry("down"))
+            self.assertFalse(main_vpn.require().desired_up)
+            self.assertTrue(main_vpn.require().guard.passthrough)
+
+    def test_main_autostart_off_stays_disconnected_after_boot(self):
+        recovery.finish(self.apply(), confirm=True)
+        with (
+            patch.object(systemd, "configure_timer"),
+            patch.object(systemd, "timer_enabled", return_value=True),
+        ):
+            automatic.configure(self.profile, "on", "main")
+            self._boot_after_disconnect(autostart=False)
+        automatic.tick(self.profile.name)
+        self.key_available.assert_not_called()
+        self.connect.assert_not_called()
+        self.assertIsNone(automatic._state(self.profile.name))
+        self.assertTrue(main_vpn.require().guard.passthrough)
 
     def test_independent_recovery_restores_interrupted_location_and_intent(self):
         token = self.apply()
