@@ -392,12 +392,11 @@ def profile_action(action: str, profile: Profile, setting: str = "") -> dict[str
             enabled = setting == "on"
             changed = replace(state, kill_switch=enabled)
             issue = automatic_health(state).issue if state.desired_up else None
+            save(changed)
             if state.desired_up and enabled and state.guard.passthrough:
                 changed = _close(changed)
             elif not enabled and issue in (ReconnectIssue.LINK, ReconnectIssue.PEER):
                 changed = _use_default(changed)
-            else:
-                save(changed)
             return {
                 "main_vpn": _health(changed, check_ip=False),
                 **({} if enabled else {"warning": IP_WARNING}),
@@ -416,10 +415,29 @@ def profile_action(action: str, profile: Profile, setting: str = "") -> dict[str
         def apply(_: str) -> dict[str, Any]:
             candidate = _close(replace(state, desired_up=True))
             automatic.begin(profile, "main")
-            _use_profile(candidate, profile)
+            try:
+                _use_profile(candidate, profile)
+            except (BusyError, InvalidProfileError):
+                raise
+            except (VpnError, OSError):
+                if action == "restart":
+                    raise
+                candidate = _close(candidate) if candidate.kill_switch else _use_default(candidate)
+                return _waiting(candidate)
+            if action == "up":
+                observation = automatic_health(candidate)
+                if observation.issue:
+                    return _waiting(fallback(candidate, observation.issue))
             return {"main_vpn": _verify_online(candidate)}
 
         return recovery.start_network({"main_update": _snapshot(state)}, apply, confirm=False)
+
+
+def _waiting(state: MainVPN) -> dict[str, Any]:
+    return {
+        "main_vpn": _health(state, check_ip=False),
+        "warning": "Connection unavailable. Automatic recovery is active.",
+    }
 
 
 def automatic_health(state: MainVPN) -> automatic.Observation:

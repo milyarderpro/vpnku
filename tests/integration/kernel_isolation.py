@@ -1424,6 +1424,7 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
     original = store.get(MAIN_PROFILE)
     proxies = [store.get(name) for name in PROFILES]
     saved = main_vpn.require()
+    neighbor = stack.enter_context(connect(ports[1]))
     stack.enter_context(
         patch.object(cli, "_read_import", side_effect=lambda path: Path(path).read_bytes())
     )
@@ -1448,6 +1449,7 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
     assert code == 0 and report["main_vpn"]["protection"] == "default", report
     assert main_vpn.require().token == saved.token
     _assert_path("host", ports)
+    commands.run(["ping", "-6", "-c", "1", "-W", "1", "2001:db8:2::2"])
     public.replies(enabled=True)
     public.outbound(expected_path="underlay")
     _assert_installed_apps(store)
@@ -1457,6 +1459,10 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
 
     args = ("change-location", MAIN_PROFILE, str(alt_file), "--use-file-key")
     assert not change(*args)["reconnect"]
+    original_key = store.keys.get(original.key_id).name
+    alt_key = store.keys.get(store.get(MAIN_PROFILE).key_id).name
+    assert not change("change-key", MAIN_PROFILE, original_key)["reconnect"]
+    assert not change("change-key", MAIN_PROFILE, alt_key)["reconnect"]
     assert main_guard.index(saved.token) is None
     assert main_vpn.require().endpoint == TRANSPORT_IPS[1]
     assert alt_file.read_bytes() == alt
@@ -1464,13 +1470,34 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
     _assert_path("primary-alt", ports)
 
     alternate = store.get(MAIN_PROFILE)
-    original_key = store.keys.get(original.key_id).name
     change("change-key", MAIN_PROFILE, original_key, code=1)
     assert store.get(MAIN_PROFILE) == alternate
     _assert_path("primary-alt", ports)
     for profile in PROFILES:
         reply, code = command("change-key", MAIN_PROFILE, profile, "--dry-run")
         assert code == 4 and profile in reply["message"]
+
+    commands.run(
+        [
+            "ip",
+            "netns",
+            "exec",
+            "test-peer-5",
+            "wg",
+            "set",
+            "test-wg-5",
+            "peer",
+            alternate.key_id,
+            "remove",
+            "peer",
+            original.key_id,
+            "allowed-ips",
+            f"{TUNNEL_ADDRESS}/32",
+        ]
+    )
+    assert change("change-key", MAIN_PROFILE, original_key)["reconnect"]
+    assert store.get(MAIN_PROFILE).key_id == original.key_id
+    _assert_path("primary-alt", ports)
 
     reply = change("change-location", MAIN_PROFILE, str(original_file), "--key", original_key)
     assert reply["reconnect"]
@@ -1502,6 +1529,8 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
     assert command("kill-switch", MAIN_PROFILE, "on")[1] == 0
     assert command("down", MAIN_PROFILE)[1] == 0
     assert [store.get(name) for name in PROFILES] == proxies
+    neighbor.sendall(b"after")
+    assert receive_exact(neighbor, len(b"lab-b:after")) == b"lab-b:after"
     print("PASS Main VPN controls, alternate server, failed key rollback and SOCKS5 isolation.")
 
 

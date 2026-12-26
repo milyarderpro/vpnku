@@ -54,6 +54,7 @@ jobs:
       - name: Provision disposable Ubuntu 24.04 guest
         env:
           LAB_UFW: ${{ matrix.ufw }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ $LAB_SCENARIO == public-admin ]]; then git fetch --depth=1 origin tag v1.0.0; fi
           if [[ $LAB_SCENARIO == automatic-public-access ]]; then

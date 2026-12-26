@@ -53,6 +53,10 @@ adduser xrdp ssl-cert
 sed -i 's/^autorun=$/autorun=Xorg/' /etc/xrdp/xrdp.ini
 systemctl disable --now xrdp.service xrdp-sesman.service
 update-ca-certificates
+if [[ -f /root/vpn-lab-gum.tar.gz ]]; then
+    tar -xOzf /root/vpn-lab-gum.tar.gz gum_0.17.0_Linux_x86_64/gum > /usr/local/bin/gum
+    chmod 0755 /usr/local/bin/gum
+fi
 unshare --mount --propagation private bash /opt/vpn-lab/tests/vm/release.sh
 # Exercise the service on boot, reload and stop using only fixture tables.
 cat >/etc/nftables.conf <<'NFT'

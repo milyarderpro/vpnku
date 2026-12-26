@@ -22,6 +22,15 @@ if [[ ${LAB_SCENARIO:-boot} == automatic-public-access ]]; then
 fi
 git -C "$repo" archive --format=zip "$base_ref" docs/install.sh scripts src systemd > vpn-manager.zip
 git -C "$repo" archive --format=zip HEAD docs/install.sh scripts src systemd > candidate.zip
+gum_seed=
+if [[ ${LAB_SCENARIO:-boot} == main-controls ]]; then
+    gh release download v0.17.0 --repo charmbracelet/gum \
+        --pattern gum_0.17.0_Linux_x86_64.tar.gz --output gum.tar.gz
+    echo '69ee169bd6387331928864e94d47ed01ef649fbfe875baed1bbf27b5377a6fdb  gum.tar.gz' | sha256sum -c -
+    gum_seed="  - path: /root/vpn-lab-gum.tar.gz
+    encoding: b64
+    content: $(base64 -w0 gum.tar.gz)"
+fi
 cat > user-data <<EOF2
 #cloud-config
 ssh_authorized_keys:
@@ -39,6 +48,7 @@ write_files:
   - path: /usr/local/share/ca-certificates/lab.crt
     encoding: b64
     content: $(base64 -w0 certificate.pem)
+$gum_seed
 runcmd:
   - mkdir -m 755 /opt/vpn-lab
   - mv /root/vpn-manager.zip /opt/vpn-lab/

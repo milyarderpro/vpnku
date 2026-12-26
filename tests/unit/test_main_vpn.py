@@ -242,6 +242,17 @@ class MainVPNTests(unittest.TestCase):
             self.assertTrue(main_vpn.boot())
         self.firewall.assert_called_with(self.guard, token, 12, before_network=True)
 
+    def test_manual_connect_keeps_recovery_armed_when_endpoint_unavailable(self):
+        token = self.apply()
+        recovery.finish(token, confirm=True)
+        main_vpn.profile_action("down", self.profile)
+        self.connect.side_effect = VpnError("Endpoint unavailable")
+        result = main_vpn.profile_action("up", self.profile)
+        self.assertIn("Automatic recovery", result["warning"])
+        self.assertTrue(main_vpn.require().desired_up)
+        self.assertFalse(main_vpn.require().guard.passthrough)
+        self.assertEqual(main_vpn.automatic._state("primary").mode, "main")
+
     def test_boot_honors_manual_disconnect_autostart_and_kill_switch(self):
         token = self.apply()
         recovery.finish(token, confirm=True)

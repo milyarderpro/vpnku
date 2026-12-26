@@ -828,6 +828,8 @@ def _local_policy(before: Guard, after: Guard, *, remove: bool = False) -> None:
         }
         lan = {(net, dev) for dev, net in after.local if ip_network(net).version == int(family[-1])}
         known.update(lan)
+        if after.passthrough:
+            lan.clear()
         if family == "-4":
             known.update((peer + "/32", name) for name, peer in before.app_links())
             peers = {(peer + "/32", name) for name, peer in after.app_links()}
@@ -1070,7 +1072,7 @@ def open_default(guard: Guard, token: str) -> None:
     _policy(remove=True)
     _boot_gateways(guard, remove=True)
     _discard_device(token, remove=True)
-    _local_policy(guard, replace(guard, local=()))
+    _local_policy(guard, guard)
     direct_routes(guard, guard)
     firewall(guard, token)
     if not routes_match(guard) or any(_devices(token)):
