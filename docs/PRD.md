@@ -13,7 +13,7 @@ Ikuti [plan](IMPLEMENTATION_PLAN.md) untuk progres dan [panduan CLI](QUICK_START
 
 ## Perilaku yang wajib dipertahankan
 
-**Target v1.2.0 · Tahap 9, belum tersedia di v1.1.1.** Pemilik bebas memakai IP jaringan asal atau IP VPN utama. Proxy SOCKS5 tetap mandiri. Di v1.1.1, Disconnect masih mempertahankan blokir. [Rencana dan urutan kerja](IMPLEMENTATION_PLAN.md#tahap-9--vpn-utama-v120)
+**Target v1.2.0 · Tahap 9, belum tersedia di v1.1.1.** Pemilik bebas memakai IP jaringan asal atau IP VPN utama. Proxy SOCKS5 tetap mandiri. Di v1.1.1, Disconnect masih mempertahankan blokir. [Rencana dan urutan kerja](IMPLEMENTATION_PLAN.md#tahap-9--v120)
 
 | Kondisi | Sistem dan Docker bridge | Proxy 1 | Proxy 2 | Direct dan akses admin |
 |---|---|---|---|---|
@@ -36,6 +36,20 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 - **Upgrade.** Pemasangan tidak mengubah koneksi, aturan atau kondisi terblokir yang sudah ada. Jelaskan perubahan arti `vpn down` pada catatan rilis, termasuk untuk pengguna skrip. Saat sudah terblokir, pemilik tetap bisa memilih Disconnect untuk kembali ke internet biasa. Jangan menyimpulkan Disconnect dari status Offline saja.
 - **Ganti lokasi atau key.** Gunakan alur profil biasa pada profil utama yang sama. Saat offline cukup simpan. Saat online periksa dulu, lalu sambungkan ke pilihan baru. Jika gagal, pulihkan server, key dan kebijakan sebelumnya. Pertahankan Exclude, Public Access, Autostart dan semua profil proxy. IP setelah tersambung kembali boleh berbeda.
 
+## F12 · Reconnect v1.2.0
+
+**9A · Auto Reconnect.** Selama pemilik masih meminta koneksi, gangguan sementara tidak boleh membuat profil berhenti mencoba selamanya. Berlaku untuk profil yang dinyalakan manual maupun lewat autostart. Autostart hanya menentukan perilaku setelah boot.
+
+- Gunakan jeda 20, 40, 80, 120 detik, lalu 5 menit berulang. Ini waktu tunggu minimum sampai pemeriksaan berikutnya. Pertahankan percobaan awal segera saat boot dan saat link utama hilang. Kembali ke pemantauan biasa setelah sehat.
+- Jika hanya SOCKS5 yang gagal, pulihkan layanan proxy profil itu tanpa memutus tunnel sehat. Jangan menyalakan proxy yang sengaja dihentikan. Jangan beralih ke IP host saat VPN profil gagal.
+- Untuk profil tambahan, coba alamat lain yang valid dari nama server yang sama bila tersedia. Pertahankan negara, konfigurasi, peer, key dan port lokal. VPN utama tetap memakai endpoint numerik tervalidasi dan perlindungan yang sudah ada. Jangan melepas kill switch untuk mencari alamat.
+- Disconnect manual membatalkan pemulihan profil. Saat konflik key, perubahan konfigurasi tertunda atau konfigurasi tidak valid, hentikan tindakan yang akan gagal sampai penyebabnya hilang atau pemilik memperbaikinya. Tampilkan alasan singkat. Jangan memutus profil lain.
+- IP publik setelah pulih boleh sama atau berbeda. Tidak ada kewajiban mendapat IP baru. Saat gangguan VPN utama, ikuti pilihan Kill Switch di 9B.
+
+**9C · Scheduled Reconnect.** Pemilik dapat menjadwalkan Restart pada profil sehat, termasuk VPN utama. Bawaan Off. Pilih 30 menit, 1, 3, 6, 12, 24 jam atau interval khusus. Jelaskan bahwa sesi aktif bisa terputus dan pergantian IP tidak dijamin. Tampilkan IP sebelum dan sesudah bila terverifikasi. Pertahankan lokasi, key, port dan isolasi profil lain.
+
+Jadwal tersimpan, dihitung ulang setelah koneksi berhasil dan tidak menyalakan profil offline. Putus manual menjeda jadwal. Saat gagal, pemulihan 9A mengambil alih sampai sehat. Restart terjadwal tidak boleh membuka jalur IP asli selama pergantian. [Alur menu](GUM.md#reconnect-v120)
+
 ## Kriteria penerimaan
 
 ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
@@ -49,7 +63,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | F08 | Izinkan IP atau subnet tertentu. [Exclude App](EXCLUDE_APP.md) menargetkan semua aplikasi terinstal tanpa daftar nama dalam kode. Pilihan bertahan setelah restart. Buka aplikasi seperti biasa di XFCE dengan profil, data dan sesi login asli. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Pertahankan mode sekali jalan terpisah. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
 | F09–F10 | SSH dan Remmina ke XRDP sama-sama memakai IP Tailscale. Pertahankan kedua jalur saat VPN aktif, terputus dan tersambung ulang. Verifikasi login baru lewat Tailscale pada setiap kondisi dan setelah boot. Jangan membuka port admin baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
 | F11 | Periksa DNS dan IP saat tersambung, tersambung ulang atau diminta. IP boleh berubah. Cocokkan IP tunnel dan proxy. Jika IP aktif belum diketahui atau sama, syarat IP unik gagal. |
-| F12 | Autostart hanya untuk profil pilihan. Coba sambung ulang setelah gangguan dengan jeda terbatas. Putus manual tidak memicu sambung ulang. Setelah Disconnect manual, boot tanpa autostart tetap memakai jaringan bawaan. Jika autostart aktif dan Kill Switch On, lindungi sejak awal boot sebelum mencoba menyambung. Setelah gangguan saat On, reboot tidak boleh menghapus blokir yang masih diminta. |
+| F12 | Autostart hanya untuk profil pilihan. Ikuti [pemulihan dan jadwal](#f12--reconnect-v120). Putus manual tidak memicu sambung ulang. Setelah Disconnect manual, boot tanpa autostart tetap memakai jaringan bawaan. Jika autostart aktif dan Kill Switch On, lindungi sejak awal boot sebelum mencoba menyambung. Setelah gangguan saat On, reboot tidak boleh menghapus blokir yang masih diminta. |
 | F13–F14 | CLI ringkas berbahasa Inggris, detail opsional, log tersaring. Pertahankan JSON versi 1, satu objek tanpa dialog, kode keluar 0–4. Agen hanya boleh memakai hak yang diberikan. |
 | F15 | Instalasi dan pencopotan hanya menyentuh komponen milik proyek. Pertahankan data pengguna secara bawaan. Jelaskan dampak pencopotan terhadap perlindungan. |
 
@@ -105,4 +119,4 @@ Gunakan [desain Gum](GUM.md) untuk `vpn menu` di SSH dan XFCE. Pakai operasi ser
 
 **Ditunda setelah MVP VPS** · Topologi di luar VPS target, konektivitas otomatis bridge baru dan fitur Tailscale di luar kebutuhan akses admin.
 
-**Di luar MVP** · Penguncian dan persetujuan IP, pemantauan IP berkala, rotasi, pengecualian domain, peluncuran aplikasi lewat profil VPN tambahan, aturan per kontainer, dashboard baru, SDK browser, sinkronisasi, backup umum dan pembaruan otomatis. Salinan pemulihan transaksi tetap wajib.
+**Di luar MVP** · Penguncian dan persetujuan IP, pemantauan IP berkala di luar reconnect, rotasi paksa sampai IP berubah, pengecualian domain, peluncuran aplikasi lewat profil VPN tambahan, aturan per kontainer, dashboard baru, SDK browser, sinkronisasi, backup umum dan pembaruan otomatis. Salinan pemulihan transaksi tetap wajib.

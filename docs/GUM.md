@@ -267,6 +267,28 @@ Status **Enabled** dan **Disabled** menunjukkan aturan tersimpan. Gunakan [batas
 
 Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save** dan **Restore** memakai tenggat aktual. Periksa koneksi yang terdampak sebelum Save. Pilih Restore untuk mengembalikan aturan sebelumnya. Esc atau terminal terputus membiarkan timer pemulihan berjalan. Menu meneruskan ID transaksi secara otomatis. [Panduan pemeriksaan Direct](QUICK_START.md#7-direct-di-vm-uji)
 
+## Reconnect v1.2.0
+
+**Rencana 9A dan 9C** · Pilih profil biasa atau Main VPN → **Reconnect**. Saat gangguan, tampilkan alasan singkat, jumlah percobaan dan waktu coba berikutnya. Saat koneksi sehat, jadwal opsional dapat diubah pada layar yang sama.
+
+```text
+RECONNECT · vpn01
+Auto reconnect       Monitoring
+Scheduled reconnect  Every 6 hours
+Next reconnect       18:30
+Previous IP          192.0.2.10
+Current IP           192.0.2.11
+
+› Scheduled reconnect
+  Back
+```
+
+Pilih **Off** (bawaan), **30 minutes**, **1 hour**, **3 hours**, **6 hours**, **12 hours**, **24 hours** atau **Custom interval**. Untuk Custom, pilih menit atau jam dan masukkan bilangan bulat positif. Tampilkan dampak sebelum menyimpan. Perubahan hanya berlaku pada satu profil. Esc membatalkan perubahan.
+
+- Saat pemulihan aktif, tampilkan **Next retry** dan jeda jadwal. Setelah berhasil, hitung interval baru. Saat Disconnect manual tampilkan **Paused** bila jadwal tersimpan.
+- IP sama tetap sukses. Tampilkan tanda pisah untuk IP yang belum diketahui. Jangan ulang koneksi hanya untuk mencari IP baru.
+- [Aturan reconnect](PRD.md#f12--reconnect-v120) berlaku independen dari Autostart.
+
 ## Main VPN
 
 ### Target v1.2.0 · Belum diterapkan
@@ -278,6 +300,7 @@ Setelah profil utama disetel, buka dari baris pertama. Pilih aksi langsung dan t
 | Connect | Gunakan lokasi dan key terakhir. Tampilkan IP VPN dan DNS setelah terverifikasi. |
 | Disconnect · use original IP | Kembali ke internet biasa. Tampilkan Offline dan Default network. Tersedia juga saat gangguan memblokir internet. |
 | Restart | Sambungkan ulang ke server yang sama. Tampilkan IP hasil pemeriksaan. |
+| Reconnect | Lihat pemulihan otomatis dan atur jadwal profil ini. |
 | Change location | Pilih file → tinjau lokasi dan key → Apply saat offline atau Apply & reconnect saat online. |
 | Change private key | Pilih key tersimpan atau tambahkan key melalui alur yang ada. Lokasi tetap. |
 | Kill Switch · On / Off | Berlaku untuk gangguan. Jelaskan bahwa Off mengizinkan IP asli ketika VPN putus. |

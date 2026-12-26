@@ -2,28 +2,57 @@
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
-**Dasar pengembangan** · Tag [v1.0.0](https://github.com/milyarderpro/vpnku/tree/v1.0.0) berada di `00e516c`. Pemilik melaporkan update VPS berhasil. Gunakan satu PR per tahap dan bukti yang masih berlaku. Jangan mengulang CI tanpa perubahan terkait.
+## Tahap 9 · v1.2.0
 
-## Tahap 9 · VPN utama v1.2.0
+**Rencana disetujui, implementasi belum dimulai.** Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https://github.com/milyarderpro/vpnku/pull/31), satu rilis stabil dan satu pembaruan VPS. Rencana [#32](https://github.com/milyarderpro/vpnku/pull/32) masuk 9A. Tidak ada rilis v1.1.2 terpisah. Pertahankan instalasi awal, penyedia VPN, protokol dan isolasi proxy.
 
-**Status** · Rencana saja. Acuan [PRD F06–F07, F09–F14, F16–F17](PRD.md#kendali-pemilik-untuk-vpn-utama) dan [menu](GUM.md#main-vpn). Satu PR untuk Tahap 9 di `codex/main-vpn-controls`. Kerjakan 9A dahulu, review delta, lalu 9B. Tidak ada perubahan instalasi awal, penyedia VPN, protokol, browser atau fitur proxy baru.
+**Urutan** · 9A → review → 9B → review → 9C → review akhir. Lanjutkan di PR yang sama setelah tiap review. Catat SHA dan bukti tiap bagian di handover. Tidak perlu merge atau memasang versi antara. [PRD](PRD.md#f12--reconnect-v120) · [Menu](GUM.md#reconnect-v120) · [Insiden](../HANDOVER.md#insiden-reconnect) · [VPS](ROADMAP_VPS.md#rilis-v120)
 
-### 9A · Connect, Disconnect dan Kill Switch
+### 9A · Auto Reconnect dan stabilitas
+
+- [ ] Di `tests/unit/test_automatic.py`, buktikan dengan jam simulasi bahwa setelah empat kegagalan v1.1.1 tetap memantau tanpa mencoba lagi. Reproduksi terpisah untuk stop timeout dan unit Failed. Jangan menyimpulkan penyebab insiden dari jam log tanpa tanggal.
+- [ ] Di `services/automatic.py`, gunakan timer systemd per profil yang ada. Percobaan 1–4 menunggu 20, 40, 80, 120 detik. Percobaan ke-5 dan berikutnya menunggu 300 detik per percobaan selama gangguan sementara. Tidak ada proses baru, sleep panjang atau kunci transaksi yang ditahan selama menunggu. Hormati jadwal awal boot dan VPN utama sesuai PRD.
+- [ ] Pulihkan juga profil yang sudah berstatus `exhausted` sebelum upgrade jika masih diminta aktif. Hindari percobaan serentak berulang saat banyak profil gagal. Saat sehat, kosongkan hitungan dan jadwal. Periksa ulang permintaan, peran, key dan transaksi sebelum menulis. Operasi sibuk tidak menghabiskan percobaan. `vpn down` menang atas jadwal lama, termasuk saat waktunya bersamaan.
+
+**Pulihkan hanya bagian yang gagal**
+
+- [ ] Bedakan masalah tunnel, jalur terlindungi, DNS dan SOCKS5. Konfirmasi ulang gangguan sebelum memutus koneksi. Jika tunnel sehat dan proxy diminta, perbaiki proxy saja. Hormati `vpn proxy stop`. Tangani unit Failed tanpa mengabaikan timeout atau menyalakan proses kedua sebelum proses lama dipastikan berhenti. Jangan reset layanan seluruh mesin.
+- [ ] Untuk kegagalan tunnel profil tambahan, gunakan ulang `services/connections.py` dan `linux/wireguard.py`. Saat mencoba kembali, baca DNS endpoint melalui jalur yang diizinkan. Prioritaskan alamat valid lain jika alamat sebelumnya gagal, satu alamat per percobaan. Jangan selalu memilih alamat pertama saat urutan DNS berubah. Jika DNS gagal, gunakan cache yang sesuai konfigurasi saja. Untuk IP tetap atau satu alamat, coba lagi sesuai jeda. Jangan mengubah file sumber, pindah negara atau mengganti key.
+- [ ] VPN utama memakai jalur reconnect yang ada dengan endpoint tersimpan. Pertahankan guard, SSH, Tailscale, Exclude dan Public Access. Jangan mulai transaksi aktivasi baru. Jangan ganggu profil lain atau menyambungkan dua profil dengan key yang sama.
+- [ ] Pastikan tunnel, DNS dan proxy yang diminta sudah sehat sebelum menyatakan pulih. Verifikasi IP sesuai F11 setelah penyambungan, tanpa menambah pemeriksaan IP publik setiap putaran atau memutus tunnel sehat hanya karena layanan cek IP gagal. Tampilkan alasan dan waktu coba berikutnya di status reconnect serta log singkat bertanggal untuk kegagalan. Jaga JSON v1, kode keluar dan kerahasiaan key.
+
+**Bukti 9A**
+
+- [ ] Unit dengan waktu simulasi. Buktikan pulih setelah lebih dari empat kegagalan, jeda 300 detik berulang, penghentian manual, konflik key, layanan gagal berhenti, pergantian alamat DNS, IP tetap serta IP publik yang tidak berubah. Uji beberapa profil gagal bersamaan dengan satu profil sehat.
+- [ ] GitHub Actions Ubuntu terisolasi. Buktikan proxy gagal bisa pulih tanpa restart tunnel sehat, endpoint pertama gagal lalu alamat kedua berhasil, dan profil sebelah tetap bisa mengirim trafik. Saat gagal tidak ada akses lewat IP host. Periksa kondisi VPN utama terputus dan pulih tanpa melepas guard. Gunakan VM boot hanya jika perubahan memengaruhi bukti boot.
+- [ ] Review 9A. Pastikan pemulihan berhenti saat diminta dan tidak mengubah koneksi sehat. Lanjutkan 9B setelah lulus.
+
+### 9B · VPN utama
 
 - [ ] **1. Tetapkan keadaan dan tes regresi.** Bedakan profil utama tersimpan, keinginan tersambung, pilihan Kill Switch dan perlindungan aktual. Uji dulu kasus v1.1.1 yang masih memblokir setelah Disconnect. Migrasi mempertahankan sesi, aturan, autostart dan blokir lama sampai ada tindakan eksplisit. Jangan simpan salinan key baru.
 - [ ] **2. Pulihkan internet biasa.** Di `services/main_vpn.py` dan `automatic.py`, bedakan permintaan manual dari putus mendadak. Disconnect menghentikan reconnect, mengembalikan rute, DNS, IPv6 serta jalur Docker semula dan mempertahankan identitas utama. Jangan memanggil `recovery release` apa adanya karena menghapus status utama dan dapat menutup sesi Direct. Pastikan aplikasi yang dikecualikan tetap bisa dibuka saat offline. Connect memasang kembali aturan tersimpan dan memeriksa tunnel, DNS dan IP host. Ulangi Connect atau Disconnect tanpa efek ganda.
-- [ ] **3. Tangani gangguan.** On memblokir trafik umum selama putus, Off memulihkan jaringan bawaan. Reconnect terbatas tetap berlaku bila koneksi masih diminta. Jika Off dan VPN putus, jelaskan penggunaan IP asli sebelum pilihan diterapkan. Uji autostart On/Off, reboot setelah putus manual dan gangguan di VM. Jika pemulihan tidak lengkap, tampilkan status belum terverifikasi. Jangan mengumumkan sukses palsu.
+- [ ] **3. Tangani gangguan.** On memblokir trafik umum selama putus, Off memulihkan jaringan bawaan. Gunakan pemulihan 9A selama koneksi masih diminta. Jika Off dan VPN putus, jelaskan penggunaan IP asli sebelum pilihan diterapkan. Uji autostart On/Off, reboot setelah putus manual dan gangguan di VM. Jika pemulihan tidak lengkap, tampilkan status belum terverifikasi. Jangan mengumumkan sukses palsu.
 - [ ] **4. Hubungkan CLI dan Gum.** Gunakan `vpn up/down/restart PROFIL` dan kontrol Kill Switch On/Off yang sama di kedua antarmuka. Bedakan Offline dengan internet biasa dari Offline terblokir. Jaga JSON v1, validasi admin, satu operasi tulis dan fokus aman. Pertahankan pemulihan independen untuk perubahan berisiko. Menu menangani ID sendiri.
-- [ ] **5. Bukti 9A.** Di lab bandingkan jalur keluar host dan Docker saat awal, Connect, Disconnect, gangguan On/Off dan Connect ulang. Pastikan dua SOCKS5 tetap di jalur masing-masing dan tidak bocor saat salah satunya mati. Periksa Direct, akses admin lama dan baru, Public Access serta aturan pihak lain. Gunakan kembali hasil ini di 9B bila jalurnya tidak berubah.
+- [ ] **5. Bukti kontrol utama.** Di lab bandingkan jalur keluar host dan Docker saat awal, Connect, Disconnect, gangguan On/Off dan Connect ulang. Pastikan dua SOCKS5 tetap di jalur masing-masing dan tidak bocor saat salah satunya mati. Periksa Direct, akses admin lama dan baru, Public Access serta aturan pihak lain. Gunakan kembali hasil ini saat menguji pergantian lokasi bila jalurnya tidak berubah.
 
-### 9B · Change location dan Change private key
+**Change location dan Change private key**
 
 - [ ] **6. Gunakan pemilih dan validasi yang ada.** Perluas `change-location` dan `change-key` ke profil utama di admin serta Gum. Gunakan aturan key F17, pratinjau dan token yang sudah ada. Saat offline simpan tanpa menyambungkan. Saat online tolak konflik key aktif, perubahan lintas sesi, tujuan tidak valid dan konflik Exclude sebelum memutus tunnel lama.
 - [ ] **7. Ganti server secara aman.** Verifikasi DNS lokasi dan rute fisik ke alamat endpoint baru tanpa membuka trafik umum. Perbarui konfigurasi, endpoint tersimpan, key dan aturan terkait bersama-sama. Restart dan pergantian terencana tidak boleh dianggap Disconnect. Periksa IP host sesuai tunnel, DNS, jalur admin dan perlindungan. Jika gagal atau transaksi terputus, gunakan pemulihan independen untuk mengembalikan konfigurasi serta kebijakan lama. Jika server lama tidak tersedia, ikuti pilihan Kill Switch dan laporkan kondisi sebenarnya.
 - [ ] **8. Bukti 9B.** Uji ganti lokasi dan key saat offline dan online, key dari file atau tersimpan, konflik, endpoint hostname, kegagalan dan rollback. Pastikan Connect berikutnya memakai server terakhir yang berhasil. Dua proxy lain tetap aktif dengan port dan key yang sama. Tidak perlu menguji tiap negara.
 
+- [ ] Review 9B. Pastikan Disconnect sengaja mengembalikan internet biasa, gangguan mengikuti Kill Switch dan dua proxy tetap mandiri.
+
+### 9C · Scheduled Reconnect
+
+- [ ] Tambahkan jadwal per profil utama maupun tambahan melalui CLI dan Gum. Simpan Off sebagai bawaan. Pilihan 30 menit, 1, 3, 6, 12, 24 jam atau durasi khusus positif dalam menit atau jam. Simpan interval setelah reboot tanpa mengubah autostart.
+- [ ] Pakai timer per profil dan jalur Restart yang sudah ada. Hitung dari koneksi terakhir yang berhasil. Jangan mengejar jadwal terlewat atau memulai dua aksi bersamaan. Jika interval diubah ketika tenggat sudah lewat, mulai interval baru dari waktu simpan. Saat offline, tunggu Connect. Disconnect menghentikan jadwal sampai tersambung lagi. Hormati proxy yang dimatikan manual.
+- [ ] Tunda saat transaksi aktif, profil sibuk atau sedang dipulihkan. Kegagalan terjadwal masuk pemulihan 9A, tanpa pengulangan ganda. VPN utama memakai perlindungan pergantian 9B. Tampilkan interval, waktu berikutnya dan IP terverifikasi sebelum serta sesudah bila tersedia. IP sama tetap sah.
+- [ ] Uji dengan jam simulasi dan Gum/PTY. Cakup Off, interval khusus dan tidak valid, perubahan interval, Disconnect, reboot, dua jadwal bersamaan, IP sama atau berubah, percobaan gagal lalu pulih dan profil tetangga yang tetap sehat. Review 9C sebelum penutupan.
+
 ### Penutupan Tahap 9
 
+- [ ] Per bagian, jalankan tes terarah, suite unit sekali di akhir perubahan kode, Ruff lint dan format serta pemeriksaan diff. Cocokkan CI dengan SHA yang diuji. Verifikasi paket v1.2.0 dan upgrade v1.1.1 sekali untuk kandidat final. Pastikan jadwal baru Off dan setelan sebelumnya bertahan.
 - [ ] Tes unit dan Gum/PTY dengan data simulasi. Uji kernel dan systemd lewat GitHub Actions. Gunakan VM Ubuntu terisolasi untuk perubahan boot, pemulihan saat CLI mati dan upgrade dari v1.1.1. Jangan menguji gangguan di PC atau VPS pengguna. Jangan mengulang CI yang masih berlaku.
 - [ ] Selaraskan panduan CLI, Gum dan catatan perubahan saat kode siap. Pisahkan review, izin merge, publikasi dan pemasangan. Setelah pemasangan yang disetujui, pemilik cukup memeriksa IP biasa → IP VPN → IP lokasi lain → IP biasa serta akses admin. Tidak perlu uji ulang 1Browser.
 
