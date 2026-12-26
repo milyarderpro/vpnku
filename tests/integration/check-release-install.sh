@@ -26,7 +26,7 @@ case "${!#}" in
     https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     "https://github.com/milyarderpro/vpnku/releases/download/$candidate/vpn-manager.zip") cat "$fixture_dir/vpn-manager.zip" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.1.1/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.2.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
         [[ "${@: -3:1}" == --output ]] || exit 2
         cat "$fixture_dir/$(cat "$fixture_dir/gum-asset")" > "${@: -2:1}" ;;
@@ -221,10 +221,10 @@ case "$scenario" in
         ;;
     upgrade)
         unzip -p legacy.zip docs/install.sh > install.sh
-        release v1.1.1 legacy.zip
+        release v1.2.0 legacy.zip
         install_stable
-        grep -qx v1.1.1 /usr/local/lib/vpn-manager/RELEASE
-        vpn --version | grep -Fx 'VPN Manager v1.1.1'
+        grep -qx v1.2.0 /usr/local/lib/vpn-manager/RELEASE
+        vpn --version | grep -Fx 'VPN Manager v1.2.0'
         assert_managed_gum
         umask 077
         profile_fixture legacy.conf
@@ -254,8 +254,10 @@ PY
         autostart_settings primary on > primary-autostart
         systemctl is-enabled --quiet vpn-manager-auto@legacy.timer
         systemctl is-enabled --quiet vpn-manager-auto@primary.timer
+        vpn schedule legacy 3h --json
         unit_snapshot > units-before
-        config_files=(/etc/vpn-manager/settings.json /var/lib/vpn-manager/{main,exclusions}.json
+        config_files=(/var/lib/vpn-manager/vpm-legacy.schedule.json
+                      /etc/vpn-manager/settings.json /var/lib/vpn-manager/{main,exclusions}.json
                       /etc/vpn-manager/profiles/{legacy,primary}.json /etc/vpn-manager/profiles/keys/*.key
                       /var/lib/vpn-manager/vpm-{legacy,primary}.autostart)
         sha256sum "${config_files[@]}" > preserved.sha256
@@ -304,7 +306,7 @@ with open("exclude-before") as original:
     assert json.load(sys.stdin)["exclusions"] == json.load(original)["exclusions"]'
         vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "restricted"'
         vpn public-admin list --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_admin"] == []'
-        assert_schedule_off legacy
+        vpn schedule legacy status --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["scheduled_reconnect"]["interval_seconds"] == 10800'
         assert_schedule_off primary
         ;;
     *) exit 2 ;;
@@ -319,12 +321,14 @@ unit_snapshot | cmp units-before
 network_snapshot | cmp network-before
 echo "PASS $scenario $candidate: verified release, installed files, systemd units and unchanged network."
 if [[ $scenario == upgrade ]]; then
-    echo 'PASS upgrade from v1.1.1 retained profiles, keys, SOCKS5 port, main VPN, autostart, Exclude and Restricted Public Access.'
+    echo 'PASS upgrade from v1.2.0 retained profiles, keys, SOCKS5 port, main VPN, autostart, Exclude and Restricted Public Access.'
 fi
 if [[ $scenario == fresh || $scenario == upgrade ]]; then
     check_menu ready "$candidate"
-    test -z "$(find /var/lib/vpn-manager -maxdepth 1 -name '*.schedule.json' -print -quit)"
-    echo 'PASS default-off Scheduled Reconnect and installed Gum menu version.'
+    if [[ $scenario == fresh ]]; then
+        test -z "$(find /var/lib/vpn-manager -maxdepth 1 -name '*.schedule.json' -print -quit)"
+    fi
+    echo 'PASS Scheduled Reconnect and installed Gum menu version.'
 fi
 if [[ $scenario == gum-fresh ]]; then
     uninstall

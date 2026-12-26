@@ -8,7 +8,7 @@ from rich.text import Text
 
 from vpn_manager.menu_terminal import one_line
 from vpn_manager.messages import EVENTS
-from vpn_manager.output import EMPTY, Report, _dns, _reasons, _time
+from vpn_manager.output import EMPTY, Report, _dns, _reasons, _time, main_label
 
 STATUS = {
     "healthy": ("Online", "green"),
@@ -57,7 +57,7 @@ def title(text: str) -> Text:
 def dashboard_summary(report: Report, width: int) -> Table:
     rows, main = report["profiles"], report.get("main_vpn") or {}
     left = {
-        "Main VPN": state(main.get("connection", "absent")),
+        "Main VPN": main_label(main) if main else state("absent"),
         "Main IP": main.get("public_ip"),
         "Profiles": f"{sum(row['state'] == 'healthy' for row in rows)}/{len(rows)} online",
     }
@@ -93,7 +93,7 @@ def dashboard_rows(report: Report, width: int) -> tuple[str, list[tuple[str, str
             else row["state"]
         ).plain
         if name == main:
-            label = state(report["main_vpn"]["connection"]).plain
+            label = main_label(report["main_vpn"]).plain
         port = "MAIN" if name == main else str(row.get("proxy_port") or EMPTY)
         values = (name, row.get("label") or EMPTY, label, row.get("public_ip") or EMPTY, port)
         rows.append((name, layout(values if wide else (name, label, port))))
@@ -132,7 +132,7 @@ def profile_summary(row: Report, config: Report, main: Report | None) -> Table:
                 "Connection": (
                     Text("Verified", style="green")
                     if main["connection"] == "verified"
-                    else state(main["connection"])
+                    else main_label(main)
                 ),
                 "Protection": state(main["protection"]),
                 "Kill Switch": main.get("kill_switch", "on").capitalize(),

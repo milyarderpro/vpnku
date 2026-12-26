@@ -40,14 +40,22 @@ test -s "$source_dir/scripts/uninstall.sh"
 umask 022
 app_dir=/usr/local/lib/vpn-manager
 settings_file=/etc/vpn-manager/settings.json
-mkdir -p -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles /run/vpn-manager /var/lib/vpn-manager
+mkdir -p -m 0700 /run/vpn-manager
 exec 9>>/run/vpn-manager/changes.lock
-flock -n 9 || { echo "Ada perubahan VPN yang masih berjalan. Coba lagi." >&2; exit 4; }
+if ! flock -n 9; then
+    echo "VPN busy. Waiting up to 30 seconds..." >&2
+    if ! flock -w 30 9; then
+        echo "VPN still busy. Try again later." >&2
+        exit 4
+    fi
+fi
+mkdir -p -m 0700 /var/lib/vpn-manager
 exec 8>>/var/lib/vpn-manager/recovery.lock
 if ! flock -n 8 || [[ -e /var/lib/vpn-manager/recovery.json ]]; then
     echo "VPN recovery pending or busy. Resolve it before installing." >&2
     exit 4
 fi
+mkdir -p -m 0700 /etc/vpn-manager /etc/vpn-manager/profiles
 if [[ -e "$settings_file" ]]; then
     installed_uid="$(/usr/bin/python3 -I -c '
 import json

@@ -324,3 +324,50 @@ class ReportingCLITests(unittest.TestCase):
         self.assertEqual(result["host_ip_check"]["state"], "failed")
         self.assertFalse(result["profiles"][0]["ready"])
         read.assert_not_called()
+
+    @patch.object(admin.main_vpn, "status")
+    @patch.object(probes, "_read", return_value=b"9.9.9.9")
+    def test_main_status_modes(self, read, status):
+        from vpn_manager.menu_views import dashboard_rows
+
+        self.profile("vpnmain", 1, None)
+        for protection, connection, expected, label in (
+            ("default", "down", "inactive", "Offline"),
+            ("active", "down", "blocked", "Blocked"),
+            ("active", "verified", "healthy", "Online"),
+            ("active", "unverified", "unknown", "Unverified"),
+            ("unverified", "down", "unknown", "Unverified"),
+        ):
+            with self.subTest(protection=protection, connection=connection):
+                status.return_value = {
+                    "profile": "vpnmain",
+                    "protection": protection,
+                    "connection": connection,
+                    "link_up": connection != "down",
+                    "desired_up": protection != "default",
+                    "public_ip": "9.9.9.9" if connection == "verified" else None,
+                    "kill_switch": "on",
+                    "public_access": "automatic",
+                    "dns_check": "unknown",
+                    "checked_at": None,
+                }
+                result, code = self.run_cli("status", "--host-ip")
+                row = result["profiles"][0]
+                self.assertEqual(row["state"], expected)
+                self.assertEqual(code, int(expected in ("blocked", "unknown")))
+                self.assertIn(label, dashboard_rows(result, 100)[1][0][1])
+                capture = io.StringIO()
+                with contextlib.redirect_stdout(capture):
+                    self.assertEqual(cli.main(["status", "--host-ip", "--no-color"]), code)
+                output = capture.getvalue()
+                self.assertGreaterEqual(output.count(label), 2)
+                if expected == "inactive":
+                    self.assertEqual(row["reasons"], [])
+                    self.assertNotIn("Blocked", output)
+                    for line in (
+                        "Host  Default network  ·  IPv4  9.9.9.9",
+                        "vpnmain  Offline  ·  Default network",
+                        "Kill Switch  On",
+                        "Public Access  Automatic",
+                    ):
+                        self.assertIn(line, output)
