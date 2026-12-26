@@ -12,8 +12,8 @@ jobs:
   package:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'codex/main-vpn-controls' &&
-      github.event.pull_request.number == 31
+      github.head_ref == 'codex/fix-v121' &&
+      github.event.pull_request.number == 34
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -36,7 +36,7 @@ jobs:
       - name: Store the package shared by both installation checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: vpn-manager-v1.2.0-candidate
+          name: vpn-manager-v1.2.1-candidate
           path: |
             ${{ env.FIXTURE }}/vpn-manager.zip
             ${{ env.FIXTURE }}/vpn-manager.zip.sha256
@@ -62,7 +62,7 @@ jobs:
       - name: Fetch the shared candidate
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: vpn-manager-v1.2.0-candidate
+          name: vpn-manager-v1.2.1-candidate
           path: ${{ env.FIXTURE }}
 
       - name: Verify the candidate digest and prepare its bootstrap
@@ -72,13 +72,13 @@ jobs:
           sha256sum --check vpn-manager.zip.sha256
           cat vpn-manager.zip.sha256
 
-      - name: Download and verify the published v1.1.1 package
+      - name: Download and verify the published v1.2.0 package
         if: matrix.scenario == 'upgrade'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.1.1 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
-          printf '%s  %s\n' f0ed1a25c84e4959d1d9da5e4e3c3c95e4628f5cb80bc769823d9986a2b7bbe5 \
+          gh release download v1.2.0 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
+          printf '%s  %s\n' aa6206793e388679cbda83c59bc0acd98167aeb29d3483da083488510d3494df \
             "$FIXTURE/legacy.zip" | sha256sum --check
 
       - name: Download and verify the official Gum fixture
@@ -106,4 +106,4 @@ jobs:
         run: |
           sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT \
             unshare --net --mount --propagation private \
-            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE" v1.2.0
+            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE" v1.2.1

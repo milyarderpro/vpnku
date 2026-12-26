@@ -7,6 +7,18 @@ from vpn_manager.services import connections, proxy
 from vpn_manager.services.profiles import Profile, resource_name
 
 
+def main_state(status: dict[str, Any]) -> str:
+    protection = status["protection"]
+    if protection == "default":
+        return "inactive"
+    if protection == "active":
+        if status["connection"] == "down":
+            return "blocked"
+        if status["connection"] == "verified":
+            return "healthy"
+    return "unknown"
+
+
 def _collect_ip(name: str, report: dict[str, Any]) -> None:
     address = probes.lookup_probe_host(name)
     report["dns_check"] = "passed" if address else "failed"

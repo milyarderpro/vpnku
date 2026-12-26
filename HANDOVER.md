@@ -2,7 +2,13 @@
 
 Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · Rencana v1.2.0
+## Mulai di sini · Kandidat v1.2.1
+
+- [PR #34](https://github.com/milyarderpro/vpnku/pull/34) di `codex/fix-v121` berangkat dari `6f25ac3`. Kedua bug berhasil direproduksi. Status utama mengikuti perlindungan aktual. Installer menunggu changes.lock hingga 30 detik dan tetap memeriksa recovery.
+- 333 tes lulus termasuk Gum/PTY. Cloud memakai wg dari paket Debian di direktori sementara lewat SYSTEM_PATH khusus proses tes. Ruff, format, Bash dan diff bersih. [Checklist](docs/IMPLEMENTATION_PLAN.md#kandidat-v121) · [Catatan](docs/RELEASE_NOTES_V1.2.1.md)
+- Cocokkan artefak dan hasil Release candidate pada SHA PR sebelum review TL. Bukti kernel dan boot tetap dari `192c529`. Belum merge, terbit atau dipasang.
+
+## Riwayat v1.2.0
 
 - **Rilis stabil** · Pemilik menyetujui merge [PR #31](https://github.com/milyarderpro/vpnku/pull/31) dan publikasi [VPN Manager v1.2.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.2.0). Tag menunjuk ke commit merge `a602d96` di main. Rencana #32 sudah diserap di #31.
 - **Verifikasi publik lulus** · API GitHub mengembalikan v1.2.0 sebagai Latest. Unduhan anonim ZIP dan checksum identik dengan artefak CI 17915855538. Digest kedua aset cocok. [Installer Pages](https://milyarderpro.github.io/vpnku/install.sh) sama dengan docs/install.sh pada tag.
@@ -11,7 +17,6 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - **Disconnect VPS terverifikasi** · IP host kembali ke IP asli dengan Default network dan Kill Switch On. Enam profil tambahan tetap online dengan IP sama dan DNS OK. Pemilik mengonfirmasi perpindahan ke id-jak dan IP Indonesia sebelum Disconnect.
 - **Scheduled Reconnect di VPS** · Pemilik mengonfirmasi uji timer lewat `vpn menu` berhasil. Perubahan IP dan pengaturan akhir jadwal tidak dilaporkan.
 - **Temuan pelaporan v1.2.0** · Simulasi tanpa jaringan membuktikan admin._main_health mengembalikan blocked dan main_vpn_blocked saat protection=default, link_up=false dan desired_up=false. output.py juga memilih Host Main VPN hanya dari keberadaan profil. Koreksi status CLI dan JSON, cek Gum, pertahankan blokir nyata dan jangan mengubah rute.
-- **Berikutnya** · [Verifikasi pemilik](docs/IMPLEMENTATION_PLAN.md#penutupan-tahap-9) selesai. [PR dokumentasi #33](https://github.com/milyarderpro/vpnku/pull/33) masuk main di `655b08f`. Lanjutkan pada branch `codex/fix-v121` dan PR yang sama. Rencana v1.2.1 mencakup koreksi status dan jeda installer. Installer sempat gagal memperoleh changes.lock. Penyebab kesibukan belum diketahui. Usulan menunggu sebentar dicatat untuk nanti.
 
 - **Review 9A lulus dengan satu koreksi kecil** · Pada `4386281`, retry berlanjut, Disconnect membatalkan retry, perbaikan proxy menjaga tunnel sehat dan guard utama bertahan. [Integrasi Ubuntu](https://github.com/milyarderpro/vpnku/actions/runs/51901968505) dan [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51901968475) lulus pada SHA itu. Cloud melaporkan 310 tes lulus. Stop timeout dan cgroup diuji lewat simulasi. [Bukti 9A](docs/TESTING.md#tahap-9a--auto-reconnect-dan-stabilitas)
 - **Review 9B lulus · R1 ditutup di `43ac1e8`** · Integrasi kernel, VM Ubuntu dan Ruff lulus pada `43b7c01`. Koreksi jeda 9A diterima. [Bukti 9B](docs/TESTING.md#tahap-9b--kendali-vpn-utama)

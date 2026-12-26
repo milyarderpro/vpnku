@@ -12,6 +12,7 @@ from rich.text import Text
 
 from vpn_manager.arguments import PROFILE_CHANGES
 from vpn_manager.messages import EVENTS, error_text
+from vpn_manager.services.health import main_state
 from vpn_manager.services.schedule import describe as describe_schedule
 
 Report = dict[str, Any]
@@ -30,6 +31,8 @@ STATES = {
 
 def _state(row: Report, field: str) -> Text:
     key = "pending" if row.get("replacement_pending") else row.get(field) or "unknown"
+    if key == "unknown" and "main_vpn_unknown" in row.get("reasons", []):
+        return Text("Unverified", style="yellow")
     label, style = STATES.get(key, (key.capitalize(), "yellow"))
     return Text(label, style=style)
 
@@ -104,10 +107,11 @@ def _profiles(console: Console, action: str, payload: Report, verbose: bool) -> 
             ip += " (VPN mismatch)"
         elif host["state"] == "failed" and host.get("public_ip"):
             ip += " (VPN IP unverified)"
-        mode = "Main VPN" if payload.get("main_vpn") else "Default network"
+        main = payload.get("main_vpn")
+        mode = "Main VPN" if main and main["protection"] != "default" else "Default network"
         prefix = f"Host  {mode}  ·  IPv4" if console.width >= 48 else "Host IPv4"
         console.print(f"{prefix}  {ip}")
-        if main := payload.get("main_vpn"):
+        if main:
             _main_status(console, main)
         if verbose:
             _fields(
@@ -284,9 +288,15 @@ def _recovery(console: Console, payload: Report) -> None:
         console.print(f"✓ {payload['transaction_id']} {result}", style="green")
 
 
+def main_label(main: Report) -> Text:
+    key = main_state(main)
+    label, style = STATES.get(key, ("Unverified", "yellow"))
+    return Text(label, style=style)
+
+
 def _main_status(console: Console, main: Report) -> None:
     protection = "Default network" if main["protection"] == "default" else main["protection"]
-    console.print(f"{main['profile']}  Main VPN {main['connection']}  ·  {protection}")
+    console.print(f"{main['profile']}  {main_label(main).plain}  ·  {protection}")
     if mode := main.get("kill_switch"):
         console.print(f"Kill Switch  {mode.capitalize()}")
     if mode := main.get("public_access"):
