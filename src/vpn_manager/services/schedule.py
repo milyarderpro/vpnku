@@ -17,8 +17,8 @@ PRESETS = (
     ("24h", "24 hours"),
 )
 WARNING = "A scheduled restart can interrupt active sessions. The public IP may stay the same."
-# Stay within the range of UTC datetimes used for displaying deadlines.
-MAX_SECONDS = int((datetime.max.replace(tzinfo=UTC) - datetime.now(UTC)).total_seconds())
+MAX_DEADLINE = datetime.max.replace(tzinfo=UTC)
+MAX_SECONDS = (datetime.max - datetime.min).days * 86400
 
 
 def parse(value: str) -> int:
@@ -31,7 +31,7 @@ def parse(value: str) -> int:
     if not digits or len(digits) > len(str(MAX_SECONDS)):
         raise InputError("The reconnect interval is out of range.")
     seconds = int(digits) * (60 if match[2] == "m" else 3600)
-    if seconds > MAX_SECONDS:
+    if seconds > (MAX_DEADLINE - datetime.now(UTC)).total_seconds():
         raise InputError("The reconnect interval is out of range.")
     return seconds
 

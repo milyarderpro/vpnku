@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from subprocess import CompletedProcess
 from threading import Event
@@ -226,6 +227,16 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(setting=setting[:20]), self.assertRaises(InputError):
                 automatic.configure_schedule("office", setting)
         self.assertEqual(schedule.interval("office"), 0)
+
+    def test_a_saved_interval_remains_readable_as_the_wall_clock_advances(self):
+        setting = "65000000h"
+        with patch.object(schedule, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 1, tzinfo=UTC)
+            automatic.configure_schedule("office", setting)
+            clock.now.return_value = datetime(3000, 1, 1, tzinfo=UTC)
+            self.assertEqual(schedule.interval("office"), 65000000 * 3600)
+            with self.assertRaises(InputError):
+                schedule.parse(setting)
 
     def test_schedule_changes_anchor_only_when_either_deadline_has_passed(self):
         self.connect_for_schedule(self.profile)
