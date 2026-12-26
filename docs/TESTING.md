@@ -451,3 +451,9 @@ Regresi review PR #21 mengubah endpoint dan kunci dari sesi lain dengan port tet
 - Pada `43b7c01`, lab kernel membuktikan jalur host dan Docker, DNS, IPv6, Exclude, Public Access dan dua SOCKS5. Lab memeriksa penggantian lokasi dan key saat offline dan online, endpoint hostname, penolakan key aktif, rollback key yang gagal, dan kelanjutan sesi profil tetangga. Regresi rollback sinkron mencakup perbedaan representasi daftar izin Public Access antara snapshot dalam memori dan jurnal JSON. [Integrasi kernel](https://github.com/milyarderpro/vpnku/actions/runs/51913981752)
 - Cloud lulus 320 tes termasuk 11 tes Gum di PTY. CI menjalankan 309 tes unit tanpa Gum. Ruff lint, Ruff format dan `git diff --check` lulus. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51913981756)
 - Pengujian jaringan berlangsung di lab CI. Verifikasi pemasangan dan upgrade paket final tetap tercatat di penutupan Tahap 9. Commit pencatatan hasil hanya mengubah dokumentasi sehingga memakai bukti kandidat kode `43b7c01`.
+
+## Tahap 9C · Scheduled Reconnect
+
+- Jam simulasi mencakup Off, pilihan baku, input khusus dan tidak valid, perubahan interval sebelum dan sesudah tenggat, dua profil jatuh tempo bersamaan, dan profil lain yang tetap sehat. Percobaan yang gagal masuk retry 9A dan menampilkan IP setelah pulih. IP yang sama juga diterima, tanpa mengulang jadwal yang lewat.
+- Tes Gum menggunakan terminal semu dengan biner Gum. Tes memilih interval khusus dalam menit, membaca peringatan gangguan sesi dan memastikan satu operasi simpan.
+- Lab kernel memeriksa jalur selama restart VPN utama dengan Kill Switch Off, lalu verifikasi IP dan sesi SOCKS5 tetangga. Restart profil tambahan mempertahankan proxy yang sengaja dihentikan. VM Ubuntu memeriksa interval tersimpan setelah Disconnect dan reboot dengan Autostart Off, lalu jadwal dimulai setelah Connect.

@@ -335,6 +335,23 @@ VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, 
 
 `vpn down PROFIL` menghentikan sambung ulang sampai kamu menyambungkan profil lagi atau boot berikutnya. Jika profil juga perlu tetap mati setelah boot, jalankan `vpn autostart PROFIL off` sebelum `vpn down PROFIL`. Untuk VPN utama, Disconnect mengembalikan jaringan bawaan. Pilihan Kill Switch tetap tersimpan untuk gangguan berikutnya.
 
+### Scheduled Reconnect
+
+Jadwal **Off** secara bawaan. Atur di **Reconnect** pada menu profil atau gunakan CLI berikut.
+
+```sh
+vpn schedule vpn01
+vpn schedule vpnmain 6h
+vpn schedule vpn01 90m
+vpn schedule vpn01 off
+```
+
+Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Di CLI, tulis bilangan bulat positif diikuti `m` untuk menit atau `h` untuk jam. Pakai `vpn schedule PROFIL status --json` untuk skrip.
+
+Restart terjadwal dapat memutus sesi aktif. Lihat waktu berikutnya serta IP sebelum dan sesudah saat terverifikasi. IP yang sama tetap berhasil. Jika restart gagal, pemulihan otomatis menangani koneksi dan interval mulai lagi setelah profil sehat.
+
+Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai lewat Connect atau Autostart. Disconnect menjeda jadwal. SOCKS5 yang sebelumnya dihentikan tetap mati selama restart terjadwal.
+
 ## 9. Pencopotan dan pemulihan tanpa internet
 
 Jika akses SSH dan XRDP sama-sama hilang, masuk lewat konsol provider yang sudah diuji. Untuk perubahan yang belum dikonfirmasi, jalankan `vpn rollback ID` atau `vpn recovery emergency`. Timer 180 detik dan pemulihan saat boot tetap bekerja walau terminal ditutup. Untuk melepas guard yang telah dikonfirmasi, jalankan `vpn recovery release --allow-direct` dari konsol. IP publik asli bisa terlihat kembali.

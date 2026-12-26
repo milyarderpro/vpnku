@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
@@ -1098,7 +1099,10 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 and restored.wireguard.endpoint_host == changed.wireguard.endpoint_host
             )
             assert restored.wireguard.peer_key == changed.wireguard.peer_key
-            assert automatic._state(name) == retry and proxy.requested(name)
+            updated = automatic._state(name)
+            assert updated.connected_at is not None
+            assert replace(updated, connected_at=None) == replace(retry, connected_at=None)
+            assert proxy.requested(name)
             setting, code = command("autostart", name, "status")
             assert code == 0 and setting["autostart_armed"] and setting["autostart"] == "profile", (
                 setting
@@ -1112,7 +1116,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 assert automatic._state(name).reason == automatic.Issue.PROXY
                 clock.return_value = automatic._state(name).due
                 automatic.tick(name)
-                assert automatic._state(name) == retry
+                assert automatic._state(name) == replace(retry, connected_at=clock.return_value)
                 assert (namespace.NETNS_DIR / resource).stat().st_ino == inode
                 assert old_inner.poll() is not None and old_host.poll() is not None
                 assert_echo(port, PROFILES[0])
@@ -1136,7 +1140,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 )
                 assert blocked.returncode == 0, blocked.stderr.decode()
                 cleanup.callback(
-                    commands.run, [*filter_cmd, "delete", "table", "inet", "retry_lab"]
+                    commands.run, [*filter_cmd, "delete", "table", "inet", "retry_lab"], check=False
                 )
                 assert_unavailable(partial(connect, port, literal=True))
                 assert_echo(ports[1], PROFILES[1])
@@ -1148,9 +1152,30 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 automatic.tick(name)
                 second = config.read_json(endpoint_file)["address"]
                 assert {first, second} == set(TRANSPORT_IPS[:2])
-                assert automatic._state(name) == retry
+                assert automatic._state(name) == replace(retry, connected_at=clock.return_value)
                 assert store.get(name) == restored
+                commands.run([*filter_cmd, "delete", "table", "inet", "retry_lab"])
             assert_echo(port, PROFILES[0])
+
+            with patch.object(automatic, "monotonic", return_value=100) as clock:
+                assert command("proxy", "stop", name)[1] == 0
+                status, code = command("schedule", name, "30m")
+                assert code == 0 and status["scheduled_reconnect"]["next_at"], status
+                clock.return_value = 1900
+                with patch.object(connections, "start", wraps=connections.start) as start:
+                    automatic.tick(name)
+                    start.assert_called_once()
+                status, code = command("schedule", name)
+                scheduled = status["scheduled_reconnect"]
+                assert code == 0 and scheduled["status"] == "scheduled", status
+                assert (
+                    scheduled["before_ip"] == scheduled["after_ip"] == TEST_PUBLIC_IPS[PROFILES[0]]
+                )
+                assert not proxy.requested(name) and not children
+                assert_unavailable(partial(connect, port, literal=True))
+                assert command("schedule", name, "off")[1] == 0
+                assert command("proxy", "start", name)[1] == 0
+                assert_echo(port, PROFILES[0])
 
             neighbor.sendall(b"after")
             assert receive_exact(neighbor, len(b"lab-b:after")) == b"lab-b:after"
@@ -1163,6 +1188,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         "PASS Location/key replacement, rollback, SOCKS5, autostart, reconnect and neighboring tunnels."
     )
     print("PASS Proxy-only recovery and alternate DNS endpoint with no underlay fallback.")
+    print("PASS Scheduled profile restart preserves a stopped proxy and neighboring sessions.")
 
 
 def run_main_test(scratch: Path) -> None:
@@ -1396,7 +1422,9 @@ def run_main_test(scratch: Path) -> None:
             ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")
             clock.return_value = retry.due
             automatic.tick(MAIN_PROFILE)
-            assert automatic._state(MAIN_PROFILE) == automatic.Retry("main")
+            assert automatic._state(MAIN_PROFILE) == automatic.Retry(
+                "main", connected_at=clock.return_value
+            )
             assert main_vpn.require() == saved
             assert main_vpn.status()["connection"] == "verified"
         public.replies(enabled=True)
@@ -1514,6 +1542,33 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
     assert command("kill-switch", MAIN_PROFILE, "off")[1] == 2
     assert command("kill-switch", MAIN_PROFILE, "off", "--allow-direct")[1] == 0
     _assert_path(MAIN_PROFILE, ports)
+    use_profile = main_vpn._use_profile
+
+    def use_profile_guarded(state, profile):
+        _assert_guarded(ports)
+        use_profile(state, profile)
+
+    with (
+        patch.object(automatic, "ProfileStore", return_value=store),
+        patch.object(automatic, "monotonic", return_value=100) as clock,
+        patch.object(main_vpn, "_use_profile", side_effect=use_profile_guarded) as restart,
+    ):
+        status, code = command("schedule", MAIN_PROFILE, "30m")
+        assert code == 0 and status["scheduled_reconnect"]["next_at"], status
+        clock.return_value = 1899
+        automatic.tick(MAIN_PROFILE)
+        restart.assert_not_called()
+        clock.return_value = 1900
+        automatic.tick(MAIN_PROFILE)
+        restart.assert_called_once()
+        status, code = command("schedule", MAIN_PROFILE, "status")
+        scheduled = status["scheduled_reconnect"]
+        assert code == 0 and scheduled["status"] == "scheduled", status
+        assert scheduled["before_ip"] == scheduled["after_ip"] == TEST_PUBLIC_IPS[MAIN_PROFILE]
+        assert command("schedule", MAIN_PROFILE, "off")[1] == 0
+    _assert_path(MAIN_PROFILE, ports)
+    print("PASS Scheduled Main VPN restart retained protection with Kill Switch Off.")
+
     ip("-n", "test-peer-2", "link", "set", "test-wg-2", "down")
     ip("link", "set", main_guard.DEVICE, "down")
     with (
@@ -1530,7 +1585,10 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
         ip("-n", "test-peer-2", "route", "replace", f"{TUNNEL_ADDRESS}/32", "dev", "test-wg-2")
         clock.return_value = retry.due
         automatic.tick(MAIN_PROFILE)
-        assert automatic._state(MAIN_PROFILE) == automatic.Retry("main")
+        recovered = automatic._state(MAIN_PROFILE)
+        assert recovered.mode == "main" and not (
+            recovered.attempts or recovered.reason or recovered.due
+        )
     _assert_path(MAIN_PROFILE, ports)
     assert command("kill-switch", MAIN_PROFILE, "on")[1] == 0
     assert command("down", MAIN_PROFILE)[1] == 0

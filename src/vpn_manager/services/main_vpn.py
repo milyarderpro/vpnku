@@ -197,6 +197,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             report = _health(state, check_ip=True)
             if report["connection"] != "verified":
                 raise VpnError("Main VPN DNS or public IP is unverified. Activation rolled back.")
+            automatic.record_connection(profile.name)
             return {
                 "main_vpn": report,
                 "warning": main_preview.public_access_warning(guard.public_mode),
@@ -323,6 +324,7 @@ def replace_profile(
             _use_profile(updated, stored)
             report = _verify_online(updated)
             automatic.begin(stored, "main")
+            automatic.record_connection(stored.name)
         else:
             report = _health(updated, check_ip=False)
         return {**stored.public(), "main_vpn": report}
@@ -415,36 +417,53 @@ def profile_action(action: str, profile: Profile, setting: str = "") -> dict[str
                 "main_vpn": _health(changed, check_ip=False),
                 **({} if enabled else {"warning": IP_WARNING}),
             }
-        _validate_profile(state, profile)
-        connections.check_key_available(profile, main=True)
-        _require_protection()
-        if (
-            action == "up"
-            and state.desired_up
-            and not state.guard.passthrough
-            and main_guard.index(state.token) is not None
-        ):
-            return {"main_vpn": _verify_online(state, allow_unverified_ip=True)}
+        return _connect_profile(state, profile, restart=action == "restart")
 
-        def apply(_: str) -> dict[str, Any]:
-            candidate = _close(replace(state, desired_up=True))
+
+def _connect_profile(
+    state: MainVPN, profile: Profile, *, restart: bool, scheduled: bool = False
+) -> dict[str, Any]:
+    _validate_profile(state, profile)
+    connections.check_key_available(profile, main=True)
+    _require_protection()
+    if (
+        not restart
+        and state.desired_up
+        and not state.guard.passthrough
+        and main_guard.index(state.token) is not None
+    ):
+        return {"main_vpn": _verify_online(state, allow_unverified_ip=True)}
+
+    def apply(_: str) -> dict[str, Any]:
+        candidate = _close(replace(state, desired_up=True))
+        if not scheduled:
             automatic.begin(profile, "main")
-            try:
-                _use_profile(candidate, profile)
-            except (BusyError, InvalidProfileError):
+        try:
+            _use_profile(candidate, profile)
+        except (BusyError, InvalidProfileError):
+            raise
+        except (VpnError, OSError):
+            if restart:
                 raise
-            except (VpnError, OSError):
-                if action == "restart":
-                    raise
-                candidate = _close(candidate) if candidate.kill_switch else _use_default(candidate)
-                return _waiting(candidate)
-            if action == "up":
-                observation = automatic_health(candidate)
-                if observation.issue:
-                    return _waiting(fallback(candidate, observation.issue))
-            return {"main_vpn": _verify_online(candidate, allow_unverified_ip=action == "up")}
+            candidate = _close(candidate) if candidate.kill_switch else _use_default(candidate)
+            return _waiting(candidate)
+        if not restart:
+            observation = automatic_health(candidate)
+            if observation.issue:
+                return _waiting(fallback(candidate, observation.issue))
+        report = _verify_online(candidate, allow_unverified_ip=not restart or scheduled)
+        if not scheduled:
+            automatic.record_connection(profile.name)
+        return {"main_vpn": report}
 
-        return recovery.start_network({"main_update": _snapshot(state)}, apply, confirm=False)
+    return recovery.start_network({"main_update": _snapshot(state)}, apply, confirm=False)
+
+
+def scheduled_restart(state: MainVPN, profile: Profile) -> automatic.IPResult:
+    """Use the same guarded restart and independent rollback as a manual Restart."""
+    report = _connect_profile(state, profile, restart=True, scheduled=True)["main_vpn"]
+    address = report["public_ip"]
+    return address, None if address else ReconnectIssue.IP
 
 
 def _waiting(state: MainVPN) -> dict[str, Any]:
@@ -475,8 +494,9 @@ def automatic_health(state: MainVPN) -> automatic.Observation:
     )
 
 
-def verify_reconnect_ip(address: str) -> ReconnectIssue | None:
-    return None if probes.main_public_ip(main_guard.DEVICE, address) else ReconnectIssue.IP
+def verify_reconnect_ip(address: str) -> automatic.IPResult:
+    public = probes.main_public_ip(main_guard.DEVICE, address)
+    return public, None if public else ReconnectIssue.IP
 
 
 def reconnect(state: MainVPN, profile: Profile) -> None:

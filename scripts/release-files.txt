@@ -50,6 +50,7 @@ src/vpn_manager/services/profiles.py
 src/vpn_manager/services/proxy.py
 src/vpn_manager/services/public_admin.py
 src/vpn_manager/services/recovery.py
+src/vpn_manager/services/schedule.py
 src/vpn_manager/wg_config.py
 src/vpn_manager/worker.py
 systemd/nsswitch.conf

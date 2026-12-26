@@ -12,6 +12,7 @@ from rich.text import Text
 
 from vpn_manager.arguments import PROFILE_CHANGES
 from vpn_manager.messages import EVENTS, error_text
+from vpn_manager.services.schedule import describe as describe_schedule
 
 Report = dict[str, Any]
 EMPTY = "—"
@@ -353,6 +354,23 @@ def _profile_change(console: Console, payload: Report) -> None:
         console.print(f"Confirmation  {payload['confirmation']}")
 
 
+def schedule_fields(report: Report) -> Report:
+    scheduled = report["scheduled_reconnect"]
+    return {
+        "Auto reconnect": report["reconnect"].capitalize(),
+        **(
+            {"Next retry": _time(report["reconnect_next_retry"])}
+            if report["reconnect_next_retry"]
+            else {}
+        ),
+        "Interval": describe_schedule(scheduled["interval_seconds"]),
+        "Status": scheduled["status"].capitalize(),
+        "Next reconnect": _time(scheduled["next_at"]),
+        "IP before": scheduled["before_ip"],
+        "IP after": scheduled["after_ip"],
+    }
+
+
 def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
     error = code != 0 and "message" in payload
     stream = sys.stderr if error else sys.stdout
@@ -391,6 +409,11 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
             if state:
                 console.print(state)
             console.print("Profiles  " + (", ".join(key["profiles"]) or "—"))
+    elif action == "schedule":
+        console.print(f"{name} · Scheduled reconnect")
+        _fields(console, schedule_fields(payload), width=17)
+        if warning := payload.get("warning"):
+            console.print(warning, style="yellow")
     elif action == "autostart":
         mode = payload["autostart"]
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")

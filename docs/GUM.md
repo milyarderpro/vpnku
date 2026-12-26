@@ -280,25 +280,26 @@ Retry reason  SOCKS5 unavailable
 
 Pemulihan berjalan selama koneksi masih diminta. **Disconnect** menghentikannya dan **Stop proxy** mempertahankan SOCKS5 dalam keadaan mati. **Blocked** menunjukkan masalah yang perlu selesai sebelum percobaan pemulihan berikutnya, seperti key yang sedang dipakai profil lain.
 
-**Rencana 9C** · Pilih profil biasa atau Main VPN → **Reconnect** untuk mengatur jadwal opsional setelah fitur ini tersedia.
+Pilih profil biasa atau **Main VPN**, lalu buka **Reconnect** untuk melihat atau mengatur jadwal.
 
 ```text
 RECONNECT · vpn01
 Auto reconnect       Monitoring
-Scheduled reconnect  Every 6 hours
-Next reconnect       18:30
-Previous IP          192.0.2.10
-Current IP           192.0.2.11
+Interval             Every 6 hours
+Status               Scheduled
+Next reconnect       2026-12-26 18:30:00
+IP before            192.0.2.10
+IP after             192.0.2.11
 
 › Scheduled reconnect
   Back
 ```
 
-Pilih **Off** (bawaan), **30 minutes**, **1 hour**, **3 hours**, **6 hours**, **12 hours**, **24 hours** atau **Custom interval**. Untuk Custom, pilih menit atau jam dan masukkan bilangan bulat positif. Tampilkan dampak sebelum menyimpan. Perubahan hanya berlaku pada satu profil. Esc membatalkan perubahan.
+Pilih **Off** (bawaan), **30 minutes**, **1 hour**, **3 hours**, **6 hours**, **12 hours**, **24 hours** atau **Custom interval**. Untuk Custom, pilih menit atau jam dan masukkan bilangan bulat positif. Baca peringatan putus sesi sebelum memilih **Save**. Perubahan hanya berlaku pada profil yang dipilih. Esc membatalkan perubahan.
 
-- Saat pemulihan aktif, tampilkan **Next retry** dan jeda jadwal. Setelah berhasil, hitung interval baru. Saat Disconnect manual tampilkan **Paused** bila jadwal tersimpan.
-- IP sama tetap sukses. Tampilkan tanda pisah untuk IP yang belum diketahui. Jangan ulang koneksi hanya untuk mencari IP baru.
-- [Aturan reconnect](PRD.md#f12--reconnect-v120) berlaku independen dari Autostart.
+- Saat pemulihan aktif, **Next retry** menampilkan waktu percobaan 9A bila tersedia. Jadwal dihitung kembali setelah koneksi pulih. **Disconnect** menjeda jadwal hingga profil tersambung kembali.
+- Waktu ditampilkan dalam zona lokal. IP sebelum dan sesudah ditampilkan saat terverifikasi. Satu tanda pisah berarti IP belum diketahui. IP yang sama tetap berhasil.
+- Interval tersimpan setelah reboot. Pengaturan Autostart tetap berlaku secara terpisah. [Aturan reconnect](PRD.md#f12--reconnect-v120)
 
 ## Main VPN
 

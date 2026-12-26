@@ -2,6 +2,7 @@ import argparse
 
 from vpn_manager.config import PUBLIC_ACCESS_MODES
 from vpn_manager.errors import InputError
+from vpn_manager.services.schedule import WARNING as SCHEDULE_WARNING
 
 PROFILE_COMMANDS = {
     "info": "Show profile details",
@@ -95,6 +96,17 @@ def parser() -> ArgumentParser:
     autostart = commands.add_parser("autostart", help="Manage automatic boot connections")
     autostart.add_argument("profile")
     autostart.add_argument("setting", choices=("on", "off", "status"))
+    reconnect_schedule = commands.add_parser(
+        "schedule", help="Set or show a profile's scheduled reconnect", epilog=SCHEDULE_WARNING
+    )
+    reconnect_schedule.add_argument("profile")
+    reconnect_schedule.add_argument(
+        "setting",
+        nargs="?",
+        default="status",
+        metavar="status|off|INTERVAL",
+        help="Use minutes (30m) or hours (6h)",
+    )
     kill_switch = commands.add_parser("kill-switch", help="Manage main VPN failure protection")
     kill_switch.add_argument("profile")
     kill_switch.add_argument("setting", choices=("on", "off", "status"))

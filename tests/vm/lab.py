@@ -278,6 +278,8 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
     ssh("vpn confirm " + applied["transaction_id"])
     ssh("vpn autostart lab-a on && vpn up lab-a && vpn up lab-b")
     ssh("vpn autostart primary off")
+    setting = json.loads(ssh("vpn schedule primary 6h --json"))["scheduled_reconnect"]
+    assert setting["interval_seconds"] == 21600 and setting["next_at"], setting
     report = json.loads(ssh("vpn down primary --json"))
     assert report["main_vpn"]["protection"] == "default", report
     ssh(f"{SCRIPT} controls-default 51301")
@@ -288,6 +290,9 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
     reboot(vm, expect_lan=False)
     ssh(f"{SCRIPT} controls-default 51302")
     ssh("! ip link show vpmmain0")
+    setting = json.loads(ssh("vpn schedule primary --json"))["scheduled_reconnect"]
+    assert setting["interval_seconds"] == 21600 and setting["status"] == "paused", setting
+    assert setting["next_at"] is None, setting
     fresh_login("manual-down-boot")
     print(
         "PASS manual Disconnect and reboot without autostart use the original network", flush=True
@@ -295,6 +300,9 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
 
     ssh("vpn up primary && vpn autostart primary on")
     ssh("vpn ready primary")
+    setting = json.loads(ssh("vpn schedule primary --json"))["scheduled_reconnect"]
+    assert setting["status"] == "scheduled" and setting["next_at"], setting
+    print("PASS Saved schedule waits for Connect after reboot with Autostart Off", flush=True)
     mesh_check()
     endpoint = fixtures.TRANSPORT_IPS[2] + "/32"
     fixtures.ip("addr", "del", endpoint, "dev", "tap0")

@@ -178,13 +178,16 @@ class ProfileChangeTests(unittest.TestCase):
         self.states[unit] = "active"
         self.services.assert_not_called()
         self.assertFalse(self.store.get("lab").replacement_pending)
-        self.assertEqual(self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])[1], 0)
+        with patch.object(automatic, "monotonic", return_value=100):
+            self.assertEqual(
+                self.run_cli(*args, "--apply", "--confirm", preview["confirmation"])[1], 0
+            )
         saved = self.store.get("lab")
         self.assertEqual(saved.key_id, key.public_key)
         self.assertEqual(saved.wireguard.endpoint_host, self.original.wireguard.endpoint_host)
         self.assertEqual(saved.wireguard.peer_key, self.original.wireguard.peer_key)
         self.assertEqual((saved.name, saved.port, saved.label), ("lab", 1081, "Office"))
-        self.assertEqual(automatic._state("lab"), retry)
+        self.assertEqual(automatic._state("lab"), replace(retry, connected_at=100))
         self.assertEqual(config.read_json(path), "profile")
         self.assertTrue(proxy.requested("lab"))
         self.assertEqual(self.states[proxy.proxy_units("lab")[0]], "active")

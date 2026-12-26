@@ -103,6 +103,48 @@ print("DONE")
 
 @unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
 class GumTerminalTests(unittest.TestCase):
+    def test_schedule_custom_interval_warns_and_saves_once(self):
+        with GumSession("""
+from vpn_manager.menu_profile import reconnect_schedule
+from vpn_manager.menu_terminal import Terminal
+
+calls = []
+def request(*args):
+    assert args == ("menu-data", "main", "schedule", "vpnmain", "status")
+    return {"reconnect": "monitoring", "reconnect_next_retry": None,
+            "scheduled_reconnect": {"interval_seconds": 0, "status": "off", "next_at": None,
+                                    "before_ip": None, "after_ip": None}}
+
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    result = reconnect_schedule(ui, request, lambda *args: calls.append(args), "vpnmain", "main")
+assert result == "Schedule saved"
+assert calls == [("menu-data", "main", "schedule", "vpnmain", "7m")]
+print("DONE")
+""") as session:
+            session.expect("› Back".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Scheduled reconnect".encode())
+            session.send(b"\r")
+            session.expect("› Back".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Custom interval".encode())
+            session.send(b"\r")
+            session.expect("› Back".encode())
+            session.send(b"\x1b[A" * 2)
+            session.expect("› Minutes".encode())
+            session.send(b"\r")
+            session.expect(b"> ")
+            session.send(b"7")
+            session.expect(b"> 7")
+            session.send(b"\r")
+            session.expect(b"can interrupt active sessions")
+            session.expect("› Cancel".encode())
+            session.send(b"\x1b[B")
+            session.expect("› Save".encode())
+            session.send(b"\r")
+            session.expect(b"DONE")
+
     def test_profile_back_and_escape_preserve_dashboard_selection(self):
         with GumSession(f"""
 import sys
@@ -137,7 +179,7 @@ print("DONE")
             session.expect("› vpn01".encode())
             session.send(b"\r")
             session.expect("› View details".encode())
-            session.send(b"\x1b[B" * 9)
+            session.send(b"\x1b[B" * 10)
             session.expect("› Back".encode())
             session.send(b"\r")
             session.expect("› vpn01".encode())

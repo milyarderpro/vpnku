@@ -355,7 +355,9 @@ class MainVPNTests(unittest.TestCase):
                 )
                 self.assertTrue(main_vpn.require().desired_up)
                 self.assertEqual(main_vpn.require().kill_switch, kill_switch)
-                self.assertEqual(automatic._state(self.profile.name), automatic.Retry("main"))
+                retry = automatic._state(self.profile.name)
+                self.assertIsNotNone(retry.connected_at)
+                self.assertEqual(replace(retry, connected_at=None), automatic.Retry("main"))
 
                 automatic.tick(neighbor.name)
                 reconnect_neighbor.assert_not_called()

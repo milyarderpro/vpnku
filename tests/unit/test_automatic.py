@@ -11,9 +11,9 @@ from unittest.mock import patch
 from test_profiles import wireguard_fixture
 
 from vpn_manager import config
-from vpn_manager.errors import BusyError, ServiceStopError, VpnError
+from vpn_manager.errors import BusyError, InputError, ServiceStopError, VpnError
 from vpn_manager.errors import ReconnectIssue as Issue
-from vpn_manager.services import automatic, connections, main_vpn, proxy
+from vpn_manager.services import automatic, connections, main_vpn, proxy, schedule
 from vpn_manager.services.profiles import ProfileStore
 
 
@@ -44,7 +44,7 @@ class AutomaticTests(unittest.TestCase):
             patch.object(automatic, "_reconnect", return_value=self.online)
         )
         self.verify = self.enterContext(
-            patch.object(automatic, "_verify_profile_ip", return_value=None)
+            patch.object(automatic, "_verify_profile_ip", return_value=("1.1.1.1", None))
         )
 
     def test_boot_opt_in_with_proxy_then_manual_down(self):
@@ -81,7 +81,10 @@ class AutomaticTests(unittest.TestCase):
             automatic.tick("office")
             self.assertEqual(self.reconnect.call_count, index)
         self.verify.assert_called_once_with(self.profile, self.online.address)
-        self.assertEqual(automatic._state("office"), automatic.Retry("profile"))
+        self.assertEqual(
+            automatic._state("office"),
+            automatic.Retry("profile", connected_at=self.clock.return_value),
+        )
 
     def test_exhausted_state_from_previous_version_reenters_monitoring(self):
         config.write_json(
@@ -100,7 +103,9 @@ class AutomaticTests(unittest.TestCase):
         self.clock.return_value = state.due
         automatic.tick("office")
         self.reconnect.assert_called_once()
-        self.assertEqual(automatic._state("office"), automatic.Retry("profile"))
+        self.assertEqual(
+            automatic._state("office"), automatic.Retry("profile", connected_at=state.due)
+        )
 
     def test_due_profiles_are_spread_while_a_neighbor_stays_healthy(self):
         profiles = [self.profile] + [
@@ -175,7 +180,7 @@ class AutomaticTests(unittest.TestCase):
     def test_public_ip_unavailable_does_not_restart_a_healthy_profile(self):
         automatic.begin(self.profile, "profile")
         automatic._save("office", automatic.Retry("profile", 1, 100, Issue.LINK))
-        self.verify.return_value = Issue.IP
+        self.verify.return_value = (None, Issue.IP)
         automatic.tick("office")
         self.observe.return_value = self.online
         self.clock.return_value += 300
@@ -196,6 +201,147 @@ class AutomaticTests(unittest.TestCase):
         ):
             connections.start(self.profile, retain_proxy_request=True)
         self.assertTrue(automatic.proxy.requested("office"))
+
+    def connect_for_schedule(self, profile):
+        automatic.begin(profile, "profile")
+        connections._wanted_file(profile.name).touch()
+        automatic.record_connection(profile.name)
+        self.observe.return_value = self.online
+
+    def test_schedule_default_off_and_custom_validation(self):
+        self.connect_for_schedule(self.profile)
+        self.assertEqual(
+            automatic.schedule_status("office")["scheduled_reconnect"]["status"], "off"
+        )
+        self.clock.return_value = 100_000
+        automatic.tick("office")
+        self.reconnect.assert_not_called()
+        for (setting, _), seconds in zip(
+            schedule.PRESETS, (1800, 3600, 10800, 21600, 43200, 86400), strict=True
+        ):
+            self.assertEqual(schedule.parse(setting), seconds)
+        self.assertEqual(schedule.parse("7m"), 420)
+        self.assertEqual(schedule.parse("2h"), 7200)
+        for setting in ("", "0m", "-1h", "1.5h", "1h30m", "9" * 5000 + "h"):
+            with self.subTest(setting=setting[:20]), self.assertRaises(InputError):
+                automatic.configure_schedule("office", setting)
+        self.assertEqual(schedule.interval("office"), 0)
+
+    def test_schedule_changes_anchor_only_when_either_deadline_has_passed(self):
+        self.connect_for_schedule(self.profile)
+        self.clock.return_value = 600
+        automatic.configure_schedule("office", "30m")
+        self.assertEqual(automatic._state("office").scheduled_since, 100)
+        self.clock.return_value = 1800
+        automatic.tick("office")
+        self.reconnect.assert_not_called()
+        automatic.configure_schedule("office", "1h")
+        self.assertEqual(automatic._state("office").scheduled_since, 100)
+        self.clock.return_value = 4000
+        automatic.configure_schedule("office", "6h")
+        self.assertEqual(automatic._state("office").scheduled_since, 4000)
+        self.clock.return_value = 4480
+        automatic.configure_schedule("office", "7m")
+        self.assertEqual(automatic._state("office").scheduled_since, 4480)
+        self.clock.return_value = 4900
+        automatic.configure_schedule("office", "off")
+        automatic.tick("office")
+        self.reconnect.assert_not_called()
+
+    def test_due_profiles_restart_once_and_leave_an_off_neighbor_healthy(self):
+        names = ["office", "lab", "neighbor"]
+        for index, name in enumerate(names):
+            profile = (
+                self.profile
+                if index == 0
+                else self.store.add(name, wireguard_fixture(), "", str(1080 + index))
+            )
+            self.connect_for_schedule(profile)
+            if name != "neighbor":
+                automatic.configure_schedule(name, "30m")
+
+        self.clock.return_value = 10_000
+        for name in names * 2:
+            automatic.tick(name)
+        self.assertEqual([call.args[0].name for call in self.reconnect.call_args_list], names[:2])
+        for name in names[:2]:
+            status = automatic.schedule_status(name)["scheduled_reconnect"]
+            self.assertEqual(status["status"], "scheduled")
+            self.assertEqual(status["before_ip"], "1.1.1.1")
+            self.assertEqual(status["after_ip"], "1.1.1.1")
+            self.assertIsNotNone(status["next_at"])
+            self.assertEqual(automatic._state(name).scheduled_since, 10_000)
+        self.assertEqual(automatic._state("neighbor"), automatic.Retry("profile", connected_at=100))
+
+    def test_offline_and_reboot_wait_for_connection_without_changing_autostart(self):
+        name = "office"
+        automatic.configure_schedule(name, "30m")
+        self.clock.return_value = 5000
+        automatic.tick(name)
+        self.reconnect.assert_not_called()
+        self.connect_for_schedule(self.profile)
+        automatic.pause(name)
+        connections._wanted_file(name).unlink()
+        self.clock.return_value = 10_000
+        automatic.tick(name)
+        automatic.restore_intent(name, None)
+        self.clock.return_value = 10
+        automatic.tick(name)
+        self.reconnect.assert_not_called()
+        setting = automatic.schedule_status(name)["scheduled_reconnect"]
+        self.assertEqual(setting["interval_seconds"], 1800)
+        self.assertEqual(setting["status"], "paused")
+        self.assertIsNone(automatic._setting(name))
+        self.connect_for_schedule(self.profile)
+        self.clock.return_value = 1809
+        automatic.tick(name)
+        self.reconnect.assert_not_called()
+        self.clock.return_value = 1810
+        automatic.tick(name)
+        self.reconnect.assert_called_once()
+
+    def test_scheduled_failure_uses_9a_then_rearms_with_verified_new_ip(self):
+        self.connect_for_schedule(self.profile)
+        automatic.configure_schedule("office", "30m")
+        self.clock.return_value = 1900
+        self.reconnect.side_effect = [VpnError("restart failed"), self.online]
+        self.verify.side_effect = [("1.1.1.1", None), ("8.8.8.8", None)]
+        automatic.tick("office")
+        state = automatic._state("office")
+        self.assertTrue(state.scheduled_pending)
+        self.assertEqual((state.attempts, state.due, state.reason), (0, 1920, Issue.START))
+        setting = automatic.schedule_status("office")["scheduled_reconnect"]
+        self.assertEqual(setting["status"], "recovering")
+        self.assertIsNone(setting["next_at"])
+        self.observe.return_value = self.offline
+        self.clock.return_value = 1919
+        automatic.tick("office")
+        self.reconnect.assert_called_once()
+        self.clock.return_value = 1920
+        automatic.tick("office")
+        self.assertEqual(self.reconnect.call_count, 2)
+        self.assertTrue(self.reconnect.call_args.kwargs["rotate_endpoint"])
+        self.assertEqual(automatic._state("office").scheduled_since, 1920)
+        setting = automatic.schedule_status("office")["scheduled_reconnect"]
+        self.assertEqual((setting["before_ip"], setting["after_ip"]), ("1.1.1.1", "8.8.8.8"))
+
+    def test_due_schedule_defers_while_busy_or_recovering(self):
+        self.connect_for_schedule(self.profile)
+        automatic.configure_schedule("office", "30m")
+        self.clock.return_value = 1900
+        state = automatic._state("office")
+        self.reconnect.side_effect = BusyError("Busy")
+        with self.assertRaises(BusyError):
+            automatic.tick("office")
+        self.assertEqual(automatic._state("office"), state)
+        automatic._save("office", replace(state, due=1920, reason=Issue.LINK))
+        self.observe.return_value = self.offline
+        automatic.tick("office")
+        self.reconnect.assert_called_once()
+        self.observe.return_value = self.online
+        automatic.tick("office")
+        self.reconnect.assert_called_once()
+        self.assertEqual(automatic._state("office").scheduled_since, 1900)
 
     def test_main_boot_intent_never_starts_the_isolated_profile(self):
         automatic.configure(self.profile, "on", "main")
@@ -371,8 +517,12 @@ class ProfileRecoveryTests(unittest.TestCase):
         self.assertEqual(observed.address, self.dns.return_value)
         self.assertTrue(proxy.requested("office"))
         with patch.object(automatic.probes, "public_ip", return_value="1.1.1.1") as probe:
-            self.assertIsNone(automatic._verify_profile_ip(self.profile, observed.address))
-            self.assertIsNone(automatic._verify_profile_ip(self.profile, observed.address))
+            self.assertEqual(
+                automatic._verify_profile_ip(self.profile, observed.address), ("1.1.1.1", None)
+            )
+            self.assertEqual(
+                automatic._verify_profile_ip(self.profile, observed.address), ("1.1.1.1", None)
+            )
             self.assertEqual(probe.call_count, 4)
             self.assertEqual(probe.call_args.kwargs, {"port": 1080})
 

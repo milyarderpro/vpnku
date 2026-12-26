@@ -45,6 +45,7 @@ CHANGE_ACTIONS = {
     "proxy-start",
     "proxy-stop",
     "autostart",
+    "schedule",
     "kill-switch",
 } | PROFILE_CHANGES
 
@@ -87,7 +88,7 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
         options.label = command[3]
     else:
         options = parse_arguments(command)
-    shared = {"info", "logs", "up", "down", "restart", "autostart"}
+    shared = {"info", "logs", "up", "down", "restart", "autostart", "schedule"}
     if (
         role == "access"
         and options.command == "public-access"
@@ -384,6 +385,11 @@ def _change(
             if options.setting == "on" and profile.replacement_pending:
                 raise BusyError("Finish profile recovery before enabling autostart.")
             return automatic.configure(profile, options.setting, "main" if is_main else "profile")
+    if action == "schedule":
+        if options.setting == "status":
+            return automatic.schedule_status(profile.name)
+        with recovery.main_operation():
+            return automatic.configure_schedule(profile.name, options.setting)
     if is_main:
         if action in {"up", "down", "restart"}:
             return main_vpn.profile_action(action, profile)
@@ -402,14 +408,17 @@ def _change(
     if action == "label":
         return store.relabel(profile.name, options.label).public()
     if action == "replace":
-        return connections.replace_config(store, profile, data, _verify_replacement).public()
+        updated = connections.replace_config(store, profile, data, _verify_replacement)
+        if connections.requested(profile.name):
+            automatic.record_connection(profile.name)
+        return updated.public()
     if action in PROFILE_CHANGES:
         location = action == "change-location"
         operation = recovery.preview_guard() if options.dry_run else recovery.main_operation()
         with operation as pending:
             if pending:
                 raise BusyError("Recovery pending. Confirm or roll back the transaction first.")
-            return profile_changes.change(
+            report = profile_changes.change(
                 store,
                 profile,
                 _verify_replacement,
@@ -421,10 +430,14 @@ def _change(
                 confirmation=options.confirm,
                 main=main_vpn.require(main.token) if is_main else None,
             )
+            if not options.dry_run and report["reconnect"] and not is_main:
+                automatic.record_connection(profile.name)
+            return report
     if action == "delete":
         automatic.pause(profile.name)
         connections.stop(profile.name)
         automatic.configure(profile, "off", "")
+        automatic.configure_schedule(profile.name, "off")
         store.delete(profile)
         return {"profile": profile.name, "message": "Profil dihapus."}
     if action == "proxy-add":
@@ -445,7 +458,10 @@ def _change(
         proxy.start(profile)
     elif action == "proxy-stop":
         proxy.stop(profile.name)
-    return _measure_profile_change(profile, role)
+    report = _measure_profile_change(profile, role)
+    if action in {"up", "restart"} and report.get("dns_check") == "passed":
+        automatic.record_connection(profile.name)
+    return report
 
 
 def _recovery_action(options: argparse.Namespace) -> dict[str, Any]:
@@ -481,7 +497,9 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
     )
     with config.change_lock(
         config.LOCK_FILE,
-        shared=preview or action in READ_ACTIONS,
+        shared=preview
+        or action in READ_ACTIONS
+        or (action == "schedule" and options.setting == "status"),
         create=not preview,
         wait_seconds=3 if wait else 0,
     ):

@@ -25,6 +25,7 @@ from vpn_manager.menu_profile import (
     edit_label,
     profile_actions,
     proxy_settings,
+    reconnect_schedule,
     replacement,
 )
 from vpn_manager.menu_terminal import Terminal, report_error
@@ -172,7 +173,7 @@ class Menu:
 
     def _change_profile(self, row: Report, details: Report, *arguments: str) -> Report:
         action = arguments[2] if arguments[0] == "menu-data" else arguments[0]
-        metadata_only = action in {"label", "autostart"}
+        metadata_only = action in {"label", "autostart", "schedule"}
         try:
             result = self.request(*arguments)
         except VpnError:
@@ -456,6 +457,7 @@ class Menu:
             if row.get("replacement_pending"):
                 extra.append(Text("Configuration recovery pending.", style="yellow"))
         if not row.get("replacement_pending"):
+            actions.append(("schedule", "Reconnect"))
             options = [] if main else autostart_options(config)
             if len(options) == 1:
                 setting, description = options[0]
@@ -508,6 +510,8 @@ class Menu:
         elif action in {"autostart", "autostart-on", "autostart-off"}:
             _, _, setting = action.partition("-")
             return autostart(self.ui, change, name, role, config, setting or None)
+        elif action == "schedule":
+            return reconnect_schedule(self.ui, self.request, change, name, role)
         elif action in {"proxy-start", "proxy-stop"}:
             return change_proxy(self.ui, change, name, action.removeprefix("proxy-"))
         elif action == "proxy":

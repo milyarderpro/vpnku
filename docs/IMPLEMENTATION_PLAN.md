@@ -49,10 +49,11 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 
 ### 9C · Scheduled Reconnect
 
-- [ ] Tambahkan jadwal per profil utama maupun tambahan melalui CLI dan Gum. Simpan Off sebagai bawaan. Pilihan 30 menit, 1, 3, 6, 12, 24 jam atau durasi khusus positif dalam menit atau jam. Simpan interval setelah reboot tanpa mengubah autostart.
-- [ ] Pakai timer per profil dan jalur Restart yang sudah ada. Hitung dari koneksi terakhir yang berhasil. Jangan mengejar jadwal terlewat atau memulai dua aksi bersamaan. Jika interval diubah ketika tenggat sudah lewat, mulai interval baru dari waktu simpan. Saat offline, tunggu Connect. Disconnect menghentikan jadwal sampai tersambung lagi. Hormati proxy yang dimatikan manual.
-- [ ] Tunda saat transaksi aktif, profil sibuk atau sedang dipulihkan. Kegagalan terjadwal masuk pemulihan 9A, tanpa pengulangan ganda. VPN utama memakai perlindungan pergantian 9B. Tampilkan interval, waktu berikutnya dan IP terverifikasi sebelum serta sesudah bila tersedia. IP sama tetap sah.
-- [ ] Uji dengan jam simulasi dan Gum/PTY. Cakup Off, interval khusus dan tidak valid, perubahan interval, Disconnect, reboot, dua jadwal bersamaan, IP sama atau berubah, percobaan gagal lalu pulih dan profil tetangga yang tetap sehat. Review 9C sebelum penutupan.
+- [x] Tambahkan jadwal per profil utama maupun tambahan melalui CLI dan Gum. Simpan Off sebagai bawaan. Pilihan 30 menit, 1, 3, 6, 12, 24 jam atau durasi khusus positif dalam menit atau jam. Simpan interval setelah reboot tanpa mengubah autostart.
+- [x] Pakai timer per profil dan jalur Restart yang sudah ada. Hitung dari koneksi terakhir yang berhasil. Jangan mengejar jadwal terlewat atau memulai dua aksi bersamaan. Jika interval diubah ketika tenggat sudah lewat, mulai interval baru dari waktu simpan. Saat offline, tunggu Connect. Disconnect menghentikan jadwal sampai tersambung lagi. Hormati proxy yang dimatikan manual.
+- [x] Tunda saat transaksi aktif, profil sibuk atau sedang dipulihkan. Kegagalan terjadwal masuk pemulihan 9A, tanpa pengulangan ganda. VPN utama memakai perlindungan pergantian 9B. Tampilkan interval, waktu berikutnya dan IP terverifikasi sebelum serta sesudah bila tersedia. IP sama tetap sah.
+- [x] Uji dengan jam simulasi dan Gum/PTY. Cakup Off, interval khusus dan tidak valid, perubahan interval, Disconnect, reboot, dua jadwal bersamaan, IP sama atau berubah, percobaan gagal lalu pulih dan profil tetangga yang tetap sehat. [Bukti pengujian 9C](TESTING.md#tahap-9c--scheduled-reconnect)
+- [ ] Review 9C sebelum penutupan Tahap 9.
 
 ### Penutupan Tahap 9
 
