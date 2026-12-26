@@ -28,6 +28,16 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 - **Aktivasi** terpisah dari instalasi. Pemilik memilih profil khusus tanpa port proxy. Selama menunggu konfirmasi, timer memulihkan kondisi sebelumnya jika waktu habis. Beri tahu pemilik bila kondisi sebelumnya memakai IP asli.
 - **Setelah konfirmasi**, putus biasa tetap memblokir trafik umum. Untuk kembali ke internet bawaan, pemilik harus memilih secara eksplisit untuk melepas perlindungan setelah melihat peringatan IP asli. Harus bisa dilakukan dari terminal lokal tanpa internet. Pertahankan proxy dan aturan pihak lain.
 
+## F12 · Pemulihan otomatis v1.1.2
+
+**Target, belum terpasang.** Selama pemilik masih meminta koneksi, gangguan sementara tidak boleh membuat profil berhenti mencoba selamanya. Berlaku untuk profil yang dinyalakan manual maupun lewat autostart. Autostart hanya menentukan perilaku setelah boot.
+
+- Gunakan jeda 20, 40, 80, 120 detik, lalu 5 menit berulang. Ini waktu tunggu minimum sampai pemeriksaan berikutnya. Pertahankan percobaan awal segera saat boot dan saat link utama hilang. Kembali ke pemantauan biasa setelah sehat.
+- Jika hanya SOCKS5 yang gagal, pulihkan layanan proxy profil itu tanpa memutus tunnel sehat. Jangan menyalakan proxy yang sengaja dihentikan. Jangan beralih ke IP host saat VPN profil gagal.
+- Untuk profil tambahan, coba alamat lain yang valid dari nama server yang sama bila tersedia. Pertahankan negara, konfigurasi, peer, key dan port lokal. VPN utama tetap memakai endpoint numerik tervalidasi dan perlindungan yang sudah ada. Jangan melepas kill switch untuk mencari alamat.
+- Disconnect manual membatalkan pemulihan profil. Saat konflik key, perubahan konfigurasi tertunda atau konfigurasi tidak valid, hentikan tindakan yang akan gagal sampai penyebabnya hilang atau pemilik memperbaikinya. Tampilkan alasan singkat. Jangan memutus profil lain.
+- IP publik setelah pulih boleh sama atau berbeda. Tidak ada kewajiban mendapat IP baru. Reconnect terjadwal saat sehat merupakan pekerjaan terpisah.
+
 ## Kriteria penerimaan
 
 ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
@@ -41,7 +51,7 @@ ID dipertahankan agar hasil audit lama tetap bisa ditelusuri.
 | F08 | Izinkan IP atau subnet tertentu. [Exclude App](EXCLUDE_APP.md) menargetkan semua aplikasi terinstal tanpa daftar nama dalam kode. Pilihan bertahan setelah restart. Buka aplikasi seperti biasa di XFCE dengan profil, data dan sesi login asli. Dukung beberapa aplikasi sekaligus dan pencabutan per aplikasi. Pertahankan mode sekali jalan terpisah. Peringatkan penggunaan IP asli. Tolak rute seluruh internet, konflik jalur terlindungi dan penggunaan ulang proses yang salah. Pencabutan juga berlaku pada sesi lama. |
 | F09–F10 | SSH dan Remmina ke XRDP sama-sama memakai IP Tailscale. Pertahankan kedua jalur saat VPN aktif, terputus dan tersambung ulang. Verifikasi login baru lewat Tailscale pada setiap kondisi dan setelah boot. Jangan membuka port admin baru. Sebelum perubahan berisiko, simpan kondisi terakhir yang baik dan pasang timer pemulihan independen. Tanpa konfirmasi, pulihkan walau terminal tutup atau mesin reboot. Pemulihan eksplisit dapat mengembalikan IP asli. |
 | F11 | Periksa DNS dan IP saat tersambung, tersambung ulang atau diminta. IP boleh berubah. Cocokkan IP tunnel dan proxy. Jika IP aktif belum diketahui atau sama, syarat IP unik gagal. |
-| F12 | Autostart hanya untuk profil pilihan. Coba sambung ulang setelah gangguan dengan jeda terbatas. Putus manual tidak memicu sambung ulang. Perlindungan utama tetap aktif terlepas dari autostart. |
+| F12 | Autostart hanya untuk profil pilihan. Ikuti [pemulihan otomatis](#f12--pemulihan-otomatis-v112) untuk gangguan sementara. Putus manual tidak memicu sambung ulang. Perlindungan utama tetap aktif terlepas dari autostart. |
 | F13–F14 | CLI ringkas berbahasa Inggris, detail opsional, log tersaring. Pertahankan JSON versi 1, satu objek tanpa dialog, kode keluar 0–4. Agen hanya boleh memakai hak yang diberikan. |
 | F15 | Instalasi dan pencopotan hanya menyentuh komponen milik proyek. Pertahankan data pengguna secara bawaan. Jelaskan dampak pencopotan terhadap perlindungan. |
 

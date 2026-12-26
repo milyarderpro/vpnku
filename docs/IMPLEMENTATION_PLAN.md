@@ -4,6 +4,33 @@
 
 **Dasar pengembangan** · Tag [v1.0.0](https://github.com/milyarderpro/vpnku/tree/v1.0.0) berada di `00e516c`. Pemilik melaporkan update VPS berhasil. Gunakan satu PR per tahap dan bukti yang masih berlaku. Jangan mengulang CI tanpa perubahan terkait.
 
+## v1.1.2 · Pemulihan koneksi tanpa pengawasan
+
+**Tahap aktif · rencana saja.** [PRD F12](PRD.md#f12--pemulihan-otomatis-v112) · [Konteks insiden](../HANDOVER.md#insiden-reconnect). Satu branch `codex/reconnect-recovery` dari main dan satu PR untuk rencana, implementasi serta revisi. Dahulukan perbaikan ini sebelum [v1.2.0](https://github.com/milyarderpro/vpnku/pull/31).
+
+### 1. Reproduksi dan jadwal pemulihan
+
+- [ ] Di `tests/unit/test_automatic.py`, buktikan dengan jam simulasi bahwa setelah empat kegagalan v1.1.1 tetap memantau tanpa mencoba lagi. Reproduksi terpisah untuk stop timeout dan unit Failed. Jangan menyimpulkan penyebab insiden dari jam log tanpa tanggal.
+- [ ] Di `services/automatic.py`, gunakan timer systemd per profil yang ada. Percobaan 1–4 menunggu 20, 40, 80, 120 detik. Percobaan ke-5 dan berikutnya menunggu 300 detik per percobaan selama gangguan sementara. Tidak ada proses baru, sleep panjang atau kunci transaksi yang ditahan selama menunggu. Hormati jadwal awal boot dan VPN utama sesuai PRD.
+- [ ] Pulihkan juga profil yang sudah berstatus `exhausted` sebelum upgrade jika masih diminta aktif. Hindari percobaan serentak berulang saat banyak profil gagal. Saat sehat, kosongkan hitungan dan jadwal. Periksa ulang permintaan, peran, key dan transaksi sebelum menulis. Operasi sibuk tidak menghabiskan percobaan. `vpn down` menang atas jadwal lama, termasuk saat waktunya bersamaan.
+
+### 2. Pulihkan hanya bagian yang gagal
+
+- [ ] Bedakan masalah tunnel, jalur terlindungi, DNS dan SOCKS5. Konfirmasi ulang gangguan sebelum memutus koneksi. Jika tunnel sehat dan proxy diminta, perbaiki proxy saja. Hormati `vpn proxy stop`. Tangani unit Failed tanpa mengabaikan timeout atau menyalakan proses kedua sebelum proses lama dipastikan berhenti. Jangan reset layanan seluruh mesin.
+- [ ] Untuk kegagalan tunnel profil tambahan, gunakan ulang `services/connections.py` dan `linux/wireguard.py`. Saat mencoba kembali, baca DNS endpoint melalui jalur yang diizinkan. Prioritaskan alamat valid lain jika alamat sebelumnya gagal, satu alamat per percobaan. Jangan selalu memilih alamat pertama saat urutan DNS berubah. Jika DNS gagal, gunakan cache yang sesuai konfigurasi saja. Untuk IP tetap atau satu alamat, coba lagi sesuai jeda. Jangan mengubah file sumber, pindah negara atau mengganti key.
+- [ ] VPN utama memakai jalur reconnect yang ada dengan endpoint tersimpan. Pertahankan guard, SSH, Tailscale, Exclude dan Public Access. Jangan mulai transaksi aktivasi baru. Jangan ganggu profil lain atau menyambungkan dua profil dengan key yang sama.
+- [ ] Pastikan tunnel, DNS dan proxy yang diminta sudah sehat sebelum menyatakan pulih. Verifikasi IP sesuai F11 setelah penyambungan, tanpa menambah pemeriksaan IP publik setiap putaran atau memutus tunnel sehat hanya karena layanan cek IP gagal. Tampilkan alasan dan waktu coba berikutnya di status reconnect serta log singkat bertanggal untuk kegagalan. Jaga JSON v1, kode keluar dan kerahasiaan key.
+
+### 3. Bukti selesai dan rilis
+
+- [ ] Unit dengan waktu simulasi. Buktikan pulih setelah lebih dari empat kegagalan, jeda 300 detik berulang, penghentian manual, konflik key, layanan gagal berhenti, pergantian alamat DNS, IP tetap serta IP publik yang tidak berubah. Uji beberapa profil gagal bersamaan dengan satu profil sehat.
+- [ ] GitHub Actions Ubuntu terisolasi. Buktikan proxy gagal bisa pulih tanpa restart tunnel sehat, endpoint pertama gagal lalu alamat kedua berhasil, dan profil sebelah tetap bisa mengirim trafik. Saat gagal tidak ada akses lewat IP host. Periksa kondisi VPN utama terputus dan pulih tanpa melepas guard. Gunakan VM boot hanya jika perubahan memengaruhi bukti boot.
+- [ ] Jalankan tes terarah, suite unit sekali di akhir, Ruff lint dan format, cek diff. Perbarui panduan serta bukti CI sesuai SHA. Review sebelum merge. Verifikasi paket dan upgrade dari v1.1.1 sebelum publikasi. Merge, rilis dan deployment memerlukan izin terpisah. Tidak ada uji gangguan di PC atau VPS pengguna, tidak ada uji 1Browser oleh AI.
+
+### Lanjutan v1.2.0 · Reconnect terjadwal
+
+Di luar patch ini. Jadwal per profil, bawaan Off, pilihan 1 jam, 6 jam atau interval sendiri. Hitung dari koneksi terakhir yang berhasil. Saat Disconnect manual, jeda sampai diaktifkan kembali. Jika sedang memulihkan gangguan, jangan memicu dua reconnect. Jelaskan sesi aktif bisa terputus. Tampilkan IP sebelum dan sesudah bila tersedia. IP sama tetap sah. Pertahankan [rencana kontrol utama](https://github.com/milyarderpro/vpnku/pull/31).
+
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
 [F13–F14](PRD.md#f13f14--menu-gum-opsional) · [Panduan](QUICK_START.md#menu-interaktif) · [Bukti pengujian](TESTING.md#gum-pada-instalasi-dan-pembaruan-v111)

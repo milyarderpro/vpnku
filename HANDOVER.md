@@ -2,12 +2,15 @@
 
 Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · Codex lokal
+## Mulai di sini · v1.1.2
 
-- Codex lokal sudah mengambil alih sebagai Technical Lead dan Project Manager. Pemilik menyetujui merge [PR #30](https://github.com/milyarderpro/vpnku/pull/30) ke `main`. Ruff dan verifikasi unduhan publik lulus di `e59d0bf`. Catatan ini disertakan dalam PR yang sama. Setelah merge, gunakan `main` sebagai acuan.
-- **Pemilik mengonfirmasi update v1.1.1 berhasil.** Perangkat yang diperbarui belum dirinci. Jangan mengasumsikan PC dan VPS keduanya sudah diperbarui. Tidak perlu mengulang instalasi, audit atau pengujian yang sudah valid.
-- [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) sudah terbit sebagai Latest dengan persetujuan pemilik. PR #28 dan #29 masuk main di `18c4d83` dan `1dc28c4`. Tag menunjuk ke `1dc28c4`. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) dan [verifikasi unduhan tanpa login](https://github.com/milyarderpro/vpnku/actions/runs/51785142253) lulus. Skrip Pages sesuai tag dan kedua aset cocok dengan digest.
-- **Langkah berikutnya** · Tidak ada implementasi tertunda di Cloud. Setelah PR #30 masuk main, pekerjaan pascarilis v1.1.1 selesai. Pertahankan versi stabil dan tunggu arahan pemilik. Perbarui file ini, commit dan push setiap progres penting dan sebelum token menipis. Jangan mengubah perangkat atau menjalankan 1Browser.
+- Codex lokal memegang peran Technical Lead dan Project Manager. [PR #30](https://github.com/milyarderpro/vpnku/pull/30) masuk main di `e3a14a8`. [v1.1.1](https://github.com/milyarderpro/vpnku/releases/tag/v1.1.1) tetap rilis stabil. PR #28 dan #29 sudah digabung. [Pages](https://github.com/milyarderpro/vpnku/actions/runs/51778462586) dan [unduhan publik](https://github.com/milyarderpro/vpnku/actions/runs/51785142253) lulus. Pemilik mengonfirmasi update berhasil tanpa merinci perangkat.
+- **Rencana aktif** · [Pemulihan otomatis v1.1.2](docs/IMPLEMENTATION_PLAN.md#v112--pemulihan-koneksi-tanpa-pengawasan) di `codex/reconnect-recovery` dari main. Pemilik menyetujui arah pemulihan dan meminta plan. Belum ada implementasi atau deployment. Implementer terpisah melanjutkan di PR yang sama setelah arahan pemilik.
+- [PR #31](https://github.com/milyarderpro/vpnku/pull/31) tetap untuk v1.2.0. Pertahankan rencana Disconnect manual kembali ke IP asli, Kill Switch opsional, ganti lokasi dan key utama. Reconnect terjadwal saat sehat terpisah dari pemulihan. Setelah patch masuk main, sinkronkan #31 dengan main dan pertahankan kedua keputusan F12 serta catatan terbaru saat menyatukan dokumen.
+
+## Insiden reconnect
+
+Pada 26 Desember 2026 pemilik melaporkan lima profil tambahan Blocked dengan link down, proxy Failed dan reconnect exhausted. Satu profil lain tetap sehat. Satu koneksi manual terverifikasi DNS OK dan pemilik melaporkan koneksi kembali online. Penyebab awal belum terbukti. Log timeout tanpa tanggal belum bisa dikaitkan dengan boot terakhir. Yang sudah dipastikan dari kode adalah batas empat percobaan dan pemilihan alamat DNS pertama. Jangan mengulang gangguan pada perangkat pemilik.
 
 ## PC lokal · Simple Installer
 
