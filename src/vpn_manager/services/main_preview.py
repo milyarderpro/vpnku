@@ -157,8 +157,11 @@ def prepare_guard(profile: Profile, host: Host) -> main_guard.Guard:
     return public_admin.with_mode(guard, mode)
 
 
-def public_access_warning(mode: str) -> str:
-    warning = recovery.EMERGENCY_WARNING
+def activation_warning(mode: str) -> str:
+    warning = (
+        "Kill Switch is Off on first activation. If the main VPN fails, internet traffic "
+        f"can use your original public IP. {recovery.EMERGENCY_WARNING}"
+    )
     if mode == "automatic":
         warning += " " + public_admin.AUTOMATIC_WARNING + " " + public_admin.WARNING
     return warning
@@ -167,20 +170,25 @@ def public_access_warning(mode: str) -> str:
 def _impact(
     profile: Profile, checks: dict[str, str], links: dict[str, str] | None, proxy_count: int
 ) -> dict[str, str]:
+    traffic = "Main tunnel, default network if the tunnel fails"
     bridge = "No host bridges detected"
     if links is None:
         bridge = "Bridge state unknown"
     elif "bridge" in links.values():
-        bridge = "Main tunnel, blocked if down"
+        bridge = traffic
     proxy = (
         f"Keep {proxy_count} SOCKS5 profile(s) isolated"
         if proxy_count
         else "No SOCKS5 profiles configured"
     )
     return {
-        "host": "Main tunnel, blocked if down",
+        "host": traffic,
         "dns": "Use profile DNS through tunnel",
-        "ipv6": "Use tunnel IPv6" if profile.wireguard.has_ipv6 else "Block internet IPv6",
+        "ipv6": (
+            "Use tunnel IPv6"
+            if profile.wireguard.has_ipv6
+            else "Block internet IPv6 while connected"
+        ),
         "docker_bridge": bridge,
         "ssh": {
             "unknown": "Access state unknown",
@@ -235,7 +243,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
                 reasons.append({"check": check, "state": "blocked", "message": str(error)})
             else:
                 checks[check] = "ready"
-    warning = public_access_warning(public_mode)
+    warning = activation_warning(public_mode)
     endpoint = profile.wireguard.endpoint_host
     if checks["endpoint"] == "hostname":
         endpoint = None
@@ -256,6 +264,7 @@ def preview(name: str, store: ProfileStore) -> tuple[dict[str, Any], int]:
             profile, host.checks, host.links, sum(item.port is not None for item in profiles)
         ),
         "checks": checks,
+        "kill_switch": "on" if main_vpn.INITIAL_KILL_SWITCH else "off",
         "public_access": public_mode,
         "warning": warning,
         "reasons": reasons,

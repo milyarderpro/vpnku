@@ -8,10 +8,10 @@ Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih 
 
 ## Beranda
 
-Contoh berikut diambil dari Gum v0.17.0 pada pseudo-terminal Cloud dengan data VPN simulasi.
+Contoh tampilan VPN Manager v1.3.0 di Gum v0.17.0 dengan data VPN simulasi.
 
 ```text
-VPN MANAGER v1.2.0   ·   Full check 17:41
+VPN MANAGER v1.3.0   ·   Full check 17:41
 Main VPN  Online        Protection  Active
 Main IP   203.0.113.21  DNS         OK
 Profiles  2/3 online    SOCKS5      1 active
@@ -267,6 +267,14 @@ Status **Enabled** dan **Disabled** menunjukkan aturan tersimpan. Gunakan [batas
 
 Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save** dan **Restore** memakai tenggat aktual. Periksa koneksi yang terdampak sebelum Save. Pilih Restore untuk mengembalikan aturan sebelumnya. Esc atau terminal terputus membiarkan timer pemulihan berjalan. Menu meneruskan ID transaksi secara otomatis. [Panduan pemeriksaan Direct](QUICK_START.md#7-direct-di-vm-uji)
 
+<a id="auto-resolve-duplicate-ip--rencana"></a>
+
+## Auto Resolve Duplicate IP
+
+Pada profil tambahan, buka **Reconnect** → **Auto Resolve Duplicate IP** → **On** atau **Off**. Bawaan **Off**. Layar konfirmasi **Turn On** menjelaskan bahwa sesi aktif profil ini bisa terputus hingga tiga kali per konflik.
+
+Halaman **Reconnect** menampilkan hasil, nama profil yang berbagi IP dan hitungan percobaan. Contoh saat batas tercapai adalah `Duplicate with vpn05 · 3/3 · Online`. Gunakan **Off** atau **Disconnect** untuk membatalkan percobaan berikutnya. **Diagnostics** hanya membaca kondisi koneksi. [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
+
 ## Reconnect v1.2.0
 
 Pada halaman profil biasa atau **Main VPN**, lihat baris **Reconnect**. Saat pemulihan berjalan, halaman itu menampilkan jumlah percobaan, waktu lokal untuk **Next retry**, dan alasan terakhir. Informasi yang sama tersedia melalui `vpn autostart PROFIL status`. Log biasa dan log di menu memakai tanggal dan jam lokal.
@@ -341,7 +349,7 @@ Reconnect      Monitoring
 
 Saat VPN utama turun, pilih **Connect** untuk memakai lokasi terakhir atau **Disconnect · use original IP** untuk membatalkan pemulihan dan kembali ke jaringan bawaan. Kill Switch tetap tersimpan untuk gangguan berikutnya. Ubah ke **Off** hanya setelah membaca dampak penggunaan IP asli. Penggantian lokasi dan key memakai pratinjau yang sama dengan profil tambahan. Log menampilkan kejadian tersaring dari unit boot, LAN dan reconnect.
 
-Jika VPN utama belum disetel, **Preview Main VPN** tersedia untuk profil yang memenuhi syarat. Gunakan CLI untuk aktivasi awal, pelepasan konfigurasi utama dan pemulihan darurat. [Panduan CLI](QUICK_START.md#kendali-vpn-utama)
+Jika VPN utama belum disetel, **Preview Main VPN** menampilkan **Kill Switch Off** dan peringatan bahwa trafik dapat memakai IP publik asli saat VPN utama mengalami gangguan. Ini bawaan aktivasi pertama mulai v1.3.0. Upgrade mempertahankan pilihan tersimpan dan memakai **On** untuk konfigurasi lama tanpa nilai Kill Switch. Gunakan CLI untuk aktivasi awal, pelepasan konfigurasi utama dan pemulihan darurat. [Panduan CLI](QUICK_START.md#kendali-vpn-utama)
 
 ### Public Access
 

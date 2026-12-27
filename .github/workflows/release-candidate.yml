@@ -12,8 +12,8 @@ jobs:
   package:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'codex/fix-v121' &&
-      github.event.pull_request.number == 34
+      github.head_ref == 'codex/kill-switch-default' &&
+      github.event.pull_request.number == 36
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -28,7 +28,7 @@ jobs:
           echo "FIXTURE=$FIXTURE" >> "$GITHUB_ENV"
           mkdir -p "$FIXTURE"
           git rev-parse HEAD
-          git archive --format=zip -o "$FIXTURE/vpn-manager.zip" HEAD docs/install.sh scripts src systemd
+          TZ=UTC git archive --format=zip -o "$FIXTURE/vpn-manager.zip" HEAD docs/install.sh scripts src systemd
           python3 tests/integration/check_release_package.py "$FIXTURE/vpn-manager.zip"
           cd "$FIXTURE"
           sha256sum vpn-manager.zip | tee vpn-manager.zip.sha256
@@ -36,7 +36,7 @@ jobs:
       - name: Store the package shared by both installation checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: vpn-manager-v1.2.1-candidate
+          name: vpn-manager-v1.3.0-candidate
           path: |
             ${{ env.FIXTURE }}/vpn-manager.zip
             ${{ env.FIXTURE }}/vpn-manager.zip.sha256
@@ -62,7 +62,7 @@ jobs:
       - name: Fetch the shared candidate
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: vpn-manager-v1.2.1-candidate
+          name: vpn-manager-v1.3.0-candidate
           path: ${{ env.FIXTURE }}
 
       - name: Verify the candidate digest and prepare its bootstrap
@@ -72,13 +72,13 @@ jobs:
           sha256sum --check vpn-manager.zip.sha256
           cat vpn-manager.zip.sha256
 
-      - name: Download and verify the published v1.2.0 package
+      - name: Download and verify the published v1.2.1 package
         if: matrix.scenario == 'upgrade'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.2.0 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
-          printf '%s  %s\n' aa6206793e388679cbda83c59bc0acd98167aeb29d3483da083488510d3494df \
+          gh release download v1.2.1 --pattern vpn-manager.zip --output "$FIXTURE/legacy.zip"
+          printf '%s  %s\n' 117fc7a542eb60b3b39e90e04c038df06f9db9bb440f2ffb1bc4f4ffcd5a8588 \
             "$FIXTURE/legacy.zip" | sha256sum --check
 
       - name: Download and verify the official Gum fixture
@@ -106,4 +106,4 @@ jobs:
         run: |
           sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT \
             unshare --net --mount --propagation private \
-            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE" v1.2.1
+            bash tests/integration/check-release-install.sh '${{ matrix.scenario }}' "$USER" "$FIXTURE" v1.3.0

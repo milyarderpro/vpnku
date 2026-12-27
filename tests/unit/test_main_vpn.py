@@ -111,7 +111,10 @@ class MainVPNTests(unittest.TestCase):
 
         def firewall(guard, token):
             self.assertTrue(self.state.exists())
-            self.assertEqual(config.read_json(self.state)["token"], token)
+            state = config.read_json(self.state)
+            self.assertEqual(state["token"], token)
+            self.assertIs(state["kill_switch"], False)
+            self.assertFalse(guard.passthrough)
             events.append("firewall")
 
         self.arm.side_effect = arm
@@ -126,6 +129,7 @@ class MainVPNTests(unittest.TestCase):
             "198.51.100.7:51820",
         )
         self.assertEqual(events, ["timer", "firewall", "connect"])
+        self.default.assert_not_called()
 
     def test_failed_apply_restores_owned_network_and_clears_transaction(self):
         self.connect.side_effect = VpnError("link failed")
@@ -242,16 +246,20 @@ class MainVPNTests(unittest.TestCase):
             self.assertTrue(main_vpn.boot())
         self.firewall.assert_called_with(self.guard, token, 12, before_network=True)
 
-    def test_manual_connect_keeps_recovery_armed_when_endpoint_unavailable(self):
+    def test_manual_connect_keeps_recovery_armed_with_either_kill_switch_setting(self):
         token = self.apply()
         recovery.finish(token, confirm=True)
-        main_vpn.profile_action("down", self.profile)
         self.connect.side_effect = VpnError("Endpoint unavailable")
-        result = main_vpn.profile_action("up", self.profile)
-        self.assertIn("Automatic recovery", result["warning"])
-        self.assertTrue(main_vpn.require().desired_up)
-        self.assertFalse(main_vpn.require().guard.passthrough)
-        self.assertEqual(main_vpn.automatic._state("primary").mode, "main")
+        for setting in ("off", "on"):
+            with self.subTest(setting=setting):
+                main_vpn.profile_action("down", self.profile)
+                if setting == "on":
+                    main_vpn.profile_action("kill-switch", self.profile, "on")
+                result = main_vpn.profile_action("up", self.profile)
+                self.assertIn("Automatic recovery", result["warning"])
+                self.assertTrue(main_vpn.require().desired_up)
+                self.assertEqual(main_vpn.require().guard.passthrough, setting == "off")
+                self.assertEqual(automatic._state("primary").mode, "main")
 
     def test_connect_reports_unverified_ip_without_removing_healthy_tunnel(self):
         token = self.apply()
@@ -267,6 +275,7 @@ class MainVPNTests(unittest.TestCase):
         token = self.apply()
         recovery.finish(token, confirm=True)
         main_vpn.profile_action("down", self.profile)
+        main_vpn.profile_action("kill-switch", self.profile, "on")
         with patch.object(main_vpn.automatic, "main_autostart") as armed:
             armed.return_value = False
             self.firewall.reset_mock()

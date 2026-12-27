@@ -8,8 +8,8 @@ from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.menu_keys import add_key, select_key
 from vpn_manager.menu_terminal import Choice, Request, Terminal, one_line
 from vpn_manager.menu_views import fields, state, title
-from vpn_manager.output import Report, _dns, _reasons, schedule_fields
-from vpn_manager.services import schedule
+from vpn_manager.output import Report, _dns, _reasons, duplicate_ip_fields, schedule_fields
+from vpn_manager.services import duplicate_ip, schedule
 
 TRANSITIONAL = {"activating", "deactivating", "reloading", "maintenance"}
 
@@ -154,8 +154,17 @@ def reconnect_schedule(
 ) -> str | None:
     arguments = ("menu-data", role, "schedule", name)
     report = request(*arguments, "status")
-    ui.draw(title(f"RECONNECT · {name}"), fields(schedule_fields(report)))
-    if ui.choose([("set", "Scheduled reconnect"), ("back", "Back")], selected="back") != "set":
+    options = [("set", "Scheduled reconnect")]
+    duplicate = report.get("auto_resolve_duplicate_ip")
+    settings = schedule_fields(report)
+    if role == "profile" and duplicate is not None:
+        options.append(("duplicate-ip", "Auto Resolve Duplicate IP"))
+        settings.update(duplicate_ip_fields(report))
+    ui.draw(title(f"RECONNECT · {name}"), fields(settings))
+    action = ui.choose([*options, ("back", "Back")], selected="back")
+    if action == "duplicate-ip":
+        return _set_duplicate_ip(ui, change, name, report)
+    if action != "set":
         return None
     ui.draw(title("SCHEDULED RECONNECT"))
     setting = ui.choose(
@@ -184,6 +193,27 @@ def reconnect_schedule(
         return None
     change(*arguments, setting)
     return "Schedule saved" if seconds else "Schedule disabled"
+
+
+def _set_duplicate_ip(ui: Terminal, change: Request, name: str, report: Report) -> str | None:
+    label = "Auto Resolve Duplicate IP"
+    ui.draw(title(label.upper()), fields(duplicate_ip_fields(report)))
+    setting = ui.choose([("on", "On"), ("off", "Off"), ("back", "Back")], selected="back")
+    if setting not in {"on", "off"}:
+        return None
+    enable = setting == "on"
+    if enable == report["auto_resolve_duplicate_ip"]["enabled"]:
+        return None
+    args = ("menu-data", "profile", "auto-resolve-duplicate-ip", name, setting)
+    if enable:
+        if not ui.confirm(
+            label.upper(), "Turn On", fields({"Profile": name}), duplicate_ip.WARNING
+        ):
+            return None
+        change(*args, "--apply")
+    else:
+        change(*args)
+    return f"{label} {setting.capitalize()}"
 
 
 def proxy_action(row: Report) -> Choice:

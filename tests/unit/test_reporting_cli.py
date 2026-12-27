@@ -12,7 +12,7 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.linux import main_guard, probes, systemd
-from vpn_manager.services import health
+from vpn_manager.services import connections, duplicate_ip, health
 from vpn_manager.services.profiles import ProfileStore
 
 
@@ -66,6 +66,40 @@ class ReportingCLITests(unittest.TestCase):
         output = json.loads(capture.getvalue())
         self.assertEqual(output["schema_version"], 1)
         return output, code
+
+    def test_duplicate_resolution_cli_opt_in_and_read_only_status(self):
+        self.profile("extra", 1, "8.8.8.8")
+        connections._wanted_file("extra").touch()
+        action = ("auto-resolve-duplicate-ip", "extra")
+        result, code = self.run_cli(*action)
+        self.assertEqual(code, 0)
+        self.assertFalse(result["auto_resolve_duplicate_ip"]["enabled"])
+        self.assertFalse(config.LOCK_FILE.exists())
+        result, code = self.run_cli(*action, "on")
+        self.assertNotEqual(code, 0)
+        self.assertIn("may be interrupted", result["message"])
+        self.assertFalse(duplicate_ip.enabled("extra"))
+        result, code = self.run_cli(*action, "on", "--apply")
+        self.assertEqual(code, 0)
+        self.assertTrue(result["auto_resolve_duplicate_ip"]["pending"])
+        with patch.object(duplicate_ip, "save", side_effect=AssertionError("Read mutated state")):
+            result, code = self.run_cli("status")
+            self.assertEqual(code, 0)
+            self.assertTrue(result["profiles"][0]["auto_resolve_duplicate_ip"]["enabled"])
+            self.assertEqual(self.run_cli("check", "--duplicates")[1], 0)
+            self.assertEqual(self.run_cli(*action)[1], 0)
+        self.assertEqual(self.run_cli(*action, "off")[1], 0)
+        self.assertFalse(duplicate_ip.enabled("extra"))
+        self.assertFalse(duplicate_ip.state("extra").pending)
+
+    def test_duplicate_resolution_cli_rejects_main(self):
+        self.profile("primary", 1, "8.8.8.8")
+        main = SimpleNamespace(profile="primary")
+        with patch.object(admin.main_vpn, "current", return_value=main):
+            result, code = self.run_cli("auto-resolve-duplicate-ip", "primary", "on", "--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("additional profiles", result["message"])
+        self.assertFalse(duplicate_ip.enabled("primary"))
 
     def test_list_uses_main_link_only_in_terminal_output(self):
         self.profile("primary", 1, "8.8.8.8")

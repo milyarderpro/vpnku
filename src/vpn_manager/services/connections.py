@@ -14,7 +14,7 @@ from vpn_manager.errors import (
 )
 from vpn_manager.linux import main_guard, namespace, systemd, wireguard
 from vpn_manager.linux.commands import run
-from vpn_manager.services import proxy
+from vpn_manager.services import duplicate_ip, proxy
 from vpn_manager.services.profiles import (
     PROFILE_NAME,
     RESOURCE_PREFIX,
@@ -339,3 +339,4 @@ def setup_network(profile: Profile) -> None:
             rotate = False
         endpoint = _profile_endpoint(profile, rotate=rotate)
         namespace.create_namespace(resource_name(profile.name), profile.wireguard, endpoint)
+        duplicate_ip.record_start(profile.name)

@@ -2,6 +2,7 @@ import argparse
 
 from vpn_manager.config import PUBLIC_ACCESS_MODES
 from vpn_manager.errors import InputError
+from vpn_manager.services.duplicate_ip import WARNING as DUPLICATE_IP_WARNING
 from vpn_manager.services.schedule import WARNING as SCHEDULE_WARNING
 
 PROFILE_COMMANDS = {
@@ -107,6 +108,17 @@ def parser() -> ArgumentParser:
         metavar="status|off|INTERVAL",
         help="Use minutes (30m) or hours (6h)",
     )
+    duplicate_ip = commands.add_parser(
+        "auto-resolve-duplicate-ip",
+        help="Set or show duplicate IP resolution for an additional profile",
+        epilog=DUPLICATE_IP_WARNING,
+        allow_abbrev=False,
+    )
+    duplicate_ip.add_argument("profile")
+    duplicate_ip.add_argument(
+        "setting", choices=("on", "off", "status"), nargs="?", default="status"
+    )
+    duplicate_ip.add_argument("--apply", action="store_true", help="Accept the warning and turn On")
     kill_switch = commands.add_parser("kill-switch", help="Manage main VPN failure protection")
     kill_switch.add_argument("profile")
     kill_switch.add_argument("setting", choices=("on", "off", "status"))
@@ -238,6 +250,11 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         raise InputError("Use vpn main PROFILE --dry-run or --apply.")
     if options.command == "kill-switch" and options.setting == "off" and not options.allow_direct:
         raise InputError("The original public IP may be used if the VPN fails. Use --allow-direct.")
+    if options.command == "auto-resolve-duplicate-ip":
+        if options.setting == "on" and not options.apply:
+            raise InputError(f"{DUPLICATE_IP_WARNING} Use on --apply to turn it On.")
+        if options.apply and options.setting != "on":
+            raise InputError("Use --apply only when turning Auto Resolve Duplicate IP On.")
     if (
         options.command in PROFILE_CHANGES
         and options.confirm is not None

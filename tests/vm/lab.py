@@ -276,6 +276,7 @@ def expect_refusal(check: str, state: str) -> None:
 def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
+    ssh("vpn kill-switch primary on")
     ssh("vpn autostart lab-a on && vpn up lab-a && vpn up lab-b")
     ssh("vpn autostart primary off")
     setting = json.loads(ssh("vpn schedule primary 6h --json"))["scheduled_reconnect"]
@@ -385,6 +386,7 @@ def scenarios(
     mesh_check(existing=True)
     fresh_login("activation")
     ssh("vpn confirm " + applied["transaction_id"])
+    ssh("vpn kill-switch primary on")
     packets(tap)
     ssh(f"{SCRIPT} firewall-check")
     ssh(f"{SCRIPT} tunnel")

@@ -1,4 +1,6 @@
-# VPN Manager · Rencana implementasi
+# VPN Manager · Arsip implementasi sampai v1.2.1
+
+Pekerjaan baru dikelola melalui [GitHub Issues](https://github.com/milyarderpro/vpnku/issues) dan [Milestones](https://github.com/milyarderpro/vpnku/milestones). Checklist di bawah mencatat riwayat pengembangan.
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 

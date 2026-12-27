@@ -4,6 +4,11 @@
 
 VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
 
+## Yang baru di v1.3.0
+
+- **Auto Resolve Duplicate IP** tersedia di **Reconnect** untuk profil tambahan. Bawaan Off. Saat aktif, fitur bisa merestart profil hingga tiga kali per konflik sambil mempertahankan VPN utama dan koneksi tertua. [Panduan Auto Resolve](docs/QUICK_START.md#auto-resolve-duplicate-ip)
+- **Kill Switch** bawaan Off saat aktivasi pertama VPN utama. Upgrade mempertahankan pilihan On atau Off yang tersimpan. Konfigurasi lama tanpa nilai tetap memakai On. [Catatan v1.3.0](docs/RELEASE_NOTES_V1.3.0.md)
+
 ## Perbaikan v1.2.1
 
 Status setelah Disconnect dan waktu tunggu installer diperbaiki. [Catatan rilis](docs/RELEASE_NOTES_V1.2.1.md)
@@ -43,6 +48,7 @@ vpn status --host-ip
 | Sambungkan atau putuskan proxy | `vpn up vpn01` · `vpn down vpn01` |
 | Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
 | Lihat jadwal reconnect | `vpn schedule vpn01` |
+| Lihat Auto Resolve Duplicate IP | `vpn auto-resolve-duplicate-ip vpn01 status` |
 | Lihat aturan Exclude | `vpn exclude list` |
 | Perbarui ke rilis stabil | `vpn update` |
 | Cek versi aplikasi mulai v1.1.0 | `vpn --version` |
@@ -60,7 +66,7 @@ Untuk versi lama tanpa `vpn update`, jalankan perintah instalasi dari akun pemil
 
 Ikuti [roadmap pemasangan dan verifikasi VPS](docs/ROADMAP_VPS.md) untuk melanjutkan dari langkah terakhir.
 
-Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
+Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Lihat [PRD](docs/PRD.md) untuk keputusan produk, [Issues](https://github.com/milyarderpro/vpnku/issues) untuk pekerjaan aktif, [Milestones](https://github.com/milyarderpro/vpnku/milestones) untuk target rilis dan [arsip implementasi](docs/IMPLEMENTATION_PLAN.md) untuk riwayat.
 
 ## Struktur proyek
 

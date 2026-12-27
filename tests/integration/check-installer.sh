@@ -11,6 +11,9 @@ if [[ $# == 1 && "$1" == daemon-reload ]]; then
     printf '%s\n' "$1" >>/run/systemctl.log
 elif [[ $1 == list-units || $1 == stop || $1 == disable ]]; then
     printf '%s\n' "$*" >>/run/systemctl.log
+elif [[ $1 == start || $1 == enable ]]; then
+    printf '%s\n' "$*" >>/run/systemctl.log
+    exit 1
 elif [[ "$*" == "show --property=RequiredBy,BoundBy,ConsistsOf,PropagatesStopTo --value vpn-manager-recovery-boot.service" ]]; then
     printf "%s\n" "${VPN_TEST_GUARD_DEPENDENTS:-}"
 elif [[ "$*" == "show --property=LoadState,ActiveState,UnitFileState nftables.service" ]]; then
@@ -55,6 +58,7 @@ unshare --user --map-root-user --mount --net --fork --propagation private \
         timeout 10s bash -c "while ip -6 addr show tentative | grep -q tentative; do sleep 0.1; done"
         snapshot > "$2/before"
         SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+        test ! -e /var/lib/vpn-manager/main.json
         app=/usr/local/lib/vpn-manager
         cmp "$1/docs/install.sh" "$app/install.sh"
         cmp "$1/scripts/uninstall.sh" "$app/uninstall.sh"
@@ -145,6 +149,11 @@ PYTHON
         cmp "$1/scripts/vpn-manager-worker" /usr/local/libexec/vpn-manager-worker
         cmp "$1/systemd/$guard" "$units/$guard"
         cmp "$2/main.json" /var/lib/vpn-manager/main.json
+        assert_switch() {
+            SUDO_UID=1000 /usr/local/libexec/vpn-manager-admin kill-switch primary status --json |
+                python3 -c "import json,sys; report=json.load(sys.stdin); assert report[\"schema_version\"] == 1 and report[\"main_vpn\"][\"kill_switch\"] == sys.argv[1]" "$1"
+        }
+        assert_switch on
         test "$(stat -c %a /etc/vpn-manager/profiles/keys)" = 700
         key_files=(/etc/vpn-manager/profiles/keys/*.key)
         test "${#key_files[@]}" -eq 1
@@ -162,6 +171,16 @@ PYTHON
         for manager in NetworkManager.service systemd-networkd.service; do
             test "$units/$manager.requires/$guard" -ef "$units/$guard"
         done
+        for mode in on off; do
+            python3 -c "import json,sys; state=json.load(open(sys.argv[1])); state[\"kill_switch\"]=sys.argv[2] == \"on\"; json.dump(state, sys.stdout)" \
+                "$2/main.json" "$mode" > "$2/main-$mode.json"
+            cp "$2/main-$mode.json" /var/lib/vpn-manager/main.json
+            SUDO_UID=1000 /bin/bash "$1/scripts/install.sh"
+            cmp "$2/main-$mode.json" /var/lib/vpn-manager/main.json
+            assert_switch "$mode"
+            snapshot | cmp "$2/before"
+        done
+        echo "PASS Upgrade preserves saved Kill Switch On and Off and legacy On without rewriting main state."
         snapshot > "$2/after"
 
         cmp "$2/before" "$2/after"

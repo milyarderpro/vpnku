@@ -1,8 +1,20 @@
 # VPNku · Serah terima Technical Lead
 
-Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
+Baca [aturan proyek](AGENTS.md) dan [Issue terakhir](https://github.com/milyarderpro/vpnku/issues/41). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · Rilis stabil v1.2.1
+## Mulai di sini · v1.3.0
+
+- Versi stabil v1.2.1. [Milestone v1.3.0](https://github.com/milyarderpro/vpnku/milestone/1) memakai branch `codex/kill-switch-default` dan [draft PR #36](https://github.com/milyarderpro/vpnku/pull/36).
+- **Review [#37](https://github.com/milyarderpro/vpnku/issues/37) lulus** · `6dd596d` lulus [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52067962485) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/52067962645). Batas 3/3 dan dua sesi tetangga terverifikasi di lab. Saat urutan koneksi belum diketahui setelah upgrade, hasil Unverified mencegah restart sembarang. Bukti lengkap ada di Issue. Belum merge atau deploy.
+- **Review [#38](https://github.com/milyarderpro/vpnku/issues/38) lulus** · `6cb51bc` lulus [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52082192030) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/52082192056). Aktivasi pertama Off. Upgrade mempertahankan On, Off dan On untuk konfigurasi lama tanpa nilai. Bukti lengkap ada di Issue.
+- **Review [#41](https://github.com/milyarderpro/vpnku/issues/41) lulus** · `27ca76a` lulus [CI paket](https://github.com/milyarderpro/vpnku/actions/runs/52088072689), [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52088072568) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/52088072615). Instalasi baru, upgrade resmi v1.2.1 dan reproduksi lokal dari SHA kandidat cocok dengan SHA-256 ZIP `cf216ed8f5c117f3832e8bba140747a93235d23251b38227a51348ce63f4fe4a`.
+- **Berikutnya** · Tunggu izin pemilik untuk merge PR #36 dan publikasi v1.3.0. Gunakan [ZIP dan checksum teruji](https://github.com/milyarderpro/vpnku/actions/runs/52088072689/artifacts/17967377874) dari kandidat, lalu verifikasi unduhan publik dan Pages. [Catatan rilis](docs/RELEASE_NOTES_V1.3.0.md). Belum ada deployment.
+- Verifikasi lokal #41 lulus untuk 347 tes, termasuk Gum di PTY, serta metadata wheel v1.3.0, Ruff dan sintaks Bash dan JavaScript Pages. Perubahan runtime dari `6cb51bc` terbatas pada konstanta versi. Bukti jaringan #37 dan #38 tetap berlaku.
+- Pakai kembali bukti boot untuk pilihan Kill Switch yang sudah tersimpan dari [9B](docs/TESTING.md#tahap-9b--kendali-vpn-utama) dan bukti jadwal saat reboot dari [9C](docs/TESTING.md#tahap-9c--scheduled-reconnect). Jalur boot membaca pilihan tersimpan dengan fallback On untuk berkas lama seperti sebelumnya.
+- Di luar rilis ini ada [#39 timeout SOCKS5](https://github.com/milyarderpro/vpnku/issues/39) dan [#40 vpn logs lambat](https://github.com/milyarderpro/vpnku/issues/40). Keduanya masih perlu diagnosis jika diprioritaskan.
+- Technical Lead lokal mengurus GitHub dan review. Pemilik menyetujui merge, publikasi dan deployment secara terpisah. Plan lama menjadi arsip.
+
+## Riwayat v1.2.1
 
 - [PR #34](https://github.com/milyarderpro/vpnku/pull/34) di `codex/fix-v121` berangkat dari `6f25ac3`. Kedua bug berhasil direproduksi. Status utama mengikuti perlindungan aktual. Installer menunggu changes.lock hingga 30 detik dan tetap memeriksa recovery.
 - 333 tes lulus termasuk Gum/PTY. Cloud memakai wg dari paket Debian di direktori sementara lewat SYSTEM_PATH khusus proses tes. Ruff, format, Bash dan diff bersih. [Checklist](docs/IMPLEMENTATION_PLAN.md#kandidat-v121) · [Catatan](docs/RELEASE_NOTES_V1.2.1.md)
@@ -81,7 +93,7 @@ Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola sc
 
 ## Cakupan 8C.2
 
-[Checklist aktif](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
+[Checklist historis](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
 
 Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Ganti lokasi atau key memakai preview dengan token dan membaca ulang satu profil setelah Apply. Pesan gagal dan konfirmasi tindakan berisiko tetap tersedia. Bukti 8C.1 dipakai kembali untuk benchmark. Uji boot tidak diulang.
 

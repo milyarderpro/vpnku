@@ -19,6 +19,7 @@ from vpn_manager.linux.wireguard import format_endpoint
 from vpn_manager.services import (
     automatic,
     connections,
+    duplicate_ip,
     exclusions,
     health,
     main_preview,
@@ -46,6 +47,7 @@ CHANGE_ACTIONS = {
     "proxy-stop",
     "autostart",
     "schedule",
+    "auto-resolve-duplicate-ip",
     "kill-switch",
 } | PROFILE_CHANGES
 
@@ -135,7 +137,7 @@ def _menu_arguments(arguments: list[str]) -> argparse.Namespace:
     elif role == "main" and options.command in PROFILE_CHANGES | {"kill-switch"}:  # noqa: SIM114
         pass
     elif role == "profile" and (
-        options.command in {"delete", "label"} | PROFILE_CHANGES
+        options.command in {"auto-resolve-duplicate-ip", "delete", "label"} | PROFILE_CHANGES
         or (options.command == "proxy" and options.proxy_action in {"add", "start", "stop"})
     ):
         pass
@@ -202,6 +204,9 @@ def _read_action(
             profile for profile in store.list() if not main or profile.name != main["profile"]
         ]
         reports = health.measure_all(profiles)
+        if action == "status":
+            for report in reports:
+                report["auto_resolve_duplicate_ip"] = duplicate_ip.report(report["profile"])
         if getattr(options, "menu_role", None) == "report" and action == "status":
             _add_health_config_ids(profiles, reports)
         requested = action == "status" and options.host_ip
@@ -255,6 +260,7 @@ def _read_action(
             }
             if menu_role == "profile":
                 _add_health_config_ids([profile], [result])
+                result["auto_resolve_duplicate_ip"] = duplicate_ip.report(profile.name)
             if getattr(options, "menu_inspect_profile", False) and "health_config_id" in result:
                 result["health"] = {
                     **health.measure(profile),
@@ -387,9 +393,20 @@ def _change(
             return automatic.configure(profile, options.setting, "main" if is_main else "profile")
     if action == "schedule":
         if options.setting == "status":
-            return automatic.schedule_status(profile.name)
+            report = automatic.schedule_status(profile.name)
+            if not is_main:
+                report["auto_resolve_duplicate_ip"] = duplicate_ip.report(profile.name)
+            return report
         with recovery.main_operation():
             return automatic.configure_schedule(profile.name, options.setting)
+    if action == "auto-resolve-duplicate-ip":
+        if is_main:
+            raise InputError("Auto Resolve Duplicate IP is available for additional profiles.")
+        if options.setting == "status":
+            return automatic.duplicate_status(profile.name)
+        if options.setting == "on" and profile.replacement_pending:
+            raise BusyError("Finish profile recovery before enabling Auto Resolve Duplicate IP.")
+        return automatic.configure_duplicate_ip(profile.name, options.setting == "on")
     if is_main:
         if action in {"up", "down", "restart"}:
             return main_vpn.profile_action(action, profile)
@@ -408,9 +425,12 @@ def _change(
     if action == "label":
         return store.relabel(profile.name, options.label).public()
     if action == "replace":
+        previous_start = duplicate_ip.started_at(profile.name)
         updated = connections.replace_config(store, profile, data, _verify_replacement)
         if connections.requested(profile.name):
-            automatic.record_connection(profile.name)
+            automatic.record_connection(
+                profile.name, independent=duplicate_ip.started_at(profile.name) != previous_start
+            )
         return updated.public()
     if action in PROFILE_CHANGES:
         location = action == "change-location"
@@ -431,19 +451,21 @@ def _change(
                 main=main_vpn.require(main.token) if is_main else None,
             )
             if not options.dry_run and report["reconnect"] and not is_main:
-                automatic.record_connection(profile.name)
+                automatic.record_connection(profile.name, independent=True)
             return report
     if action == "delete":
         automatic.pause(profile.name)
         connections.stop(profile.name)
         automatic.configure(profile, "off", "")
         automatic.configure_schedule(profile.name, "off")
+        duplicate_ip.save_setting(profile.name, False)
         store.delete(profile)
         return {"profile": profile.name, "message": "Profil dihapus."}
     if action == "proxy-add":
         updated = proxy.set_port(store, profile, options.port)
         return {**updated.public(), "proxy": proxy.url(updated)}
     if action in {"up", "restart"}:
+        previous_start = duplicate_ip.started_at(profile.name)
         with recovery.main_operation():
             connections.check_key_available(profile)
             automatic.begin(profile, "profile")
@@ -451,6 +473,8 @@ def _change(
                 connections.start(profile, retain_proxy_request=True)
             else:
                 connections.restart(profile, retain_proxy_request=True)
+        if duplicate_ip.started_at(profile.name) != previous_start:
+            duplicate_ip.clear(profile.name)
     elif action == "down":
         automatic.pause(profile.name)
         connections.stop(profile.name)
@@ -486,7 +510,8 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
     preview = (action in PROFILE_CHANGES and options.dry_run) or getattr(
         options, "menu_role", None
     ) == "import-preview"
-    if not preview:
+    read_only_setting = action == "auto-resolve-duplicate-ip" and options.setting == "status"
+    if not (preview or read_only_setting):
         config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     store = ProfileStore()
     role = getattr(options, "menu_role", None)
@@ -499,8 +524,9 @@ def _profile_action(action: str, options: argparse.Namespace) -> tuple[dict[str,
         config.LOCK_FILE,
         shared=preview
         or action in READ_ACTIONS
-        or (action == "schedule" and options.setting == "status"),
-        create=not preview,
+        or (action == "schedule" and options.setting == "status")
+        or read_only_setting,
+        create=not (preview or read_only_setting),
         wait_seconds=3 if wait else 0,
     ):
         if action in CHANGE_ACTIONS:

@@ -284,7 +284,7 @@ def scenarios(vm, stack: ExitStack, tap: socket.socket, *, automatic: bool = Fal
         public_rdp(source=OTHER_CLIENT)
         ssh("vpn confirm " + token)
 
-    ssh("vpn up lab-a && vpn up lab-b")
+    ssh("vpn kill-switch primary on && vpn up lab-a && vpn up lab-b")
     with ExitStack() as sessions:
         control, desktop = permitted_logins(sessions)
         check_admin(control, desktop, "active")

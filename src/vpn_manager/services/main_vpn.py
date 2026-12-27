@@ -12,6 +12,7 @@ from vpn_manager.linux import direct, main_guard, main_network, probes, systemd,
 from vpn_manager.services import (
     automatic,
     connections,
+    duplicate_ip,
     exclusions,
     main_preview,
     public_admin,
@@ -23,6 +24,8 @@ from vpn_manager.services.profiles import (
     validate_profile_name,
 )
 from vpn_manager.wg_config import parse_wireguard, validate_public_key
+
+INITIAL_KILL_SWITCH = False
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,7 @@ def _use_profile(state: MainVPN, profile: Profile) -> None:
     with config.change_lock(connections.activation_lock()):
         connections.check_key_available(profile, main=True)
         main_guard.connect(state.guard, state.token, settings, endpoint)
+        duplicate_ip.record_start(profile.name)
 
 
 def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
@@ -190,7 +194,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
 
         def activate(token: str) -> dict[str, Any]:
             automatic.begin(profile, "main")
-            state = MainVPN(profile.name, token, endpoint, guard)
+            state = MainVPN(profile.name, token, endpoint, guard, kill_switch=INITIAL_KILL_SWITCH)
             save(state)
             main_guard.arm(guard, token)
             _use_profile(state, profile)
@@ -200,7 +204,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             automatic.record_connection(profile.name)
             return {
                 "main_vpn": report,
-                "warning": main_preview.public_access_warning(guard.public_mode),
+                "warning": main_preview.activation_warning(guard.public_mode),
             }
 
         return recovery.start_main(activate)
@@ -552,6 +556,7 @@ def release() -> dict[str, Any]:
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
         state = require()
         restore(state.token)
+        automatic.pause(state.profile)
     return {
         "main_vpn": {"profile": state.profile, "protection": "released", "connection": "down"},
         "warning": recovery.EMERGENCY_WARNING,

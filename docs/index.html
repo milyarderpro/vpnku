@@ -168,6 +168,7 @@ systemctl show nftables.service vpn-manager-recovery-boot.service -p Id -p LoadS
 vpn main vpnmain --dry-run --verbose</code></pre>
 <h2>Baca hasil</h2>
 <p><code>Preview blocked</code> berarti berhenti. Baca alasan, lalu buka <a href="#guard">persiapan perlindungan boot</a> jika terkait firewall atau recovery. <code>No changes applied</code> berarti jaringan belum diubah. Periksa lagi dengan <code>vpn main vpnmain --dry-run --json</code> dan cari <code>"preview_state": "available"</code>.</p>
+<p>Mulai v1.3.0, pratinjau aktivasi pertama menampilkan <strong>Kill Switch Off</strong> dan <code>"kill_switch": "off"</code> di JSON. Saat VPN utama mengalami gangguan, jaringan bawaan dan IP publik asli dapat digunakan. Aktivasi dan restart terencana tetap dilindungi selama pergantian.</p>
 <blockquote>
 <p>Jika gateway, DNS, akses admin atau firewall belum sesuai, jangan paksa aktivasi. Profil SOCKS5 terpisah tetap bisa digunakan.</p>
 </blockquote>
@@ -215,6 +216,7 @@ vpn main vpnmain --dry-run --verbose</code></pre>
 <pre><code>vpn up vpnmain &amp;&amp; vpn status --host-ip</code></pre>
 <h2>Pilih perilaku saat VPN mengalami gangguan</h2>
 <p><strong>Kill Switch On</strong> memblokir trafik umum sambil mencoba pulih. <strong>Off</strong> mengizinkan jaringan bawaan dan IP asli saat VPN putus. Ubah lewat menu <strong>Kill Switch</strong> atau gunakan perintah berikut.</p>
+<p>Upgrade mempertahankan pilihan tersimpan. Konfigurasi lama tanpa nilai Kill Switch tetap memakai <strong>On</strong>.</p>
 <pre><code>vpn kill-switch vpnmain status
 vpn kill-switch vpnmain off --allow-direct
 vpn kill-switch vpnmain on</code></pre>
@@ -260,6 +262,12 @@ vpn schedule vpnmain 6h
 vpn schedule vpn01 90m
 vpn schedule vpn01 off</code></pre>
 <p>Interval tersimpan setelah reboot. Profil offline menunggu Connect atau Autostart. Disconnect menjeda jadwal. Restart bisa memutus sesi aktif, dan kegagalan ditangani oleh pemulihan otomatis. IP sebelum dan sesudah ditampilkan saat terverifikasi. IP yang tetap sama tetap dianggap berhasil.</p>
+<h2>Auto Resolve Duplicate IP</h2>
+<p>Mulai v1.3.0, buka <strong>Reconnect → Auto Resolve Duplicate IP</strong> pada profil tambahan. Bawaan <strong>Off</strong>, termasuk saat upgrade dari v1.2.1. Saat aktif, fitur mempertahankan VPN utama dan koneksi tertua. Sesi profil yang lebih baru bisa terputus hingga tiga kali per konflik.</p>
+<pre><code>vpn auto-resolve-duplicate-ip vpn01 status
+vpn auto-resolve-duplicate-ip vpn01 on --apply
+vpn auto-resolve-duplicate-ip vpn01 off</code></pre>
+<p>Jika IP masih sama setelah tiga percobaan, profil yang sehat tetap online dan status menampilkan nama profil yang berbagi IP serta <strong>3/3</strong>. Pilih Off atau Disconnect untuk membatalkan percobaan berikutnya.</p>
 </article>
 <article hidden id="proxy"><div class="crumb"></div><h1>SOCKS5 & multi-VPN</h1><p class="lead">Gunakan satu profil dan satu port untuk tiap jalur. Aplikasi harus berjalan di mesin yang sama dengan proxy lokal.</p>
 <h2>Pilih port di aplikasi</h2>
@@ -536,7 +544,9 @@ vpn up PROFIL
 vpn down PROFIL
 vpn restart PROFIL
 vpn autostart PROFIL on|off|status
-vpn schedule PROFIL [status|off|INTERVAL]</code></pre>
+vpn schedule PROFIL [status|off|INTERVAL]
+vpn auto-resolve-duplicate-ip PROFIL status|off
+vpn auto-resolve-duplicate-ip PROFIL on --apply</code></pre>
 <h2>Proxy dan Direct</h2>
 <pre class="text"><code>vpn proxy list
 vpn proxy add PROFIL PORT
@@ -660,6 +670,8 @@ vpn check --duplicates</code></pre>
 </table></div>
 </article>
 <article hidden id="versi"><div class="crumb"></div><h1>Riwayat versi</h1><p class="lead">Ringkasan perubahan yang relevan untuk pengguna Ubuntu XFCE.</p>
+<h2>v1.3.0</h2>
+<p>Auto Resolve Duplicate IP bawaan Off dan membatasi percobaan hingga tiga restart per konflik. Kill Switch bawaan Off saat aktivasi pertama VPN utama. Upgrade mempertahankan pilihan tersimpan dan memakai On untuk konfigurasi lama tanpa nilai. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/RELEASE_NOTES_V1.3.0.md">Catatan v1.3.0</a>.</p>
 <h2>v1.2.1</h2>
 <p>Setelah Disconnect, VPN utama tampil Offline dan host memakai Default network. Installer menunggu hingga 30 detik saat VPN sibuk. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/RELEASE_NOTES_V1.2.1.md">Catatan v1.2.1</a>.</p>
 <h2>v1.2.0</h2>

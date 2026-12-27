@@ -191,8 +191,14 @@ def _profiles(console: Console, action: str, payload: Report, verbose: bool) -> 
         console.print(summary, style="dim")
         for row in rows:
             if row.get("duplicates"):
+                resolution = row.get("auto_resolve_duplicate_ip", {})
+                attempts = resolution.get("attempts", 0)
+                limit = resolution.get("max_attempts")
+                progress = (
+                    f" · {attempts}/{limit} · Online" if attempts and attempts == limit else ""
+                )
                 console.print(
-                    f"! {row['profile']} shares IP with " + ", ".join(row["duplicates"]),
+                    f"! {row['profile']} shares IP with " + ", ".join(row["duplicates"]) + progress,
                     style="yellow",
                 )
             elif row["state"] not in {"healthy", "inactive"}:
@@ -317,6 +323,7 @@ def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
         "proxy": "Proxy",
     }
     _fields(console, {label: payload["impact"][key] for key, label in labels.items()}, width=15)
+    console.print(f"Kill Switch  {payload['kill_switch'].capitalize()}")
     if mode := payload.get("public_access"):
         console.print(f"Public Access  {mode.capitalize()}")
     for reason in payload["reasons"]:
@@ -381,6 +388,24 @@ def schedule_fields(report: Report) -> Report:
     }
 
 
+def duplicate_ip_fields(report: Report) -> Report:
+    setting = report["auto_resolve_duplicate_ip"]
+    status = setting["status"].capitalize()
+    peers = ", ".join(setting["duplicates"])
+    if peers:
+        status += f" with {peers}"
+    elif setting["pending"]:
+        status = "Check pending"
+    if peers or setting["attempts"]:
+        status += f" · {setting['attempts']}/{setting['max_attempts']}"
+    if setting["status"] == "duplicate":
+        status += " · Online"
+    return {
+        "Auto Resolve Duplicate IP": "On" if setting["enabled"] else "Off",
+        "IP conflict": status if setting["enabled"] else None,
+    }
+
+
 def display(action: str, payload: Report, code: int, *, verbose: bool, no_color: bool) -> None:
     error = code != 0 and "message" in payload
     stream = sys.stderr if error else sys.stdout
@@ -424,6 +449,9 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         _fields(console, schedule_fields(payload), width=17)
         if warning := payload.get("warning"):
             console.print(warning, style="yellow")
+    elif action == "auto-resolve-duplicate-ip":
+        console.print(name)
+        _fields(console, duplicate_ip_fields(payload), width=25)
     elif action == "autostart":
         mode = payload["autostart"]
         boot = mode if payload["autostart_armed"] else ("off (saved)" if mode else "off")

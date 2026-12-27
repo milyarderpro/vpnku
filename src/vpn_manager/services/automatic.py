@@ -19,7 +19,7 @@ from vpn_manager.errors import (
 )
 from vpn_manager.errors import ReconnectIssue as Issue
 from vpn_manager.linux import namespace, probes, socks, systemd
-from vpn_manager.services import connections, proxy, recovery, schedule
+from vpn_manager.services import connections, duplicate_ip, health, proxy, recovery, schedule
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
 DELAYS = (20, 40, 80, 120, 300)
@@ -170,7 +170,28 @@ def configure_schedule(name: str, setting: str) -> dict[str, Any]:
     return {**report, "warning": schedule.WARNING} if seconds else report
 
 
-def record_connection(name: str) -> None:
+def _request_duplicate_checks(*, exclude: str | None = None) -> None:
+    for name in duplicate_ip.enabled_profiles():
+        if name != exclude and connections.requested(name):
+            duplicate_ip.request_check(name)
+
+
+def duplicate_status(name: str) -> dict[str, Any]:
+    return {"profile": name, "auto_resolve_duplicate_ip": duplicate_ip.report(name)}
+
+
+def configure_duplicate_ip(name: str, enabled: bool) -> dict[str, Any]:
+    if enabled and connections.requested(name):
+        duplicate_ip.request_check(name)
+    duplicate_ip.save_setting(name, enabled)
+    if not enabled:
+        state = duplicate_ip.state(name)
+        if state.pending:
+            duplicate_ip.save(name, replace(state, pending=False))
+    return duplicate_status(name)
+
+
+def record_connection(name: str, *, independent: bool = False) -> None:
     seconds = schedule.interval(name)
     if (state := _state(name)) and state.mode != "down":
         now = ceil(monotonic())
@@ -183,6 +204,9 @@ def record_connection(name: str) -> None:
                 scheduled_since=now if seconds else None,
             ),
         )
+    if independent:
+        duplicate_ip.clear(name)
+    _request_duplicate_checks()
 
 
 def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
@@ -229,6 +253,8 @@ def begin(profile: Profile, mode: str) -> None:
 
 def pause(name: str) -> None:
     _save(name, Retry("down"))
+    duplicate_ip.clear(name)
+    _request_duplicate_checks(exclude=name)
 
 
 def restore_intent(name: str, state: Retry | None) -> None:
@@ -358,6 +384,84 @@ def _finish(name: str, state: Retry, result: IPResult, seconds: int) -> None:
     )
     if problem:
         _log(problem)
+    _request_duplicate_checks()
+
+
+def _duplicate_assessment(profile: Profile, attempts: int) -> duplicate_ip.Resolution:
+    from vpn_manager.services import main_vpn
+
+    main = main_vpn.status()
+    profiles = [item for item in ProfileStore().list() if not main or item.name != main["profile"]]
+    reports = health.measure_all(profiles, requested_proxy_only=True)
+    if main:
+        reports.append(
+            {
+                "profile": main["profile"],
+                "desired_up": main["desired_up"],
+                "tunnel_link": "up" if main["link_up"] else "down",
+                "tunnel_unit": None,
+                "public_ip": main["public_ip"] if health.main_state(main) == "healthy" else None,
+            }
+        )
+    health.annotate_duplicates(reports)
+    return duplicate_ip.assess(profile.name, reports, attempts)
+
+
+def _duplicate_pending(name: str) -> bool:
+    return (
+        connections.requested(name)
+        and duplicate_ip.enabled(name)
+        and duplicate_ip.state(name).pending
+    )
+
+
+def _first_connection_check(name: str, state: Retry) -> bool:
+    return (
+        state.connected_at is None
+        and (state.mode == "main" or connections.requested(name))
+        and bool(duplicate_ip.enabled_profiles())
+    )
+
+
+def _resolve_duplicate(profile: Profile, retry: Retry) -> None:
+    name = profile.name
+    if not _duplicate_pending(name):
+        return
+    previous = duplicate_ip.state(name)
+    # Recheck IPs and eligibility under the change and recovery locks before stopping anything.
+    attempts = 0 if previous.status == "unique" else previous.attempts
+    current = _duplicate_assessment(profile, attempts)
+    if not current.pending:
+        duplicate_ip.save(name, current)
+        return
+    if not _duplicate_pending(name):
+        return
+    seconds = schedule.interval(name)
+    due = _deadline(retry, seconds)
+    if due is not None and due <= monotonic():
+        return
+    attempt = replace(current, attempts=current.attempts + 1)
+    duplicate_ip.save(name, attempt)
+    try:
+        observation = _reconnect(profile, Issue.LINK, rotate_endpoint=False)
+    except BusyError:
+        duplicate_ip.save(name, previous)
+        raise
+    except KeyConflictError as error:
+        _block(name, retry, Issue.KEY, detail=str(error))
+    except InvalidProfileError:
+        _block(name, retry, Issue.CONFIG)
+    except ServiceStopError:
+        _schedule(name, retry, 0, Issue.STOP, ceil(monotonic()))
+    except (OSError, VpnError):
+        _schedule(name, retry, 0, Issue.START, ceil(monotonic()))
+    else:
+        if observation.address:
+            _finish(name, retry, (None, None), seconds)
+        else:
+            _schedule(name, retry, 0, observation.issue or Issue.START, ceil(monotonic()))
+    result = _duplicate_assessment(profile, attempt.attempts)
+    duplicate_ip.save(name, result)
 
 
 def _run_scheduled(
@@ -399,39 +503,48 @@ def _check(
     *,
     immediate: bool = False,
     restart: Callable[[], IPResult] | None = None,
-) -> None:
+) -> bool:
+    """Run recovery or a due schedule. Return whether the connection was idle."""
     seconds = schedule.interval(name)
     if observation.address:
-        if _recovering(state) or immediate:
+        if _recovering(state) or immediate or _first_connection_check(name, state):
             result = (
                 verify_ip(observation.address)
                 if state.attempts or state.scheduled_pending
                 else (None, None)
             )
             _finish(name, state, result, seconds)
+            return False
         elif seconds and restart is not None:
             due = _deadline(state, seconds)
             if due is None:
-                record_connection(name)
+                now = ceil(monotonic())
+                _save(
+                    name,
+                    replace(
+                        state, scheduled_interval=seconds, scheduled_since=now, connected_at=now
+                    ),
+                )
             elif due <= monotonic():
                 before, _ = verify_ip(observation.address)
                 _run_scheduled(name, state, before, restart, seconds)
-        return
+                return False
+        return True
     issue = observation.issue or Issue.TUNNEL
     now = int(monotonic())
     if state.legacy_exhausted or (not state.due and not immediate and not state.blocked):
         _schedule(name, state, state.attempts, issue, ceil(monotonic()))
-        return
+        return False
     if state.due > now:
-        return
+        return False
     try:
         result = reconnect(issue)
     except KeyConflictError as error:
         _block(name, state, Issue.KEY, detail=str(error))
-        return
+        return False
     except InvalidProfileError:
         _block(name, state, Issue.CONFIG)
-        return
+        return False
     except BusyError:
         raise
     except ServiceStopError:
@@ -442,6 +555,7 @@ def _check(
         _finish(name, state, verify_ip(result.address), seconds)
     else:
         _schedule(name, state, state.attempts + 1, result.issue or issue, ceil(monotonic()))
+    return False
 
 
 def _needs_update(name: str) -> bool:
@@ -486,7 +600,12 @@ def _needs_update(name: str) -> bool:
     if observation.address:
         seconds = schedule.interval(name)
         due = _deadline(state, seconds)
-        return _recovering(state) or bool(seconds and (due is None or due <= monotonic()))
+        return (
+            _recovering(state)
+            or bool(seconds and (due is None or due <= monotonic()))
+            or _first_connection_check(name, state)
+            or (state.mode == "profile" and _duplicate_pending(name))
+        )
     return not state.due
 
 
@@ -555,7 +674,7 @@ def tick(name: str) -> None:
                 restart = (
                     (lambda: _restart_profile(profile)) if connections.requested(name) else None
                 )
-                _check(
+                idle = _check(
                     name,
                     state,
                     Observation(Issue.TUNNEL) if boot else _observe_profile(profile),
@@ -564,3 +683,5 @@ def tick(name: str) -> None:
                     immediate=boot,
                     restart=restart,
                 )
+                if idle:
+                    _resolve_duplicate(profile, _state(name) or state)

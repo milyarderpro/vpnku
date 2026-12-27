@@ -21,7 +21,7 @@ Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gun
 
 Mulai v1.2.1, installer menunggu hingga 30 detik jika VPN sedang sibuk. Jika waktu habis, tunggu proses selesai lalu ulangi pembaruan tanpa menghapus lock atau menghentikan VPN. [Catatan rilis](RELEASE_NOTES_V1.2.1.md)
 
-Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.2.0](RELEASE_NOTES_V1.2.0.md)
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.3.0](RELEASE_NOTES_V1.3.0.md)
 
 ### Membaca tampilan terminal
 
@@ -176,6 +176,8 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
+Mulai v1.3.0, pratinjau aktivasi pertama menampilkan **Kill Switch Off** (`"kill_switch": "off"` di JSON v1). Hasil aktivasi menampilkan pilihan itu di `main_vpn.kill_switch`. Saat tunnel utama mengalami gangguan, jaringan bawaan dan IP publik asli bisa digunakan. Aktivasi dan restart terencana tetap memakai guard selama pergantian. Setelah aktivasi dikonfirmasi, gunakan `vpn kill-switch vpnmain on` jika trafik umum perlu diblokir selama gangguan.
+
 Pratinjau memeriksa unit nftables dan ruleset yang sedang dimuat, dependensi recovery boot, stub systemd-resolved, transport profil yang sedang berjalan dan `rp_filter` pada uplink yang dikenali. Jika private key sedang dipakai profil lain, pratinjau diblokir dan menyebut nama profil tersebut. Konflik rute, penanda pemulihan dan tujuan Direct aktif juga bisa memblokir. Saat endpoint berstatus `hostname`, pemeriksaan DNS dan rute numeriknya masih perlu dilakukan. `--apply` mengulang pemeriksaan sebelum membuat transaksi.
 
 ### Persiapan VPS dari konsol
@@ -222,6 +224,8 @@ dilaporkan `unverified`. Gunakan konsol untuk memeriksa perlindungan sebelum men
 ### Kendali VPN utama
 
 Mulai v1.2.0, **Disconnect · use original IP** pada Gum atau `vpn down vpnmain` mengembalikan internet bawaan, termasuk saat Kill Switch disetel On. Pilihan Kill Switch tetap tersimpan dan berlaku saat sambungan yang masih diminta mengalami gangguan. Untuk kembali memakai VPN, pilih **Connect** atau jalankan `vpn up vpnmain`.
+
+Upgrade mempertahankan pilihan Kill Switch yang tersimpan. Konfigurasi lama tanpa nilai Kill Switch tetap memakai **On**.
 
 | Perintah | Hasil |
 |---|---|
@@ -355,6 +359,18 @@ Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Di 
 Restart terjadwal dapat memutus sesi aktif. Lihat waktu berikutnya serta IP sebelum dan sesudah saat terverifikasi. IP yang sama tetap berhasil. Jika restart gagal, pemulihan otomatis menangani koneksi dan interval mulai lagi setelah profil sehat.
 
 Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai lewat Connect atau Autostart. Disconnect menjeda jadwal. SOCKS5 yang sebelumnya dihentikan tetap mati selama restart terjadwal.
+
+### Auto Resolve Duplicate IP
+
+Mulai v1.3.0, fitur ini bawaan **Off** per profil tambahan, termasuk setelah upgrade dari v1.2.1. Aktifkan hanya bila sesi profil boleh terputus hingga tiga kali per konflik. IP yang berbeda tidak dijamin. Baca peringatan lewat `vpn auto-resolve-duplicate-ip --help` sebelum memakai `--apply`.
+
+```sh
+vpn auto-resolve-duplicate-ip vpn01 on --apply
+vpn auto-resolve-duplicate-ip vpn01 status --json
+vpn auto-resolve-duplicate-ip vpn01 off
+```
+
+Timer yang sudah ada memeriksa konflik setelah fitur diaktifkan dan setelah koneksi berhasil, termasuk Autostart, pemulihan dan restart terjadwal. VPN utama dan koneksi tertua dipertahankan. Konflik dengan waktu koneksi yang belum diketahui, misalnya setelah upgrade sebelum profil tersambung ulang, tampil sebagai **Unverified**. Jika IP tetap sama setelah tiga percobaan, profil yang sehat tetap online dan hasil menampilkan nama profil lain serta **3/3**. Lihat juga [menu Reconnect](GUM.md#auto-resolve-duplicate-ip) dan [aturan F18](PRD.md#f18--auto-resolve-duplicate-ip).
 
 ## 9. Pencopotan dan pemulihan tanpa internet
 
