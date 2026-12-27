@@ -2,7 +2,6 @@
 
 import sys
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from math import ceil
@@ -178,56 +177,6 @@ def duplicate_status(name: str) -> dict[str, Any]:
     }
 
 
-def active_proxy_ips(store: ProfileStore, *, exclude: str) -> dict[str, str | None]:
-    """Measure the current SOCKS5 egress of On profiles already accepting traffic."""
-    ports = {
-        profile.name: profile.port
-        for profile in store.list()
-        if profile.name != exclude
-        and profile.port is not None
-        and proxy.requested(profile.name)
-        and duplicate_ip.enabled(profile.name)
-        and systemd.service_state(proxy.proxy_units(profile.name)[0]) == "active"
-    }
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        addresses = pool.map(lambda port: probes.public_ip(port=port), ports.values())
-        return dict(zip(ports, addresses, strict=True))
-
-
-def hold_priority_duplicates(
-    peer: str, address: str | None, proxy_ips: dict[str, str | None]
-) -> None:
-    """Close affected On listeners before a priority transition completes."""
-    for name, proxy_ip in proxy_ips.items():
-        if address and proxy_ip and address != proxy_ip:
-            continue
-        conflict = bool(address and address == proxy_ip)
-        proxy.hold(name)
-        previous = duplicate_ip.state(name)
-        duplicate_ip.save(
-            name,
-            replace(
-                previous,
-                status="blocked",
-                attempts=0 if previous.status == "online" else previous.attempts,
-                duplicates=(peer,) if conflict else (),
-                reason="duplicate_ip" if conflict else "unique_ip_unverified",
-            ),
-        )
-
-
-def start_proxy(profile: Profile, store: ProfileStore) -> None:
-    """For manual starts, give an Off listener priority without opening it early."""
-
-    def before_publish() -> None:
-        active = active_proxy_ips(store, exclude=profile.name)
-        if active:
-            systemd.change_services("start", proxy.proxy_units(profile.name)[1])
-            hold_priority_duplicates(profile.name, probes.relay_public_ip(profile.name), active)
-
-    proxy.start(profile, before_publish=before_publish)
-
-
 def configure_duplicate_ip(profile: Profile, enabled: bool, store: ProfileStore) -> dict[str, Any]:
     name = profile.name
     if enabled != duplicate_ip.enabled(name):
@@ -239,7 +188,7 @@ def configure_duplicate_ip(profile: Profile, enabled: bool, store: ProfileStore)
         # Persist explicit settings, including an opt-out from the default.
         duplicate_ip.save_setting(name, enabled)
     if proxy.requested(name) and namespace.link_is_up(resource_name(name)):
-        start_proxy(profile, store)
+        proxy.start(profile, store)
     check_duplicates(name, store)
     return duplicate_status(name)
 
@@ -361,7 +310,7 @@ def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Obse
     if issue == Issue.PROXY:
         systemd.stop_for_recovery(*units)
         if proxy.requested(name):
-            proxy.start(profile)
+            proxy.start(profile, ProfileStore())
         return _observe_profile(profile)
 
     systemd.stop_for_recovery(*units, connections.network_unit(name))
@@ -374,7 +323,7 @@ def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Obse
     if proxy.requested(name):
         try:
             # Proxy startup checks the link and route guard independently of DNS.
-            proxy.start(profile)
+            proxy.start(profile, ProfileStore())
         except VpnError:
             return Observation(Issue.PROXY)
     return _observe_profile(profile)

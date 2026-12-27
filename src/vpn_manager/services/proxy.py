@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -66,7 +66,45 @@ def record_request(profile: Profile) -> None:
     config.write_file(_environment_file(profile.name), f"PROXY_PORT={profile.port}\n")
 
 
-def start(profile: Profile, *, before_publish: Callable[[], None] | None = None) -> None:
+def active_proxy_ips(store: ProfileStore, *, exclude: str) -> dict[str, str | None]:
+    """Measure the current SOCKS5 egress of On profiles already accepting traffic."""
+    ports = {
+        profile.name: profile.port
+        for profile in store.list()
+        if profile.name != exclude
+        and profile.port is not None
+        and requested(profile.name)
+        and duplicate_ip.enabled(profile.name)
+        and systemd.service_state(proxy_units(profile.name)[0]) == "active"
+    }
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        addresses = pool.map(lambda port: probes.public_ip(port=port), ports.values())
+        return dict(zip(ports, addresses, strict=True))
+
+
+def hold_priority_duplicates(
+    peer: str, address: str | None, proxy_ips: dict[str, str | None]
+) -> None:
+    """Close affected On listeners before a priority transition completes."""
+    for name, proxy_ip in proxy_ips.items():
+        if address and proxy_ip and address != proxy_ip:
+            continue
+        conflict = bool(address and address == proxy_ip)
+        hold(name)
+        previous = duplicate_ip.state(name)
+        duplicate_ip.save(
+            name,
+            replace(
+                previous,
+                status="blocked",
+                attempts=0 if previous.status == "online" else previous.attempts,
+                duplicates=(peer,) if conflict else (),
+                reason="duplicate_ip" if conflict else "unique_ip_unverified",
+            ),
+        )
+
+
+def start(profile: Profile, store: ProfileStore) -> None:
     if profile.port is None:
         raise InputError("Atur port dengan vpn proxy add sebelum menyalakan proxy.")
     name = resource_name(profile.name)
@@ -78,8 +116,10 @@ def start(profile: Profile, *, before_publish: Callable[[], None] | None = None)
     try:
         host, relay = proxy_units(profile.name)
         if not duplicate_ip.enabled(profile.name):
-            if before_publish is not None:
-                before_publish()
+            active = active_proxy_ips(store, exclude=profile.name)
+            if active:
+                systemd.change_services("start", relay)
+                hold_priority_duplicates(profile.name, probes.relay_public_ip(profile.name), active)
             publish(profile)
         elif not permitted(profile.name) or systemd.service_state(host) != "active":
             hold(profile.name)
@@ -112,10 +152,10 @@ def set_port(store: ProfileStore, previous: Profile, port: str) -> Profile:
     try:
         store.save(candidate)
         if was_requested:
-            start(candidate)
+            start(candidate, store)
     except (OSError, VpnError):
         store.save(previous)
         if was_requested:
-            start(previous)
+            start(previous, store)
         raise VpnError("Port gagal diganti. Pengaturan sebelumnya dipulihkan.") from None
     return candidate

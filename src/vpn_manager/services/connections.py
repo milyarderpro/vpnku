@@ -100,7 +100,7 @@ def start(
     start_proxy: bool = True,
     retain_proxy_request: bool = False,
     rotate_endpoint: bool = False,
-    start_proxy_service: Callable[[Profile], None] | None = None,
+    store: ProfileStore | None = None,
 ) -> None:
     name = profile.name
     unit = network_unit(name)
@@ -111,7 +111,7 @@ def start(
     systemd.change_services("start", unit)
     if profile.port is not None and start_proxy:
         try:
-            (start_proxy_service or proxy.start)(profile)
+            proxy.start(profile, store or ProfileStore())
         except VpnError:
             if not was_active:
                 systemd.change_services("stop", unit)
@@ -130,7 +130,7 @@ def restart(
     profile: Profile,
     *,
     retain_proxy_request: bool = False,
-    start_proxy_service: Callable[[Profile], None] | None = None,
+    store: ProfileStore | None = None,
 ) -> None:
     start_proxy = proxy.requested(profile.name) or not requested(profile.name)
     stop(profile.name)
@@ -138,7 +138,7 @@ def restart(
         profile,
         start_proxy=start_proxy,
         retain_proxy_request=retain_proxy_request,
-        start_proxy_service=start_proxy_service,
+        store=store,
     )
 
 
@@ -285,14 +285,14 @@ def replace_profile(
     try:
         candidate = store.save(candidate)
         if state.active:
-            start(candidate, start_proxy=restore_proxy)
+            start(candidate, start_proxy=restore_proxy, store=store)
             if not verify(candidate, restore_proxy):
                 raise VpnError("Koneksi pengganti belum terverifikasi.")
     except (OSError, VpnError):
         restored = _restore_and_stop(store, previous.name, stop_services=state.active)
         if state.active:
             try:
-                start(restored, start_proxy=restore_proxy)
+                start(restored, start_proxy=restore_proxy, store=store)
             except (OSError, VpnError):
                 raise VpnError(
                     "Berkas konfigurasi sebelumnya dipulihkan, tetapi layanan lama belum "

@@ -1337,6 +1337,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         publish = proxy.publish
 
         def assert_off_transition(*args):
+            published = []
             with connect(managed[older]) as conflicting, connect(ports[1]) as neighbor:
 
                 def publish_after_hold(profile):
@@ -1345,11 +1346,19 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                         assert_old_session_closed(conflicting, must_close=True)
                         neighbor.sendall(b"r1")
                         assert receive_exact(neighbor, len(b"lab-b:r1")) == b"lab-b:r1"
+                        published.append(profile.name)
                     publish(profile)
 
                 with patch.object(proxy, "publish", side_effect=publish_after_hold):
-                    reply, code = command(*args)
-                    assert code == 0, reply
+                    if args:
+                        reply, code = command(*args)
+                        assert code == 0, reply
+                    else:
+                        with patch.object(
+                            automatic, "monotonic", return_value=time.monotonic() + 1801
+                        ):
+                            automatic.tick(later)
+                assert published == [later], published
                 assert_echo(managed[later], PROFILES[1])
 
         assert_off_transition("auto-resolve-duplicate-ip", later, "off")
@@ -1365,6 +1374,25 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             peer_ip[4].write_text("8.8.8.9")
             assert_off_transition(*args)
         print("PASS F18 R1: On traffic is closed before publishing Off on all four manual paths.")
+
+        peer_ip[4].write_text("1.0.0.1")
+        with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+            automatic.tick(older)
+        assert_echo(managed[older], PROFILES[0])
+        assert command("schedule", later, "30m")[1] == 0
+        start_tunnel = connections.start
+
+        def reconnect_with_duplicate(profile, **kwargs):
+            if profile.name == later:
+                peer_ip[4].write_text("8.8.8.9")
+            start_tunnel(profile, **kwargs)
+
+        with patch.object(connections, "start", side_effect=reconnect_with_duplicate):
+            assert_off_transition()
+        scheduled = automatic.schedule_status(later)["scheduled_reconnect"]
+        assert scheduled["before_ip"] == "1.0.0.1" and scheduled["after_ip"] == "8.8.8.9", scheduled
+        assert command("schedule", later, "off")[1] == 0
+        print("PASS F18 R1: scheduled Off restart closed On before publish and kept neighbor live.")
 
         for target in (older, later):
             duplicate_ip.remove_setting(target)

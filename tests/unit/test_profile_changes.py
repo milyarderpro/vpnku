@@ -106,7 +106,7 @@ class ProfileChangeTests(unittest.TestCase):
             patch.object(
                 proxy,
                 "start",
-                side_effect=lambda profile: connections.systemd.change_services(
+                side_effect=lambda profile, store: connections.systemd.change_services(
                     "start", *proxy.proxy_units(profile.name)
                 ),
             )

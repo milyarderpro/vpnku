@@ -497,7 +497,8 @@ class ProfileRecoveryTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.multiple(config, STATE_DIR=root, RUNTIME_DIR=root))
-        self.profile = ProfileStore(root).add("office", wireguard_fixture(), "", "1080")
+        self.store = ProfileStore(root)
+        self.profile = self.store.add("office", wireguard_fixture(), "", "1080")
         self.stop = self.enterContext(patch.object(automatic.systemd, "stop_for_recovery"))
         self.start = self.enterContext(patch.object(automatic.systemd, "change_services"))
         self.states = self.enterContext(
@@ -516,6 +517,36 @@ class ProfileRecoveryTests(unittest.TestCase):
             patch.object(automatic.socks, "socks_responds", return_value=True)
         )
         self.enterContext(patch.object(connections, "check_key_available"))
+
+    def test_off_reconnect_holds_on_before_publication(self):
+        target = self.profile
+        store = self.store
+        first = store.add("first", wireguard_fixture(2), "", "1081")
+        proxy.record_request(first)
+        proxy.record_request(target)
+        duplicate_ip.save_setting(target.name, False)
+        for issue in (Issue.LINK, Issue.PROXY):
+            listeners = {first.name}
+
+            def publish(profile, listeners=listeners):
+                self.assertEqual(listeners, set())
+                listeners.add(profile.name)
+
+            with (
+                self.subTest(issue=issue),
+                patch.object(automatic, "ProfileStore", return_value=store),
+                patch.object(automatic.namespace, "resources_present", return_value=False),
+                patch.object(automatic.probes, "public_ip", return_value="8.8.8.8"),
+                patch.object(automatic.probes, "relay_public_ip", return_value="8.8.8.8"),
+                patch.object(proxy, "hold", side_effect=listeners.remove),
+                patch.object(proxy, "publish", side_effect=publish),
+            ):
+                if issue == Issue.LINK:
+                    automatic._restart_profile(target)
+                else:
+                    automatic._reconnect(target, issue, rotate_endpoint=True)
+                self.assertEqual(listeners, {target.name})
+                self.assertEqual(duplicate_ip.state(first.name).duplicates, (target.name,))
 
     def test_proxy_only_recovery_leaves_tunnel_and_intent_in_place(self):
         proxy.record_request(self.profile)

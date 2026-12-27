@@ -214,16 +214,14 @@ class DuplicateIPTests(unittest.TestCase):
         self.profile("vpn01", 1, 10, enabled=False)
         target = self.profile("vpn02", 2, 20)
         automatic.check_duplicates(target.name, self.store)
-        with patch.object(
-            automatic, "start_proxy", side_effect=lambda profile, _: self.allow(profile)
-        ):
+        with patch.object(proxy, "start", side_effect=lambda profile, _: self.allow(profile)):
             automatic.configure_duplicate_ip(target, False, self.store)
         self.clock.return_value += 500
         automatic.tick(target.name)
         self.assertEqual(self.restart.call_count, 3)
         self.assertIn(target.name, self.open)
 
-        with patch.object(automatic, "start_proxy"):
+        with patch.object(proxy, "start"):
             automatic.configure_duplicate_ip(target, True, self.store)
         self.assertEqual(self.restart.call_count, 6)
         automatic.pause(target.name)
