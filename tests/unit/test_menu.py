@@ -498,6 +498,27 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(self.ui.message.call_args.args[0], "vpn02 · Unknown")
         self.assertEqual(self.ui.message.call_args.args[-1], "dns failed")
 
+    def test_main_preview_displays_kill_switch_and_original_ip_warning(self):
+        self.menu.report = {"profiles": [{"profile": "vpnmain", "proxy_port": None}]}
+        self.ui.choose.return_value = "vpnmain"
+        warning = "If the main VPN fails, internet traffic can use your original public IP."
+        self.route.return_value = (
+            {
+                "impact": {"host": "Main tunnel, default network if the tunnel fails"},
+                "kill_switch": "off",
+                "warning": warning,
+                "reasons": [],
+            },
+            0,
+        )
+        with patch("vpn_manager.menu.fields", side_effect=lambda values: values):
+            self.menu.preview_main()
+        self.assertEqual(self.route.call_args.args[1], ["main", "vpnmain", "--dry-run"])
+        title, fields, shown_warning, _ = self.ui.page.call_args.args
+        self.assertEqual(title, "MAIN VPN PREVIEW · vpnmain")
+        self.assertEqual(fields["Kill Switch"], "Off")
+        self.assertEqual(shown_warning, warning)
+
     def test_main_controls_show_disconnect_during_outage_and_confirm_kill_switch(self):
         row = demo_profile("vpnmain")
         main = {**demo_report()["main_vpn"], "link_up": False, "connection": "down"}

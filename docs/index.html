@@ -168,6 +168,7 @@ systemctl show nftables.service vpn-manager-recovery-boot.service -p Id -p LoadS
 vpn main vpnmain --dry-run --verbose</code></pre>
 <h2>Baca hasil</h2>
 <p><code>Preview blocked</code> berarti berhenti. Baca alasan, lalu buka <a href="#guard">persiapan perlindungan boot</a> jika terkait firewall atau recovery. <code>No changes applied</code> berarti jaringan belum diubah. Periksa lagi dengan <code>vpn main vpnmain --dry-run --json</code> dan cari <code>"preview_state": "available"</code>.</p>
+<p>Mulai v1.3.0, pratinjau aktivasi pertama menampilkan <strong>Kill Switch Off</strong> dan <code>"kill_switch": "off"</code> di JSON. Saat VPN utama mengalami gangguan, jaringan bawaan dan IP publik asli dapat digunakan. Aktivasi dan restart terencana tetap dilindungi selama pergantian.</p>
 <blockquote>
 <p>Jika gateway, DNS, akses admin atau firewall belum sesuai, jangan paksa aktivasi. Profil SOCKS5 terpisah tetap bisa digunakan.</p>
 </blockquote>
@@ -215,6 +216,7 @@ vpn main vpnmain --dry-run --verbose</code></pre>
 <pre><code>vpn up vpnmain &amp;&amp; vpn status --host-ip</code></pre>
 <h2>Pilih perilaku saat VPN mengalami gangguan</h2>
 <p><strong>Kill Switch On</strong> memblokir trafik umum sambil mencoba pulih. <strong>Off</strong> mengizinkan jaringan bawaan dan IP asli saat VPN putus. Ubah lewat menu <strong>Kill Switch</strong> atau gunakan perintah berikut.</p>
+<p>Upgrade mempertahankan pilihan tersimpan. Konfigurasi lama tanpa nilai Kill Switch tetap memakai <strong>On</strong>.</p>
 <pre><code>vpn kill-switch vpnmain status
 vpn kill-switch vpnmain off --allow-direct
 vpn kill-switch vpnmain on</code></pre>

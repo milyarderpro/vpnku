@@ -232,14 +232,16 @@ class MainPreviewTests(unittest.TestCase):
         result = self.run_cli()
         self.assertIs(result["dry_run"], True)
         self.assertEqual(result["preview_state"], "available")
+        self.assertEqual(result["kill_switch"], "off")
+        self.assertIn("original public IP", result["warning"])
         self.assertEqual(result["reasons"], [])
         self.assertEqual(
             result["impact"],
             {
-                "host": "Main tunnel, blocked if down",
+                "host": "Main tunnel, default network if the tunnel fails",
                 "dns": "Use profile DNS through tunnel",
-                "ipv6": "Block internet IPv6",
-                "docker_bridge": "Main tunnel, blocked if down",
+                "ipv6": "Block internet IPv6 while connected",
+                "docker_bridge": "Main tunnel, default network if the tunnel fails",
                 "ssh": "Keep existing listeners and access",
                 "tailscale": "No service or interface detected",
                 "proxy": "Keep 1 SOCKS5 profile(s) isolated",
@@ -253,6 +255,8 @@ class MainPreviewTests(unittest.TestCase):
         terminal = self.run_cli(flags=("--dry-run", "--no-color"))
         self.assertIn("primary  Main VPN preview", terminal)
         self.assertIn("Docker bridge  Main tunnel", terminal)
+        self.assertIn("Kill Switch  Off", terminal)
+        self.assertIn("original public IP", terminal)
         self.assertIn("No changes applied.", terminal)
         self.assertNotIn("Local checks", terminal)
         verbose = self.run_cli(flags=("--dry-run", "--verbose"))

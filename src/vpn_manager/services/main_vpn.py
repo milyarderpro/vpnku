@@ -25,6 +25,8 @@ from vpn_manager.services.profiles import (
 )
 from vpn_manager.wg_config import parse_wireguard, validate_public_key
 
+INITIAL_KILL_SWITCH = False
+
 
 @dataclass(frozen=True)
 class MainVPN:
@@ -192,7 +194,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
 
         def activate(token: str) -> dict[str, Any]:
             automatic.begin(profile, "main")
-            state = MainVPN(profile.name, token, endpoint, guard)
+            state = MainVPN(profile.name, token, endpoint, guard, kill_switch=INITIAL_KILL_SWITCH)
             save(state)
             main_guard.arm(guard, token)
             _use_profile(state, profile)
@@ -202,7 +204,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             automatic.record_connection(profile.name)
             return {
                 "main_vpn": report,
-                "warning": main_preview.public_access_warning(guard.public_mode),
+                "warning": main_preview.activation_warning(guard.public_mode),
             }
 
         return recovery.start_main(activate)

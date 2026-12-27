@@ -176,6 +176,8 @@ vpn main vpnmain --dry-run --json
 
 Pratinjau menampilkan dampak yang direncanakan pada trafik umum, DNS, IPv6, Docker bridge, SSH, Tailscale, dan proxy. Gunakan `--verbose` untuk melihat hasil pemeriksaan setempat. Di JSON, `"preview_state": "available"` berarti pemeriksaan pratinjau tidak menemukan penghalang. Hasil ini belum membuktikan perlindungan saat VPN aktif atau putus.
 
+Mulai v1.3.0, pratinjau aktivasi pertama menampilkan **Kill Switch Off** (`"kill_switch": "off"` di JSON v1). Hasil aktivasi menampilkan pilihan itu di `main_vpn.kill_switch`. Saat tunnel utama mengalami gangguan, jaringan bawaan dan IP publik asli bisa digunakan. Aktivasi dan restart terencana tetap memakai guard selama pergantian. Setelah aktivasi dikonfirmasi, gunakan `vpn kill-switch vpnmain on` jika trafik umum perlu diblokir selama gangguan.
+
 Pratinjau memeriksa unit nftables dan ruleset yang sedang dimuat, dependensi recovery boot, stub systemd-resolved, transport profil yang sedang berjalan dan `rp_filter` pada uplink yang dikenali. Jika private key sedang dipakai profil lain, pratinjau diblokir dan menyebut nama profil tersebut. Konflik rute, penanda pemulihan dan tujuan Direct aktif juga bisa memblokir. Saat endpoint berstatus `hostname`, pemeriksaan DNS dan rute numeriknya masih perlu dilakukan. `--apply` mengulang pemeriksaan sebelum membuat transaksi.
 
 ### Persiapan VPS dari konsol
@@ -222,6 +224,8 @@ dilaporkan `unverified`. Gunakan konsol untuk memeriksa perlindungan sebelum men
 ### Kendali VPN utama
 
 Mulai v1.2.0, **Disconnect · use original IP** pada Gum atau `vpn down vpnmain` mengembalikan internet bawaan, termasuk saat Kill Switch disetel On. Pilihan Kill Switch tetap tersimpan dan berlaku saat sambungan yang masih diminta mengalami gangguan. Untuk kembali memakai VPN, pilih **Connect** atau jalankan `vpn up vpnmain`.
+
+Upgrade mempertahankan pilihan Kill Switch yang tersimpan. Konfigurasi lama tanpa nilai Kill Switch tetap memakai **On**.
 
 | Perintah | Hasil |
 |---|---|

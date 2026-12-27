@@ -349,7 +349,7 @@ Reconnect      Monitoring
 
 Saat VPN utama turun, pilih **Connect** untuk memakai lokasi terakhir atau **Disconnect · use original IP** untuk membatalkan pemulihan dan kembali ke jaringan bawaan. Kill Switch tetap tersimpan untuk gangguan berikutnya. Ubah ke **Off** hanya setelah membaca dampak penggunaan IP asli. Penggantian lokasi dan key memakai pratinjau yang sama dengan profil tambahan. Log menampilkan kejadian tersaring dari unit boot, LAN dan reconnect.
 
-Jika VPN utama belum disetel, **Preview Main VPN** tersedia untuk profil yang memenuhi syarat. Gunakan CLI untuk aktivasi awal, pelepasan konfigurasi utama dan pemulihan darurat. [Panduan CLI](QUICK_START.md#kendali-vpn-utama)
+Jika VPN utama belum disetel, **Preview Main VPN** menampilkan **Kill Switch Off** dan peringatan bahwa trafik dapat memakai IP publik asli saat VPN utama mengalami gangguan. Ini bawaan aktivasi pertama mulai v1.3.0. Upgrade mempertahankan pilihan tersimpan dan memakai **On** untuk konfigurasi lama tanpa nilai Kill Switch. Gunakan CLI untuk aktivasi awal, pelepasan konfigurasi utama dan pemulihan darurat. [Panduan CLI](QUICK_START.md#kendali-vpn-utama)
 
 ### Public Access
 

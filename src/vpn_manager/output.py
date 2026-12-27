@@ -323,6 +323,7 @@ def _main_preview(console: Console, payload: Report, verbose: bool) -> None:
         "proxy": "Proxy",
     }
     _fields(console, {label: payload["impact"][key] for key, label in labels.items()}, width=15)
+    console.print(f"Kill Switch  {payload['kill_switch'].capitalize()}")
     if mode := payload.get("public_access"):
         console.print(f"Public Access  {mode.capitalize()}")
     for reason in payload["reasons"]:

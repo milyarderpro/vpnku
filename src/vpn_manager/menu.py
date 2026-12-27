@@ -386,6 +386,7 @@ class Menu:
             impact = {
                 key.replace("_", " ").capitalize(): value for key, value in result["impact"].items()
             }
+            impact["Kill Switch"] = result["kill_switch"].capitalize()
             reasons = [
                 Text(error_text(item["message"]), style="yellow") for item in result["reasons"]
             ]

@@ -1373,6 +1373,8 @@ def run_main_test(scratch: Path) -> None:
             assert code == 0, report
             txn = report["transaction_id"]
             assert report["main_vpn"]["protection"] == "active"
+            assert report["schema_version"] == 1 and report["main_vpn"]["kill_switch"] == "off"
+            assert "original public IP" in report["warning"]
             assert report["main_vpn"]["public_access"] == "automatic"
             primary = store.get(MAIN_PROFILE)
             shared = store.add(
@@ -1424,6 +1426,10 @@ def run_main_test(scratch: Path) -> None:
         assert code == 0, report
         _, code = run_cli(store, "confirm", report["transaction_id"])
         assert code == 0
+        switch, code = run_cli(store, "kill-switch", MAIN_PROFILE, "status")
+        assert code == 0 and switch["main_vpn"]["kill_switch"] == "off", switch
+        print("PASS First activation persists Kill Switch Off while the main tunnel is protected.")
+        assert run_cli(store, "kill-switch", MAIN_PROFILE, "on")[1] == 0
         _assert_profile_changes(store, scratch, ports)
         report, code = run_cli(store, "public-access", "set", "disabled", "--dry-run")
         assert code == 0 and report["dry_run"] and report["schema_version"] == 1, report
