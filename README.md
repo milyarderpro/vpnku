@@ -4,9 +4,9 @@
 
 VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
 
-## Kandidat v1.2.1
+## Perbaikan v1.2.1
 
-Status setelah Disconnect dan waktu tunggu installer diperbaiki. [Catatan kandidat](docs/RELEASE_NOTES_V1.2.1.md)
+Status setelah Disconnect dan waktu tunggu installer diperbaiki. [Catatan rilis](docs/RELEASE_NOTES_V1.2.1.md)
 
 ## Yang baru di v1.2.0
 

@@ -7,7 +7,7 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 - [PR #34](https://github.com/milyarderpro/vpnku/pull/34) di `codex/fix-v121` berangkat dari `6f25ac3`. Kedua bug berhasil direproduksi. Status utama mengikuti perlindungan aktual. Installer menunggu changes.lock hingga 30 detik dan tetap memeriksa recovery.
 - 333 tes lulus termasuk Gum/PTY. Cloud memakai wg dari paket Debian di direktori sementara lewat SYSTEM_PATH khusus proses tes. Ruff, format, Bash dan diff bersih. [Checklist](docs/IMPLEMENTATION_PLAN.md#kandidat-v121) · [Catatan](docs/RELEASE_NOTES_V1.2.1.md)
 - **Review TL lulus** · Pada `0d2b987`, [CI pemasangan dan upgrade v1.2.0](https://github.com/milyarderpro/vpnku/actions/runs/51983727044) serta [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51983727041) lulus. SHA-256 ZIP hasil reproduksi sama dengan log kedua job, `117fc7a542eb60b3b39e90e04c038df06f9db9bb440f2ffb1bc4f4ffcd5a8588`. Bukti kernel dan boot tetap dari `192c529`.
-- **Berikutnya** · Tunggu izin merge PR #34. Saat publikasi disetujui gunakan [artefak kandidat teruji](https://github.com/milyarderpro/vpnku/actions/runs/51983727044/artifacts/17925412536). Rilis stabil masih v1.2.0. Belum ada pemasangan v1.2.1 di VPS.
+- **Berikutnya** · Pemilik menyetujui merge PR #34 dan publikasi v1.2.1. Gunakan [artefak kandidat teruji](https://github.com/milyarderpro/vpnku/actions/runs/51983727044/artifacts/17925412536). Rilis stabil masih v1.2.0. Belum ada pemasangan v1.2.1 di VPS.
 
 ## Riwayat v1.2.0
 
