@@ -1,11 +1,12 @@
 # VPNku · Serah terima Technical Lead
 
-Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpro/vpnku/issues/37). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
+Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpro/vpnku/issues/38). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
 ## Mulai di sini · v1.3.0
 
 - Versi stabil v1.2.1. [Milestone v1.3.0](https://github.com/milyarderpro/vpnku/milestone/1) memakai branch `codex/kill-switch-default` dan [draft PR #36](https://github.com/milyarderpro/vpnku/pull/36).
-- Kandidat [#37 Auto Resolve Duplicate IP](https://github.com/milyarderpro/vpnku/issues/37) mencakup CLI, JSON v1, menu Gum dan timer reconnect. Bawaan Off. Lab kernel memeriksa batas tiga restart dan sesi SOCKS5 kedua profil tetangga. Cocokkan [CI PR #36](https://github.com/milyarderpro/vpnku/pull/36/checks) dengan SHA kandidat saat review. Setelah review TL, lanjut [#38 Kill Switch Off untuk aktivasi pertama](https://github.com/milyarderpro/vpnku/issues/38).
+- **Review [#37](https://github.com/milyarderpro/vpnku/issues/37) lulus** · `6dd596d` lulus [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52067962485) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/52067962645). Batas 3/3 dan dua sesi tetangga terverifikasi di lab. Saat urutan koneksi belum diketahui setelah upgrade, hasil Unverified mencegah restart sembarang. Bukti lengkap ada di Issue. Belum merge atau deploy.
+- **Berikutnya** · Kerjakan hanya [#38 Kill Switch Off untuk aktivasi pertama](https://github.com/milyarderpro/vpnku/issues/38) pada branch dan PR yang sama. Pertahankan pilihan tersimpan dan perilaku On untuk konfigurasi lama tanpa nilai. Berhenti untuk review TL sebelum persiapan rilis.
 - Di luar rilis ini ada [#39 timeout SOCKS5](https://github.com/milyarderpro/vpnku/issues/39) dan [#40 vpn logs lambat](https://github.com/milyarderpro/vpnku/issues/40). Keduanya masih perlu diagnosis jika diprioritaskan.
 - Technical Lead lokal mengurus GitHub dan review. Pemilik menyetujui merge, publikasi dan deployment secara terpisah. Plan lama menjadi arsip.
 
