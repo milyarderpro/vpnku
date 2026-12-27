@@ -4,7 +4,7 @@ Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpr
 
 ## Mulai di sini · [v1.3.1](https://github.com/milyarderpro/vpnku/milestone/2)
 
-- Sinkronkan `codex/v131` dari origin sebelum bekerja. Basis main `7920ae4`. Gunakan [draft PR branch ini](https://github.com/milyarderpro/vpnku/pulls?q=is%3Apr+head%3Acodex%2Fv131) ke main. Push ke branch yang sama. TL mengelola Issue dan PR. Belum ada implementasi, merge, rilis atau deployment v1.3.1.
+- Sinkronkan `codex/v131` dari origin sebelum bekerja. Basis main `7920ae4`. Gunakan [draft PR #44](https://github.com/milyarderpro/vpnku/pull/44) ke main. Push ke branch yang sama. TL mengelola Issue dan PR. Belum ada implementasi, merge, rilis atau deployment v1.3.1.
 - **Aktif** · [#42 Auto Resolve](https://github.com/milyarderpro/vpnku/issues/42) sesuai [F18](docs/PRD.md#f18--auto-resolve-duplicate-ip). On bawaan, tahan trafik sampai unik, cek segera dan retry berkelanjutan. Perhatikan migrasi Off lama, profil aktif saat upgrade dan pembatasan branch pada CI jaringan. Berhenti untuk review TL.
 - **Menunggu review #42** · [#43 Navigasi Gum](https://github.com/milyarderpro/vpnku/issues/43) sesuai [desain disetujui](docs/GUM.md#navigasi-ringkas). Setelah kedua review, tunggu arahan TL untuk kandidat rilis. Tidak ada perubahan key WireGuard atau backlog lain dalam cakupan ini.
 
