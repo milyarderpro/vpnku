@@ -36,9 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ufw: ${{ fromJSON((inputs.scenario || ((github.head_ref || github.ref_name) == 'codex/main-vpn-controls' && 'main-controls') || ((github.head_ref || github.ref_name) == 'codex/automatic-public-access' && 'automatic-public-access') || ((github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin') || 'boot') == 'boot' && '["active", "inactive"]' || '["inactive"]') }}
+        ufw: ${{ fromJSON((inputs.scenario || (contains(fromJSON('["codex/main-vpn-controls", "codex/v131"]'), github.head_ref || github.ref_name) && 'main-controls') || ((github.head_ref || github.ref_name) == 'codex/automatic-public-access' && 'automatic-public-access') || ((github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin') || 'boot') == 'boot' && '["active", "inactive"]' || '["inactive"]') }}
     env:
-      LAB_SCENARIO: ${{ inputs.scenario || ((github.head_ref || github.ref_name) == 'codex/main-vpn-controls' && 'main-controls') || ((github.head_ref || github.ref_name) == 'codex/automatic-public-access' && 'automatic-public-access') || ((github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin') || 'boot' }}
+      LAB_SCENARIO: ${{ inputs.scenario || (contains(fromJSON('["codex/main-vpn-controls", "codex/v131"]'), github.head_ref || github.ref_name) && 'main-controls') || ((github.head_ref || github.ref_name) == 'codex/automatic-public-access' && 'automatic-public-access') || ((github.head_ref || github.ref_name) == 'codex/public-admin-access' && 'public-admin') || 'boot' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

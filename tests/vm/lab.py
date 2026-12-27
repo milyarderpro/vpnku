@@ -291,6 +291,16 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
     reboot(vm, expect_lan=False)
     ssh(f"{SCRIPT} controls-default 51302")
     ssh("! ip link show vpmmain0")
+    wait_for(
+        "curl -fsS --max-time 3 --socks5-hostname 127.0.0.1:1080 "
+        "https://api.ipify.org/ | grep -Fx 8.8.8.8 >/dev/null"
+    )
+    ssh("! systemctl is-active --quiet vpn-manager@lab-b.service")
+    resolution = json.loads(ssh("vpn auto-resolve-duplicate-ip lab-a status --json"))[
+        "auto_resolve_duplicate_ip"
+    ]
+    assert resolution["enabled"] and resolution["status"] == "online", resolution
+    print("PASS F18: systemd Autostart serves SOCKS5 after unique IP verification", flush=True)
     setting = json.loads(ssh("vpn schedule primary --json"))["scheduled_reconnect"]
     assert setting["interval_seconds"] == 21600 and setting["status"] == "paused", setting
     assert setting["next_at"] is None, setting
