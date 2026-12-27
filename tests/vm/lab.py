@@ -274,6 +274,10 @@ def expect_refusal(check: str, state: str) -> None:
 
 
 def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
+    socks_ready = (
+        "curl -fsS --max-time 3 --socks5-hostname 127.0.0.1:1080 "
+        "https://api.ipify.org/ | grep -Fx 8.8.8.8 >/dev/null"
+    )
     applied = json.loads(ssh("vpn main primary --apply --json"))
     ssh("vpn confirm " + applied["transaction_id"])
     ssh("vpn kill-switch primary on")
@@ -291,10 +295,7 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
     reboot(vm, expect_lan=False)
     ssh(f"{SCRIPT} controls-default 51302")
     ssh("! ip link show vpmmain0")
-    wait_for(
-        "curl -fsS --max-time 3 --socks5-hostname 127.0.0.1:1080 "
-        "https://api.ipify.org/ | grep -Fx 8.8.8.8 >/dev/null"
-    )
+    wait_for(socks_ready)
     ssh("! systemctl is-active --quiet vpn-manager@lab-b.service")
     resolution = json.loads(ssh("vpn auto-resolve-duplicate-ip lab-a status --json"))[
         "auto_resolve_duplicate_ip"
@@ -338,7 +339,8 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
         fixtures.ip("addr", "add", endpoint, "dev", "tap0")
     wait_for("vpn ready primary >/dev/null", seconds=175)
     ssh("curl -4fsS --max-time 8 https://api.ipify.org | grep -Fx 8.8.4.4")
-    ssh("curl -fsS --socks5-hostname 127.0.0.1:1080 https://api.ipify.org | grep -Fx 8.8.8.8")
+    # The main VPN can recover before the isolated profile completes its own gate check.
+    wait_for(socks_ready)
     fresh_login("automatic-return")
     print("PASS systemd retry returns to WireGuard and preserves isolated SOCKS5", flush=True)
 
