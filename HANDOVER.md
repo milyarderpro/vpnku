@@ -4,6 +4,8 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Rilis stabil v1.2.1
 
+- **Rencana setelah v1.2.1** · Kill Switch Off untuk aktivasi pertama VPN utama. Pertahankan pengaturan lama saat upgrade. [Checklist](docs/IMPLEMENTATION_PLAN.md#pemeliharaan-setelah-v121). Baru dicatat di PRD. Rilis v1.2.1 tetap memakai On sebagai bawaan.
+
 - [PR #34](https://github.com/milyarderpro/vpnku/pull/34) di `codex/fix-v121` berangkat dari `6f25ac3`. Kedua bug berhasil direproduksi. Status utama mengikuti perlindungan aktual. Installer menunggu changes.lock hingga 30 detik dan tetap memeriksa recovery.
 - 333 tes lulus termasuk Gum/PTY. Cloud memakai wg dari paket Debian di direktori sementara lewat SYSTEM_PATH khusus proses tes. Ruff, format, Bash dan diff bersih. [Checklist](docs/IMPLEMENTATION_PLAN.md#kandidat-v121) · [Catatan](docs/RELEASE_NOTES_V1.2.1.md)
 - **Review TL lulus** · Pada `0d2b987`, [CI pemasangan dan upgrade v1.2.0](https://github.com/milyarderpro/vpnku/actions/runs/51983727044) serta [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/51983727041) lulus. SHA-256 ZIP hasil reproduksi sama dengan log kedua job, `117fc7a542eb60b3b39e90e04c038df06f9db9bb440f2ffb1bc4f4ffcd5a8588`. Bukti kernel dan boot tetap dari `192c529`.

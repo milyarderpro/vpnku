@@ -2,6 +2,10 @@
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
+## Pemeliharaan setelah v1.2.1
+
+- [ ] Terapkan Kill Switch Off untuk aktivasi pertama VPN utama. Periksa pratinjau CLI dan Gum, penggunaan IP asli saat gangguan serta isolasi SOCKS5. Uji upgrade dengan pilihan On, Off dan konfigurasi lama tanpa nilai agar perilaku sebelumnya tetap berlaku.
+
 ## Kandidat v1.2.1
 
 - [x] Reproduksi laporan Blocked dan kegagalan lock di `6f25ac3`. Uji empat status CLI, JSON v1, kode keluar dan tabel Gum.
