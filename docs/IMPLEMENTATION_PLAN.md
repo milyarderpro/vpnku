@@ -10,7 +10,7 @@
 - [x] Verifikasi ZIP dan SHA-256, instalasi baru dan upgrade resmi v1.2.0 dengan konfigurasi serta jadwal tersimpan di [CI pada 0d2b987](https://github.com/milyarderpro/vpnku/actions/runs/51983727044).
 - [x] Review Technical Lead lulus pada `0d2b987`.
 - [x] PR #34 masuk main. Tag v1.2.1 menunjuk ke `920b720`. Rilis Latest, unduhan publik, checksum dan installer Pages terverifikasi.
-- [ ] Konfirmasi versi dan status dari VPS setelah pemilik memperbarui instalasi.
+- [x] Pemilik mengonfirmasi v1.2.1 di VPS. IP host cocok dengan VPN utama. Sembilan dari 14 profil online, DNS OK dan IP unik.
 
 ## Tahap 9 · v1.2.0
 
