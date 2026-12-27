@@ -299,8 +299,8 @@ def _read_action(
 
 
 def _main_health(profile: Profile, status: dict[str, Any]) -> dict[str, Any]:
-    verified = status["protection"] == "active" and status["connection"] == "verified"
-    state = "healthy" if verified else ("unknown" if status["link_up"] else "blocked")
+    state = health.main_state(status)
+    verified = state == "healthy"
     return {
         **profile.public(),
         "state": state,
@@ -323,7 +323,7 @@ def _main_health(profile: Profile, status: dict[str, Any]) -> dict[str, Any]:
         "verified_at": status["checked_at"] if verified else None,
         "uniqueness": "unchecked",
         "duplicates": [],
-        "reasons": [] if verified else ["main_vpn_" + state],
+        "reasons": [] if state in ("healthy", "inactive") else ["main_vpn_" + state],
     }
 
 

@@ -40,7 +40,7 @@ from vpn_manager.menu_views import (
     title,
 )
 from vpn_manager.messages import error_text
-from vpn_manager.output import Report
+from vpn_manager.output import Report, main_label
 from vpn_manager.services.health import annotate_duplicates
 from vpn_manager.services.profiles import PROFILE_NAME
 
@@ -432,7 +432,7 @@ class Menu:
         name = f"MAIN VPN · {row['profile']}" if main else row["profile"]
         if config.get("label"):
             name += f" · {config['label']}"
-        label = state(main["connection"] if main else row["state"]).plain
+        label = main_label(main).plain if main else state(row["state"]).plain
         extra = []
         if main:
             actions = []

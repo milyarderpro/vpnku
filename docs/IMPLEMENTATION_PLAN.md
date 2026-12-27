@@ -2,6 +2,14 @@
 
 **Target rilis** · VPS Ubuntu 24.04 dengan XFCE. PC lokal hanya untuk pengembangan. Lab Ubuntu Server sudah menguji boot, pemulihan, SSH LAN dan Docker dengan gateway privat. Gunakan kembali bukti itu sejauh sesuai dengan [kebutuhan VPS](PRD.md).
 
+## Kandidat v1.2.1
+
+- [x] Reproduksi laporan Blocked dan kegagalan lock di `6f25ac3`. Uji empat status CLI, JSON v1, kode keluar dan tabel Gum.
+- [x] Uji flock bebas, dilepas saat menunggu, timeout dipercepat dan recovery pending. 333 tes unit lulus. Ruff lint dan format, sintaks Bash dan diff bersih.
+- [x] Pakai bukti jaringan dan boot [9C](TESTING.md#tahap-9c--scheduled-reconnect) karena logika jaringan dan boot tetap sama.
+- [x] Verifikasi ZIP dan SHA-256, instalasi baru dan upgrade resmi v1.2.0 dengan konfigurasi serta jadwal tersimpan di [CI pada 0d2b987](https://github.com/milyarderpro/vpnku/actions/runs/51983727044).
+- [x] Review Technical Lead lulus pada `0d2b987`.
+
 ## Tahap 9 · v1.2.0
 
 Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https://github.com/milyarderpro/vpnku/pull/31), satu rilis stabil dan satu pembaruan VPS. Rencana [#32](https://github.com/milyarderpro/vpnku/pull/32) masuk 9A. Pertahankan instalasi awal, penyedia VPN, protokol dan isolasi proxy.
@@ -66,9 +74,10 @@ Satu branch aktif `codex/main-vpn-controls` dari `e3a14a8`, satu [PR #31](https:
 - [x] Pemilik mengonfirmasi pemasangan v1.2.0 di VPS. Jaringan bawaan aktif, 6/10 profil online, DNS OK dan IP unik.
 - [x] VPS beralih dari IP biasa ke IP VPN utama terverifikasi. Enam profil tambahan tetap online dengan IP yang sama.
 - [x] Disconnect mengembalikan IP asli di VPS. Enam profil tambahan tetap online dengan IP sama.
-- [ ] Perbaiki pelaporan jaringan bawaan setelah Disconnect. Tampilkan Host Default network dan vpnmain Offline tanpa peringatan blokir palsu. Uji CLI dan JSON, cek Gum serta bedakan gangguan yang benar-benar terblokir.
+- [x] Perbaiki pelaporan jaringan bawaan setelah Disconnect. Tampilkan Host Default network dan vpnmain Offline tanpa peringatan blokir palsu. Uji CLI dan JSON, cek Gum serta bedakan gangguan yang benar-benar terblokir.
 - [x] Pemilik mengonfirmasi VPN utama tersambung dengan IP Indonesia setelah pindah ke id-jak.
 - [x] Pemilik mengonfirmasi login SSH publik baru berhasil saat VPN utama aktif di VPS v1.2.0.
+- [x] Pemilik mengonfirmasi Scheduled Reconnect berhasil lewat `vpn menu` di VPS.
 
 ## v1.1.1 · Gum pada instalasi dan pembaruan
 
@@ -271,7 +280,7 @@ Tahap 2A hanya menguji penanda. Pengujian timer jaringan dan boot nyata ada di [
 - [ ] Tuntaskan penerimaan Exclude App umum lewat [Tahap 4](#tahap-4--exclude-app).
 - [ ] Lengkapi catatan [syarat rilis VPS](PRD.md#keputusan-terpisah) yang belum terbukti. Jangan ulang aktivasi atau menguji gangguan di PC kerja maupun VPS aktif.
 
-- [ ] Usulan installer · Tunggu sebentar bila changes.lock sedang dipakai, lalu laporkan bila tetap sibuk. Pertahankan pemeriksaan transaksi pemulihan.
+- [x] Installer v1.2.1 · Tunggu maksimal 30 detik bila changes.lock sedang dipakai, lalu laporkan bila tetap sibuk. Pertahankan pemeriksaan transaksi pemulihan.
 
 **Backlog setelah MVP VPS** · Topologi tambahan, konektivitas bridge baru dan fitur Tailscale di luar kebutuhan admin. Pertahankan perlindungan trafik meski fitur ditunda.
 
