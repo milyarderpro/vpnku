@@ -1,12 +1,12 @@
 # VPNku · Serah terima Technical Lead
 
-Baca [aturan proyek](AGENTS.md) dan [Issue terakhir](https://github.com/milyarderpro/vpnku/issues/41). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
+Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpro/vpnku/issues/42). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · setelah v1.3.0
+## Mulai di sini · [v1.3.1](https://github.com/milyarderpro/vpnku/milestone/2)
 
-- Pemilik menyetujui [F18 untuk v1.3.1](docs/PRD.md#f18--auto-resolve-duplicate-ip). Auto Resolve On bawaan, tahan trafik sampai IP unik, tiga retry cepat lalu jeda hingga lima menit berulang. Catat keterbatasan migrasi Off lama. Belum diimplementasikan.
-- Pemilik menyetujui [navigasi ringkas Gum](docs/GUM.md#navigasi-ringkas) untuk v1.3.1. Pisahkan pekerjaan UX dan F18 dalam dua Issue, satu branch dan satu PR. Belum diimplementasikan.
-- Klarifikasi WireGuard untuk diskusi key. VPN Manager sudah menghitung public key klien dari private key. PublicKey di Peer adalah milik server. Belum ada keputusan fitur baru terkait key.
+- Sinkronkan `codex/v131` dari origin sebelum bekerja. Basis main `7920ae4`. Gunakan [draft PR branch ini](https://github.com/milyarderpro/vpnku/pulls?q=is%3Apr+head%3Acodex%2Fv131) ke main. Push ke branch yang sama. TL mengelola Issue dan PR. Belum ada implementasi, merge, rilis atau deployment v1.3.1.
+- **Aktif** · [#42 Auto Resolve](https://github.com/milyarderpro/vpnku/issues/42) sesuai [F18](docs/PRD.md#f18--auto-resolve-duplicate-ip). On bawaan, tahan trafik sampai unik, cek segera dan retry berkelanjutan. Perhatikan migrasi Off lama, profil aktif saat upgrade dan pembatasan branch pada CI jaringan. Berhenti untuk review TL.
+- **Menunggu review #42** · [#43 Navigasi Gum](https://github.com/milyarderpro/vpnku/issues/43) sesuai [desain disetujui](docs/GUM.md#navigasi-ringkas). Setelah kedua review, tunggu arahan TL untuk kandidat rilis. Tidak ada perubahan key WireGuard atau backlog lain dalam cakupan ini.
 
 ## Rilis v1.3.0
 
