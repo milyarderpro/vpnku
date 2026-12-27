@@ -36,6 +36,15 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 - **Upgrade.** Pemasangan tidak mengubah koneksi, aturan atau kondisi terblokir yang sudah ada. Jelaskan perubahan arti `vpn down` pada catatan rilis, termasuk untuk pengguna skrip. Saat sudah terblokir, pemilik tetap bisa memilih Disconnect untuk kembali ke internet biasa. Jangan menyimpulkan Disconnect dari status Offline saja.
 - **Ganti lokasi atau key.** Gunakan alur profil biasa pada profil utama yang sama. Saat offline cukup simpan. Saat online periksa dulu, lalu sambungkan ke pilihan baru. Jika gagal, pulihkan server, key dan kebijakan sebelumnya. Pertahankan Exclude, Public Access, Autostart dan semua profil proxy. IP setelah tersambung kembali boleh berbeda.
 
+## F18 · Auto Resolve Duplicate IP
+
+Fitur wajib untuk versi berikutnya. Usulan awal adalah **Off per profil tambahan** agar upgrade tidak memutus sesi pengguna. Saat On, periksa saat fitur diaktifkan dan setelah profil berhasil tersambung, termasuk autostart, pemulihan dan restart terjadwal. Tidak ada pemindaian IP berkala baru. Perintah status dan pemeriksaan duplikat tetap hanya membaca.
+
+- Pakai aturan F11. Bertindak hanya untuk IP publik sama yang baru diverifikasi pada dua profil aktif. Jika data meragukan, tunda dan tampilkan Unverified. Jangan menyatakan unik jika ada IP aktif yang belum diketahui.
+- Pertahankan koneksi terlama. Jika waktunya sama, pertahankan nama profil pertama menurut urutan alfabet. Jika urutan tidak diketahui, jangan menebak. VPN utama selalu dipertahankan dan ikut dibandingkan. Hanya profil tambahan yang lebih baru dengan fitur On boleh di-restart. Jika tidak ada target yang memenuhi syarat, cukup beri peringatan.
+- Tangani satu profil pada satu waktu. Periksa ulang konflik dan permintaan pengguna sebelum restart. Pertahankan lokasi, key, port, pilihan proxy, Autostart dan interval jadwal. Disconnect atau Off membatalkan percobaan berikutnya. Saat sibuk, tunda. Jika koneksi gagal, serahkan pemulihan ke 9A tanpa dua proses restart bersamaan.
+- Maksimal tiga restart tambahan per profil untuk satu rangkaian konflik. Bandingkan lagi dengan semua profil aktif setelah tiap percobaan. Jangan mereset hitungan karena restart sendiri, pemulihan atau benturan dengan IP lain. Bila masih sama, hentikan percobaan, biarkan koneksi yang sehat tetap online dan tampilkan Duplicate dengan nama profil terkait dan 3/3. Mulai lagi hanya setelah konflik selesai atau koneksi baru yang independen. IP berbeda tidak dijamin.
+
 ## F12 · Reconnect v1.2.0
 
 **9A · Auto Reconnect.** Selama pemilik masih meminta koneksi, gangguan sementara tidak boleh membuat profil berhenti mencoba selamanya. Berlaku untuk profil yang dinyalakan manual maupun lewat autostart. Autostart hanya menentukan perilaku setelah boot.

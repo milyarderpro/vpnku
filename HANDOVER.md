@@ -4,6 +4,8 @@ Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). G
 
 ## Mulai di sini · Rilis stabil v1.2.1
 
+- **Prioritas berikutnya** · Pemilik menetapkan [Auto Resolve Duplicate IP](docs/PRD.md#f18--auto-resolve-duplicate-ip) sebagai fitur wajib setelah dua profil aktif memakai IP keluar yang sama. Usulan pengaturan Off per profil, maksimal tiga percobaan pada koneksi tambahan yang lebih baru. [Checklist](docs/IMPLEMENTATION_PLAN.md#auto-resolve-duplicate-ip). PR #36 masih berisi rencana saja.
+
 - **Rencana setelah v1.2.1** · Kill Switch Off untuk aktivasi pertama VPN utama. Pertahankan pengaturan lama saat upgrade. [Checklist](docs/IMPLEMENTATION_PLAN.md#pemeliharaan-setelah-v121). Baru dicatat di PRD. Rilis v1.2.1 tetap memakai On sebagai bawaan.
 
 - [PR #34](https://github.com/milyarderpro/vpnku/pull/34) di `codex/fix-v121` berangkat dari `6f25ac3`. Kedua bug berhasil direproduksi. Status utama mengikuti perlindungan aktual. Installer menunggu changes.lock hingga 30 detik dan tetap memeriksa recovery.

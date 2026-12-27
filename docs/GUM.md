@@ -267,6 +267,10 @@ Status **Enabled** dan **Disabled** menunjukkan aturan tersimpan. Gunakan [batas
 
 Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save** dan **Restore** memakai tenggat aktual. Periksa koneksi yang terdampak sebelum Save. Pilih Restore untuk mengembalikan aturan sebelumnya. Esc atau terminal terputus membiarkan timer pemulihan berjalan. Menu meneruskan ID transaksi secara otomatis. [Panduan pemeriksaan Direct](QUICK_START.md#7-direct-di-vm-uji)
 
+## Auto Resolve Duplicate IP · Rencana
+
+Profil tambahan → **Reconnect** → **Auto Resolve Duplicate IP** → On / Off. Usulan bawaan Off. Sebelum mengaktifkan, jelaskan bahwa sesi profil ini dapat terputus hingga tiga kali. Tampilkan nama profil yang berbagi IP, hitungan percobaan dan hasil singkat. Contoh saat batas tercapai adalah `Duplicate with vpn05 · 3/3 · Online`. Diagnostics tetap hanya membaca. [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
+
 ## Reconnect v1.2.0
 
 Pada halaman profil biasa atau **Main VPN**, lihat baris **Reconnect**. Saat pemulihan berjalan, halaman itu menampilkan jumlah percobaan, waktu lokal untuk **Next retry**, dan alasan terakhir. Informasi yang sama tersedia melalui `vpn autostart PROFIL status`. Log biasa dan log di menu memakai tanggal dan jam lokal.

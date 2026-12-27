@@ -6,6 +6,12 @@
 
 - [ ] Terapkan Kill Switch Off untuk aktivasi pertama VPN utama. Periksa pratinjau CLI dan Gum, penggunaan IP asli saat gangguan serta isolasi SOCKS5. Uji upgrade dengan pilihan On, Off dan konfigurasi lama tanpa nilai agar perilaku sebelumnya tetap berlaku.
 
+### Auto Resolve Duplicate IP
+
+- [ ] Implementasikan [F18](PRD.md#f18--auto-resolve-duplicate-ip) melalui CLI, JSON v1 dan [Gum](GUM.md#auto-resolve-duplicate-ip--rencana). Pakai pemeriksaan F11 dan timer yang ada. Pisahkan urutan koneksi dari waktu perbaikan proxy. Jangan mengubah jalur trafik.
+- [ ] Simulasikan dua dan tiga profil berbagi IP, waktu sama, VPN utama, Off, Disconnect, data belum terverifikasi, jadwal bersamaan dan kegagalan yang dipulihkan 9A. Buktikan berhasil sebelum batas dan berhenti setelah tiga percobaan tanpa loop.
+- [ ] Lab CI terisolasi membuktikan sesi profil lama dan profil lain tetap berjalan, hanya target restart, serta SOCKS5 tidak memakai IP host saat gagal. Tidak perlu akun penyedia atau 1Browser.
+
 ## Kandidat v1.2.1
 
 - [x] Reproduksi laporan Blocked dan kegagalan lock di `6f25ac3`. Uji empat status CLI, JSON v1, kode keluar dan tabel Gum.
