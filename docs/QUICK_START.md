@@ -356,6 +356,18 @@ Restart terjadwal dapat memutus sesi aktif. Lihat waktu berikutnya serta IP sebe
 
 Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai lewat Connect atau Autostart. Disconnect menjeda jadwal. SOCKS5 yang sebelumnya dihentikan tetap mati selama restart terjadwal.
 
+### Auto Resolve Duplicate IP
+
+Fitur ini bawaan **Off** per profil tambahan. Aktifkan hanya bila sesi profil boleh terputus hingga tiga kali per konflik. IP yang berbeda tidak dijamin. Baca peringatan lewat `vpn auto-resolve-duplicate-ip --help` sebelum memakai `--apply`.
+
+```sh
+vpn auto-resolve-duplicate-ip vpn01 on --apply
+vpn auto-resolve-duplicate-ip vpn01 status --json
+vpn auto-resolve-duplicate-ip vpn01 off
+```
+
+Timer yang sudah ada memeriksa konflik setelah fitur diaktifkan dan setelah koneksi berhasil, termasuk Autostart, pemulihan dan restart terjadwal. VPN utama dan koneksi tertua dipertahankan. Konflik dengan waktu koneksi yang belum diketahui, misalnya setelah upgrade sebelum profil tersambung ulang, tampil sebagai **Unverified**. Jika IP tetap sama setelah tiga percobaan, profil yang sehat tetap online dan hasil menampilkan nama profil lain serta **3/3**. Lihat juga [menu Reconnect](GUM.md#auto-resolve-duplicate-ip) dan [aturan F18](PRD.md#f18--auto-resolve-duplicate-ip).
+
 ## 9. Pencopotan dan pemulihan tanpa internet
 
 Jika akses SSH dan XRDP sama-sama hilang, masuk lewat konsol provider yang sudah diuji. Untuk perubahan yang belum dikonfirmasi, jalankan `vpn rollback ID` atau `vpn recovery emergency`. Timer 180 detik dan pemulihan saat boot tetap bekerja walau terminal ditutup. Untuk melepas guard yang telah dikonfirmasi, jalankan `vpn recovery release --allow-direct` dari konsol. IP publik asli bisa terlihat kembali.

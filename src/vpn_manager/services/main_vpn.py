@@ -12,6 +12,7 @@ from vpn_manager.linux import direct, main_guard, main_network, probes, systemd,
 from vpn_manager.services import (
     automatic,
     connections,
+    duplicate_ip,
     exclusions,
     main_preview,
     public_admin,
@@ -117,6 +118,7 @@ def _use_profile(state: MainVPN, profile: Profile) -> None:
     with config.change_lock(connections.activation_lock()):
         connections.check_key_available(profile, main=True)
         main_guard.connect(state.guard, state.token, settings, endpoint)
+        duplicate_ip.record_start(profile.name)
 
 
 def _health(state: MainVPN, *, check_ip: bool) -> dict[str, Any]:
@@ -552,6 +554,7 @@ def release() -> dict[str, Any]:
     with config.change_lock(config.LOCK_FILE), recovery.main_operation():
         state = require()
         restore(state.token)
+        automatic.pause(state.profile)
     return {
         "main_vpn": {"profile": state.profile, "protection": "released", "connection": "down"},
         "warning": recovery.EMERGENCY_WARNING,

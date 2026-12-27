@@ -103,6 +103,44 @@ print("DONE")
 
 @unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
 class GumTerminalTests(unittest.TestCase):
+    def test_duplicate_resolution_warns_before_enabling_in_reconnect(self):
+        with GumSession("""
+from vpn_manager.menu_profile import reconnect_schedule
+from vpn_manager.menu_terminal import Terminal
+
+calls = []
+def request(*args):
+    assert args == ("menu-data", "profile", "schedule", "vpn01", "status")
+    return {
+        "reconnect": "monitoring", "reconnect_next_retry": None,
+        "scheduled_reconnect": {"interval_seconds": 0, "status": "off", "next_at": None,
+                                "before_ip": None, "after_ip": None},
+        "auto_resolve_duplicate_ip": {"enabled": False, "status": "off", "attempts": 0,
+                                      "max_attempts": 3, "pending": False, "duplicates": []},
+    }
+
+ui = Terminal.open(no_color=True)
+with ui.screen():
+    result = reconnect_schedule(ui, request, lambda *args: calls.append(args), "vpn01", "profile")
+assert result == "Auto Resolve Duplicate IP On"
+assert calls == [("menu-data", "profile", "auto-resolve-duplicate-ip", "vpn01", "on", "--apply")]
+print("DONE")
+""") as session:
+            session.expect("› Back".encode())
+            session.send(b"\x1b[A")
+            session.expect("› Auto Resolve Duplicate IP".encode())
+            session.send(b"\r")
+            session.expect("› Back".encode())
+            session.send(b"\x1b[A" * 2)
+            session.expect("› On".encode())
+            session.send(b"\r")
+            session.expect(b"may be interrupted up to three times")
+            session.expect("› Cancel".encode())
+            session.send(b"\x1b[B")
+            session.expect("› Turn On".encode())
+            session.send(b"\r")
+            session.expect(b"DONE")
+
     def test_schedule_custom_interval_warns_and_saves_once(self):
         with GumSession("""
 from vpn_manager.menu_profile import reconnect_schedule

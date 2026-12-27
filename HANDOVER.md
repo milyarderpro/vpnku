@@ -4,8 +4,8 @@ Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpr
 
 ## Mulai di sini · v1.3.0
 
-- Versi stabil v1.2.1. [Milestone v1.3.0](https://github.com/milyarderpro/vpnku/milestone/1) memakai branch `codex/kill-switch-default` dan [draft PR #36](https://github.com/milyarderpro/vpnku/pull/36). Baru tahap perencanaan. Cloud cukup menyinkronkan branch ini dan push ke branch yang sama.
-- Mulai [#37 Auto Resolve Duplicate IP](https://github.com/milyarderpro/vpnku/issues/37). Setelah review TL, lanjut [#38 Kill Switch Off untuk aktivasi pertama](https://github.com/milyarderpro/vpnku/issues/38). Ikuti kriteria di Issue dan keputusan produk di PRD.
+- Versi stabil v1.2.1. [Milestone v1.3.0](https://github.com/milyarderpro/vpnku/milestone/1) memakai branch `codex/kill-switch-default` dan [draft PR #36](https://github.com/milyarderpro/vpnku/pull/36).
+- Kandidat [#37 Auto Resolve Duplicate IP](https://github.com/milyarderpro/vpnku/issues/37) mencakup CLI, JSON v1, menu Gum dan timer reconnect. Bawaan Off. Lab kernel memeriksa batas tiga restart dan sesi SOCKS5 kedua profil tetangga. Cocokkan [CI PR #36](https://github.com/milyarderpro/vpnku/pull/36/checks) dengan SHA kandidat saat review. Setelah review TL, lanjut [#38 Kill Switch Off untuk aktivasi pertama](https://github.com/milyarderpro/vpnku/issues/38).
 - Di luar rilis ini ada [#39 timeout SOCKS5](https://github.com/milyarderpro/vpnku/issues/39) dan [#40 vpn logs lambat](https://github.com/milyarderpro/vpnku/issues/40). Keduanya masih perlu diagnosis jika diprioritaskan.
 - Technical Lead lokal mengurus GitHub dan review. Pemilik menyetujui merge, publikasi dan deployment secara terpisah. Plan lama menjadi arsip.
 

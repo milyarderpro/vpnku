@@ -173,7 +173,7 @@ class Menu:
 
     def _change_profile(self, row: Report, details: Report, *arguments: str) -> Report:
         action = arguments[2] if arguments[0] == "menu-data" else arguments[0]
-        metadata_only = action in {"label", "autostart", "schedule"}
+        metadata_only = action in {"label", "autostart", "schedule", "auto-resolve-duplicate-ip"}
         try:
             result = self.request(*arguments)
         except VpnError:

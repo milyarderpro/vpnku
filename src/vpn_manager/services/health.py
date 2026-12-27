@@ -175,8 +175,15 @@ def annotate_duplicates(reports: list[dict[str, Any]], *, unique: bool = False) 
             report["ready"] = False
 
 
-def measure_all(profiles: list[Profile], *, unique: bool = False) -> list[dict[str, Any]]:
+def measure_all(
+    profiles: list[Profile], *, unique: bool = False, requested_proxy_only: bool = False
+) -> list[dict[str, Any]]:
+    def inspect(profile: Profile) -> dict[str, Any]:
+        if requested_proxy_only:
+            return measure(profile, require_proxy=proxy.requested(profile.name))
+        return measure(profile)
+
     with ThreadPoolExecutor(max_workers=4) as pool:
-        reports = list(pool.map(measure, profiles))
+        reports = list(pool.map(inspect, profiles))
     annotate_duplicates(reports, unique=unique)
     return reports

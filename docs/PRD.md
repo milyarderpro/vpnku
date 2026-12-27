@@ -38,7 +38,7 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 
 ## F18 · Auto Resolve Duplicate IP
 
-Fitur wajib untuk versi berikutnya. Usulan awal adalah **Off per profil tambahan** agar upgrade tidak memutus sesi pengguna. Saat On, periksa saat fitur diaktifkan dan setelah profil berhasil tersambung, termasuk autostart, pemulihan dan restart terjadwal. Tidak ada pemindaian IP berkala baru. Perintah status dan pemeriksaan duplikat tetap hanya membaca.
+Fitur v1.3.0 ini bawaan **Off per profil tambahan** agar upgrade tidak memutus sesi pengguna. Saat On, periksa saat fitur diaktifkan dan setelah profil berhasil tersambung, termasuk autostart, pemulihan dan restart terjadwal. Tidak ada pemindaian IP berkala baru. Perintah status dan pemeriksaan duplikat tetap hanya membaca.
 
 - Pakai aturan F11. Bertindak hanya untuk IP publik sama yang baru diverifikasi pada dua profil aktif. Jika data meragukan, tunda dan tampilkan Unverified. Jangan menyatakan unik jika ada IP aktif yang belum diketahui.
 - Pertahankan koneksi terlama. Jika waktunya sama, pertahankan nama profil pertama menurut urutan alfabet. Jika urutan tidak diketahui, jangan menebak. VPN utama selalu dipertahankan dan ikut dibandingkan. Hanya profil tambahan yang lebih baru dengan fitur On boleh di-restart. Jika tidak ada target yang memenuhi syarat, cukup beri peringatan.

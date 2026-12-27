@@ -31,7 +31,15 @@ from vpn_manager.linux import (
     socks,
     systemd,
 )
-from vpn_manager.services import automatic, connections, exclusions, main_vpn, proxy, recovery
+from vpn_manager.services import (
+    automatic,
+    connections,
+    duplicate_ip,
+    exclusions,
+    main_vpn,
+    proxy,
+    recovery,
+)
 from vpn_manager.services.profiles import ProfileStore, resource_name
 from vpn_manager.wg_config import parse_wireguard
 
@@ -1178,6 +1186,41 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 assert command("proxy", "start", name)[1] == 0
                 assert_echo(port, PROFILES[0])
 
+            with connect(ports[0]) as older, connect(port) as replaced:
+                older.sendall(b"before-duplicate")
+                assert (
+                    receive_exact(older, len(b"lab-a:before-duplicate"))
+                    == b"lab-a:before-duplicate"
+                )
+                replaced.sendall(b"before-duplicate")
+                assert (
+                    receive_exact(replaced, len(b"lab-a:before-duplicate"))
+                    == b"lab-a:before-duplicate"
+                )
+                action = ("auto-resolve-duplicate-ip", name)
+                assert command(*action, "on", "--apply")[1] == 0
+                with patch.object(connections, "start", wraps=connections.start) as start:
+                    for _ in range(4):
+                        automatic.tick(name)
+                    assert start.call_count == 3
+                    assert all(call.args[0] == restored for call in start.call_args_list)
+                final, code = command(*action, "status")
+                assert code == 0 and final["auto_resolve_duplicate_ip"] == {
+                    "enabled": True,
+                    "status": "duplicate",
+                    "pending": False,
+                    "attempts": 3,
+                    "max_attempts": 3,
+                    "duplicates": [PROFILES[0]],
+                }, final
+                assert_old_session_closed(replaced, must_close=True)
+                assert_echo(port, PROFILES[0])
+                older.sendall(b"after-duplicate")
+                assert (
+                    receive_exact(older, len(b"lab-a:after-duplicate")) == b"lab-a:after-duplicate"
+                )
+                assert command(*action, "off")[1] == 0
+
             neighbor.sendall(b"after")
             assert receive_exact(neighbor, len(b"lab-b:after")) == b"lab-b:after"
         _assert_path(MAIN_PROFILE, ports)
@@ -1190,6 +1233,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
     )
     print("PASS Proxy-only recovery and alternate DNS endpoint with no underlay fallback.")
     print("PASS Scheduled profile restart preserves a stopped proxy and neighboring sessions.")
+    print(
+        "PASS Duplicate IP restarts only the newer profile, stops at 3/3 and preserves both neighboring SOCKS5 sessions."
+    )
 
 
 def run_main_test(scratch: Path) -> None:
@@ -1267,6 +1313,7 @@ def run_main_test(scratch: Path) -> None:
                 data = data.replace(TRANSPORT_IPS[index].encode(), b"bootstrap.example")
             else:
                 port = free_port()
+                duplicate_ip.record_start(profile)
             store.add(profile, data, "", str(port) if port is not None else None)
             peer = start_child("peer", profile, str(scratch), device=f"test-peer-{index}")
             stack.callback(cleanup_child, peer)

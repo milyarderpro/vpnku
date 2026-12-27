@@ -40,6 +40,7 @@ src/vpn_manager/services/__init__.py
 src/vpn_manager/services/automatic.py
 src/vpn_manager/services/connections.py
 src/vpn_manager/services/doctor.py
+src/vpn_manager/services/duplicate_ip.py
 src/vpn_manager/services/exclusions.py
 src/vpn_manager/services/health.py
 src/vpn_manager/services/main_preview.py
