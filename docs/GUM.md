@@ -304,9 +304,9 @@ Jika perubahan memerlukan transaksi pemulihan, menu langsung menampilkan **Save*
 
 ## Auto Resolve Duplicate IP
 
-Pada profil tambahan, buka **Reconnect** → **Auto Resolve Duplicate IP** → **On** atau **Off**. Bawaan **Off**. Layar konfirmasi **Turn On** menjelaskan bahwa sesi aktif profil ini bisa terputus hingga tiga kali per konflik.
+Pada profil tambahan, buka **Reconnect** → **Auto Resolve Duplicate IP** → **On** atau **Off**. Bawaan **On** mulai v1.3.1. Pilih kembali Off bila profil lama boleh berbagi IP. Layar konfirmasi **Turn On** mengingatkan bahwa sesi aktif profil bisa terputus.
 
-Halaman **Reconnect** menampilkan hasil, nama profil yang berbagi IP dan hitungan percobaan. Contoh saat batas tercapai adalah `Duplicate with vpn05 · 3/3 · Online`. Gunakan **Off** atau **Disconnect** untuk membatalkan percobaan berikutnya. **Diagnostics** hanya membaca kondisi koneksi. [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
+Halaman **Reconnect** menampilkan **Checking**, **Resolving**, **Blocked** atau **Online** dengan profil yang berbagi IP, alasan, jumlah percobaan dan waktu retry saat tersedia. Gunakan **Off** untuk mengizinkan duplikat atau **Disconnect** untuk menghentikan percobaan. **Diagnostics** membaca kondisi koneksi. [Panduan upgrade](QUICK_START.md#auto-resolve-duplicate-ip) · [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
 
 ## Reconnect v1.2.0
 

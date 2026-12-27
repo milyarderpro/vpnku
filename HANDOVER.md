@@ -4,8 +4,10 @@ Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpr
 
 ## Mulai di sini · [v1.3.1](https://github.com/milyarderpro/vpnku/milestone/2)
 
-- Sinkronkan `codex/v131` dari origin sebelum bekerja. Basis main `7920ae4`. Gunakan [draft PR #44](https://github.com/milyarderpro/vpnku/pull/44) ke main. Push ke branch yang sama. TL mengelola Issue dan PR. Belum ada implementasi, merge, rilis atau deployment v1.3.1.
-- **Aktif** · [#42 Auto Resolve](https://github.com/milyarderpro/vpnku/issues/42) sesuai [F18](docs/PRD.md#f18--auto-resolve-duplicate-ip). On bawaan, tahan trafik sampai unik, cek segera dan retry berkelanjutan. Perhatikan migrasi Off lama, profil aktif saat upgrade dan pembatasan branch pada CI jaringan. Berhenti untuk review TL.
+- [Draft PR #44](https://github.com/milyarderpro/vpnku/pull/44) memakai `codex/v131` ke main. Implementasi #42 berangkat dari `b660ec3` yang disinkronkan dari origin.
+- **Untuk review TL** · [#42 Auto Resolve](https://github.com/milyarderpro/vpnku/issues/42). Pemeriksaan memakai relay SOCKS5 privat. Listener pengguna menunggu verifikasi DNS, jalur proxy dan keunikan IP. Monitor menutup sesi yang kalah, menerapkan urutan profil lama dan melanjutkan retry setelah tiga percobaan. Off eksplisit tersimpan. Installer memberi pemberitahuan upgrade. Monitor yang sudah berjalan memeriksa profil aktif pada giliran berikutnya.
+- **Bukti** · [Checks PR #44](https://github.com/milyarderpro/vpnku/pull/44/checks) untuk hasil pada SHA PR. Lab jaringan memeriksa trafik SOCKS5, sesi tetangga, Start serentak, profil lama, retry dan pembatalan. Bukti 9B/9C di bawah tetap menjadi acuan untuk pengaturan boot VPN utama dan jadwal. Jalur Autostart SOCKS5 ikut diperiksa pada kandidat ini.
+- **Risiko** · Rotasi bergantung pada IP yang diberikan provider. Konflik yang muncul setelah verifikasi terdeteksi pada pemeriksaan berikutnya. Gunakan hasil CI sebelum memutuskan kesiapan merge.
 - **Menunggu review #42** · [#43 Navigasi Gum](https://github.com/milyarderpro/vpnku/issues/43) sesuai [desain disetujui](docs/GUM.md#navigasi-ringkas). Setelah kedua review, tunggu arahan TL untuk kandidat rilis. Tidak ada perubahan key WireGuard atau backlog lain dalam cakupan ini.
 
 ## Rilis v1.3.0

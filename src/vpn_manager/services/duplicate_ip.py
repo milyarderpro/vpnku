@@ -1,33 +1,35 @@
 """Settings, connection order and retry state for duplicate IP resolution."""
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from time import monotonic_ns
+from re import search
+from time import monotonic, monotonic_ns, time
 from typing import Any
 
 from vpn_manager import config
 from vpn_manager.errors import VpnError
-from vpn_manager.services.profiles import PROFILE_NAME, RESOURCE_PREFIX, resource_name
+from vpn_manager.services.profiles import resource_name
 
-LIMIT = 3
+DELAYS = (0, 0, 30, 60, 120, 180, 300)
+MONITOR_SECONDS = 20
 WARNING = (
-    "Active sessions on this profile may be interrupted up to three times per conflict. "
-    "A different public IP is not guaranteed."
+    "Active sessions on this profile may be interrupted. A different public IP is not guaranteed."
 )
-SETTING_SUFFIX = ".duplicate-ip.json"
-RESOLUTION_SUFFIX = ".duplicate-ip-resolution.json"
 
 
 @dataclass(frozen=True)
 class Resolution:
-    pending: bool = False
     attempts: int = 0
-    status: str = "waiting"
+    status: str = "checking"
     duplicates: tuple[str, ...] = ()
+    due: int = 0
+    reason: str | None = None
+    address: str | None = None
 
 
 def _setting(name: str) -> Path:
-    return config.STATE_DIR / (resource_name(name) + SETTING_SUFFIX)
+    return config.STATE_DIR / (resource_name(name) + ".duplicate-ip.json")
 
 
 def _runtime(name: str, suffix: str) -> Path:
@@ -36,20 +38,18 @@ def _runtime(name: str, suffix: str) -> Path:
 
 def enabled(name: str) -> bool:
     path = _setting(name)
-    if not path.exists():
-        return False
-    if config.read_json(path) is not True:
+    value = config.read_json(path) if path.exists() else True
+    if type(value) is not bool:
         raise VpnError("Invalid Auto Resolve Duplicate IP setting.")
-    return True
+    return value
 
 
 def save_setting(name: str, value: bool) -> None:
-    path = _setting(name)
-    if value:
-        config.write_json(path, True)
-    elif path.exists():
-        path.unlink()
-        config.sync_directory(path.parent)
+    config.write_json(_setting(name), value)
+
+
+def remove_setting(name: str) -> None:
+    _setting(name).unlink(missing_ok=True)
 
 
 def record_start(name: str) -> None:
@@ -66,81 +66,81 @@ def started_at(name: str) -> int | None:
 
 
 def state(name: str) -> Resolution:
-    path = _runtime(name, RESOLUTION_SUFFIX)
+    path = _runtime(name, ".duplicate-ip-resolution.json")
     if not path.exists():
         return Resolution()
     value = config.read_json(path)
     try:
+        # v1.3.0's result cannot grant access. Retain the conflict attempt count.
+        if "pending" in value:
+            return Resolution(attempts=value["attempts"])
         value["duplicates"] = tuple(value["duplicates"])
-        resolution = Resolution(**value)
+        result = Resolution(**value)
         if (
-            type(resolution.pending) is bool
-            and type(resolution.attempts) is int
-            and 0 <= resolution.attempts <= LIMIT
-            and resolution.status in {"waiting", "unique", "unverified", "duplicate"}
+            type(result.attempts) is int
+            and result.attempts >= 0
+            and type(result.due) is int
+            and result.due >= 0
+            and result.status in {"checking", "online", "blocked", "resolving"}
         ):
-            return resolution
+            return result
     except (KeyError, TypeError, ValueError):
         pass
     raise VpnError("Invalid duplicate IP resolution state.")
 
 
 def save(name: str, resolution: Resolution) -> None:
-    config.write_json(_runtime(name, RESOLUTION_SUFFIX), asdict(resolution))
+    config.write_json(_runtime(name, ".duplicate-ip-resolution.json"), asdict(resolution))
 
 
 def clear(name: str) -> None:
-    _runtime(name, RESOLUTION_SUFFIX).unlink(missing_ok=True)
+    _runtime(name, ".duplicate-ip-resolution.json").unlink(missing_ok=True)
 
 
-def request_check(name: str) -> None:
-    resolution = state(name)
-    if not resolution.pending:
-        save(name, replace(resolution, pending=True))
+def retry_delay(attempts: int) -> int:
+    return DELAYS[min(attempts, len(DELAYS)) - 1]
 
 
-def enabled_profiles() -> list[str]:
-    profiles = []
-    for path in config.STATE_DIR.glob(RESOURCE_PREFIX + "*" + SETTING_SUFFIX):
-        name = path.name.removesuffix(SETTING_SUFFIX).removeprefix(RESOURCE_PREFIX)
-        if PROFILE_NAME.fullmatch(name) and not name.endswith("-"):
-            profiles.append(name)
-    return profiles
+def record_check(now: int) -> None:
+    config.write_json(config.RUNTIME_DIR / "duplicate-ip-check.json", now + MONITOR_SECONDS)
 
 
-def report(name: str) -> dict[str, Any]:
+def next_check() -> int:
+    path = config.RUNTIME_DIR / "duplicate-ip-check.json"
+    return config.read_json(path) if path.exists() else 0
+
+
+def report(name: str, *, active: bool = True) -> dict[str, Any]:
     value = enabled(name)
-    resolution = state(name) if value else Resolution(status="off")
+    resolution = (
+        state(name) if value and active else Resolution(status="offline" if value else "off")
+    )
+    next_retry = None
+    status = resolution.status
+    if status == "resolving" and resolution.due > monotonic():
+        status = "blocked"
+    due = resolution.due or (next_check() if status in {"blocked", "resolving"} else 0)
+    if due:
+        next_retry = datetime.fromtimestamp(time() + max(0, due - monotonic()), UTC)
     return {
         "enabled": value,
-        "status": resolution.status,
-        "pending": resolution.pending,
+        "status": status,
+        "pending": status in {"blocked", "resolving"},
         "attempts": resolution.attempts,
-        "max_attempts": LIMIT,
+        "max_attempts": None,
         "duplicates": list(resolution.duplicates),
+        "reason": resolution.reason,
+        "next_retry": next_retry.isoformat() if next_retry else None,
     }
 
 
-def assess(name: str, rows: list[dict[str, Any]], attempts: int) -> Resolution:
-    """Choose only a later connection in a freshly verified duplicate group."""
-    target = next(row for row in rows if row["profile"] == name)
-    duplicates = tuple(sorted(target["duplicates"]))
-    if target["tunnel_unit"] != "active":
-        return Resolution(attempts=attempts, status="unverified", duplicates=duplicates)
-    if target["uniqueness"] == "verified":
-        return Resolution(attempts=attempts, status="unique")
-    if not duplicates:
-        return Resolution(attempts=attempts, status="unverified")
-    if attempts >= LIMIT:
-        return Resolution(attempts=attempts, status="duplicate", duplicates=duplicates)
-    group = (name, *duplicates)
-    starts = {member: started_at(member) for member in group}
-    if any(value is None for value in starts.values()):
-        return Resolution(attempts=attempts, status="unverified", duplicates=duplicates)
-    oldest = min(group, key=lambda member: (starts[member], member))
-    return Resolution(
-        pending=name != oldest,
-        attempts=attempts,
-        status="duplicate",
-        duplicates=duplicates,
-    )
+def _profile_order(name: str) -> tuple[float, str]:
+    number = search(r"[0-9]+", name)
+    return (int(number[0]) if number else float("inf"), name)
+
+
+def keeps_connection(group: list[str]) -> str:
+    starts = {name: started_at(name) for name in group}
+    if any(start is None for start in starts.values()):
+        return min(group, key=_profile_order)
+    return min(group, key=lambda name: (starts[name], _profile_order(name)))

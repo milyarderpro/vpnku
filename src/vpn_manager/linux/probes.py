@@ -3,7 +3,7 @@ import json
 
 from vpn_manager.errors import VpnError
 from vpn_manager.linux.commands import run
-from vpn_manager.linux.socks import LOOPBACK
+from vpn_manager.linux.socks import LOOPBACK, relay_socket
 
 IP_CHECK_HOST = "api.ipify.org"
 CHECK_TIMEOUT_SECONDS = 7
@@ -50,6 +50,12 @@ def public_ip(
     else:
         raise ValueError("A protected namespace or a local SOCKS5 port is required")
     return _query_public_ip(prefix, ["--noproxy", "", *path])
+
+
+def relay_public_ip(profile: str) -> str | None:
+    return _query_public_ip(
+        [], ["--noproxy", "", "--socks5-hostname", f"localhost{relay_socket(profile)}"]
+    )
 
 
 def verify_direct(prefix: list[str]) -> None:

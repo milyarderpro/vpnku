@@ -38,7 +38,7 @@ Berlaku saat jaringan fisik dan layanan pendukung sehat. Komunikasi lokal sepert
 
 ## F18 · Auto Resolve Duplicate IP
 
-**Keputusan untuk v1.3.1 · belum diterapkan.** [Perilaku v1.3.0](QUICK_START.md#auto-resolve-duplicate-ip) masih berlaku sampai rilis berikutnya.
+**Target v1.3.1.** [Panduan penggunaan dan upgrade](QUICK_START.md#auto-resolve-duplicate-ip).
 
 - Auto Resolve bawaan On per profil tambahan, termasuk profil lama. Pada v1.3.0 Off dan belum diatur sama-sama tidak memiliki berkas pengaturan. Beri tahu pengguna sebelum upgrade bahwa Off lama tidak dapat dibedakan. Mulai v1.3.1 simpan pilihan Off secara eksplisit dan pertahankan saat upgrade. Off mengizinkan duplikat, tetap mengikuti isolasi SOCKS5.
 - Saat On, tahan trafik pengguna sampai DNS, jalur proxy dan keunikan IP publik terverifikasi. Periksa segera saat Connect, Restart, Autostart, recovery, jadwal, ganti lokasi atau key dan saat mengaktifkan proxy. Jangan menunggu timer untuk pemeriksaan awal. Bedakan probe internal dari trafik pengguna. Hasil yang belum pasti tetap diblokir dan diperiksa ulang otomatis. Jangan menyalakan proxy yang sengaja dihentikan.

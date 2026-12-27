@@ -42,15 +42,21 @@ class ReportingCLITests(unittest.TestCase):
             "public_ip": address,
             "ready": bool(address),
             "tunnel_unit": unit,
+            "tunnel_link": "up" if unit == "active" else "down",
             "desired_up": desired,
             "reasons": []
             if address
             else ["tunnel_ip_unverified" if desired else "tunnel_inactive"],
         }
 
-    def measure(self, profile):
+    def measure(self, profile, *, require_proxy=None, probe_relay=False):
         report = self.reports[profile.name]
-        return {**report, "reasons": list(report["reasons"])}
+        report = {**report, "reasons": list(report["reasons"])}
+        if not probe_relay:
+            report["auto_resolve_duplicate_ip"] = duplicate_ip.report(
+                profile.name, active=report["desired_up"]
+            )
+        return report
 
     @staticmethod
     def call_admin(arguments, _stdin):
@@ -67,21 +73,24 @@ class ReportingCLITests(unittest.TestCase):
         self.assertEqual(output["schema_version"], 1)
         return output, code
 
-    def test_duplicate_resolution_cli_opt_in_and_read_only_status(self):
+    def test_duplicate_resolution_cli_default_on_and_read_only_status(self):
         self.profile("extra", 1, "8.8.8.8")
         connections._wanted_file("extra").touch()
         action = ("auto-resolve-duplicate-ip", "extra")
         result, code = self.run_cli(*action)
         self.assertEqual(code, 0)
-        self.assertFalse(result["auto_resolve_duplicate_ip"]["enabled"])
+        self.assertTrue(result["auto_resolve_duplicate_ip"]["enabled"])
+        self.assertEqual(result["auto_resolve_duplicate_ip"]["status"], "checking")
         self.assertFalse(config.LOCK_FILE.exists())
+        self.assertEqual(self.run_cli(*action, "off")[1], 0)
+        self.assertIs(config.read_json(config.STATE_DIR / "vpm-extra.duplicate-ip.json"), False)
         result, code = self.run_cli(*action, "on")
         self.assertNotEqual(code, 0)
         self.assertIn("may be interrupted", result["message"])
         self.assertFalse(duplicate_ip.enabled("extra"))
         result, code = self.run_cli(*action, "on", "--apply")
         self.assertEqual(code, 0)
-        self.assertTrue(result["auto_resolve_duplicate_ip"]["pending"])
+        self.assertEqual(result["auto_resolve_duplicate_ip"]["status"], "online")
         with patch.object(duplicate_ip, "save", side_effect=AssertionError("Read mutated state")):
             result, code = self.run_cli("status")
             self.assertEqual(code, 0)
@@ -90,7 +99,9 @@ class ReportingCLITests(unittest.TestCase):
             self.assertEqual(self.run_cli(*action)[1], 0)
         self.assertEqual(self.run_cli(*action, "off")[1], 0)
         self.assertFalse(duplicate_ip.enabled("extra"))
-        self.assertFalse(duplicate_ip.state("extra").pending)
+        result, code = self.run_cli(*action)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["auto_resolve_duplicate_ip"]["status"], "off")
 
     def test_duplicate_resolution_cli_rejects_main(self):
         self.profile("primary", 1, "8.8.8.8")
@@ -99,7 +110,7 @@ class ReportingCLITests(unittest.TestCase):
             result, code = self.run_cli("auto-resolve-duplicate-ip", "primary", "on", "--apply")
         self.assertNotEqual(code, 0)
         self.assertIn("additional profiles", result["message"])
-        self.assertFalse(duplicate_ip.enabled("primary"))
+        self.assertFalse((config.STATE_DIR / "vpm-primary.duplicate-ip.json").exists())
 
     def test_list_uses_main_link_only_in_terminal_output(self):
         self.profile("primary", 1, "8.8.8.8")

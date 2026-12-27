@@ -362,15 +362,19 @@ Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai l
 
 ### Auto Resolve Duplicate IP
 
-Mulai v1.3.0, fitur ini bawaan **Off** per profil tambahan, termasuk setelah upgrade dari v1.2.1. Aktifkan hanya bila sesi profil boleh terputus hingga tiga kali per konflik. IP yang berbeda tidak dijamin. Baca peringatan lewat `vpn auto-resolve-duplicate-ip --help` sebelum memakai `--apply`.
+**Sebelum upgrade ke v1.3.1** · Auto Resolve menjadi **On** untuk profil tambahan baru dan lama. v1.3.0 menyimpan Off dan belum diatur dengan cara yang sama. Setelah update, atur kembali **Off** pada profil yang boleh berbagi IP. Pilihan Off yang disimpan mulai v1.3.1 bertahan saat update berikutnya. Installer tidak menjalankan atau menghentikan layanan. Monitor profil yang sudah aktif akan memeriksa profil secara otomatis pada giliran berikutnya dan dapat menutup sesi SOCKS5 saat verifikasi.
 
-```sh
+```bash
 vpn auto-resolve-duplicate-ip vpn01 on --apply
 vpn auto-resolve-duplicate-ip vpn01 status --json
 vpn auto-resolve-duplicate-ip vpn01 off
 ```
 
-Timer yang sudah ada memeriksa konflik setelah fitur diaktifkan dan setelah koneksi berhasil, termasuk Autostart, pemulihan dan restart terjadwal. VPN utama dan koneksi tertua dipertahankan. Konflik dengan waktu koneksi yang belum diketahui, misalnya setelah upgrade sebelum profil tersambung ulang, tampil sebagai **Unverified**. Jika IP tetap sama setelah tiga percobaan, profil yang sehat tetap online dan hasil menampilkan nama profil lain serta **3/3**. Lihat juga [menu Reconnect](GUM.md#auto-resolve-duplicate-ip) dan [aturan F18](PRD.md#f18--auto-resolve-duplicate-ip).
+Saat On, listener SOCKS5 ditahan sampai DNS, jalur SOCKS5 privat dan IP publik terverifikasi. Pemeriksaan dimulai saat menyambung, restart, pemulihan, perubahan konfigurasi atau proxy dinyalakan. Periksa **Checking**, **Resolving**, **Blocked** atau **Online** pada status. Saat ditahan, alasan, jumlah percobaan dan perkiraan waktu pemeriksaan berikutnya tersedia. Proxy yang sengaja dihentikan tetap mati.
+
+VPN utama tetap dipertahankan, lalu profil yang tersambung lebih dulu. Jika waktu koneksi tidak lengkap atau seri, nomor profil terkecil didahulukan dan nama menjadi pembeda berikutnya. Profil Off boleh berbagi IP. Jika berbenturan dengan profil Off, profil On yang ditahan. Monitor menutup sesi SOCKS5 yang kalah saat konflik ditemukan. IP bisa berubah di antara pemeriksaan, dan provider bisa terus memberikan IP yang sama.
+
+Tiga percobaan pertama segera dijalankan bila konflik masih terverifikasi. Jeda sejak percobaan selesai berikutnya 30, 60, 120, 180, lalu 300 detik berulang. **Disconnect** atau **Off** membatalkan resolusi profil. [Menu Reconnect](GUM.md#auto-resolve-duplicate-ip) · [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
 
 ## 9. Pencopotan dan pemulihan tanpa internet
 

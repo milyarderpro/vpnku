@@ -5,6 +5,7 @@ from vpn_manager import config
 from vpn_manager.errors import InputError, VpnError
 from vpn_manager.linux import namespace, probes, systemd
 from vpn_manager.linux.socks import LOOPBACK
+from vpn_manager.services import duplicate_ip
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 from vpn_manager.wg_config import validate_proxy_port
 
@@ -21,6 +22,39 @@ def _environment_file(name: str) -> Path:
 
 def requested(name: str) -> bool:
     return _environment_file(name).exists()
+
+
+def _permit(name: str) -> Path:
+    return _environment_file(name).with_suffix(".proxy-allowed")
+
+
+def permitted(name: str) -> bool:
+    return _permit(name).exists()
+
+
+def revoke(name: str) -> None:
+    _permit(name).unlink(missing_ok=True)
+
+
+def hold(name: str) -> None:
+    """Stop public ingress and its sessions, keeping the private probe relay available."""
+    revoke(name)
+    host, _ = proxy_units(name)
+    if systemd.service_state(host) not in {"inactive", "failed"}:
+        systemd.stop_for_recovery(host)
+
+
+def publish(profile: Profile) -> None:
+    name = profile.name
+    if not requested(name):
+        return
+    if not permitted(name):
+        config.write_file(_permit(name), "allowed\n")
+    try:
+        systemd.change_services("start", proxy_units(name)[0])
+    except (OSError, VpnError):
+        hold(name)
+        raise
 
 
 def url(profile: Profile) -> str | None:
@@ -41,7 +75,12 @@ def start(profile: Profile) -> None:
     previous_request = environment.exists()
     record_request(profile)
     try:
-        systemd.change_services("start", proxy_units(profile.name)[0])
+        host, relay = proxy_units(profile.name)
+        if not duplicate_ip.enabled(profile.name):
+            publish(profile)
+        elif not permitted(profile.name) or systemd.service_state(host) != "active":
+            hold(profile.name)
+            systemd.change_services("start", relay)
     except VpnError:
         if not previous_request:
             environment.unlink(missing_ok=True)
@@ -55,6 +94,7 @@ def stop(name: str) -> None:
 
 
 def clear_request(name: str) -> None:
+    revoke(name)
     _environment_file(name).unlink(missing_ok=True)
 
 

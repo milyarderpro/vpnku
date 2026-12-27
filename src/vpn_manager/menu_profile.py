@@ -221,6 +221,8 @@ def proxy_action(row: Report) -> Choice:
     if row.get("proxy_port"):
         if status == "active":
             return "proxy-stop", "Stop proxy · closes proxy sessions"
+        if row.get("proxy_requested") and status not in TRANSITIONAL:
+            return "proxy-stop", "Stop proxy"
         if status not in TRANSITIONAL and row["tunnel_link"] == "up" and row.get("route_protected"):
             return "proxy-start", "Start proxy"
     return "proxy", "Proxy settings"
@@ -238,7 +240,9 @@ def change_proxy(ui: Terminal, change: Request, name: str, action: str) -> str |
     ui.message(
         "SOCKS5",
         result.get("proxy") or "",
-        (status or "Unknown").capitalize(),
+        (
+            result.get("auto_resolve_duplicate_ip", {}).get("status") or status or "Unknown"
+        ).capitalize(),
         _reasons(result),
     )
     return None

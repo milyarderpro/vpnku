@@ -59,7 +59,7 @@ def _fields(console: Console, values: Report, *, width: int = 13) -> None:
             value = "Yes" if value else "No"
         elif value is None or value == "":
             value = EMPTY
-        console.print(Text.assemble((f"{key:<{width}}", "dim"), str(value)))
+        console.print(Text.assemble((f"{key:<{width - 1}} ", "dim"), str(value)))
 
 
 def _details(console: Console, row: Report) -> None:
@@ -90,6 +90,8 @@ def _details(console: Console, row: Report) -> None:
             "Reason": _reasons(row),
         },
     )
+    if row.get("auto_resolve_duplicate_ip"):
+        _fields(console, duplicate_ip_fields(row), width=26)
 
 
 def _reasons(row: Report) -> str:
@@ -190,15 +192,15 @@ def _profiles(console: Console, action: str, payload: Report, verbose: bool) -> 
             summary += "  ·  No duplicates"
         console.print(summary, style="dim")
         for row in rows:
+            resolution = row.get("auto_resolve_duplicate_ip", {})
+            if resolution.get("status") in {"checking", "resolving", "blocked"}:
+                fields = duplicate_ip_fields(row)
+                details = "  ·  ".join(str(value) for value in list(fields.values())[1:] if value)
+                console.print(f"! {row['profile']}  {details}", style="yellow")
+                continue
             if row.get("duplicates"):
-                resolution = row.get("auto_resolve_duplicate_ip", {})
-                attempts = resolution.get("attempts", 0)
-                limit = resolution.get("max_attempts")
-                progress = (
-                    f" · {attempts}/{limit} · Online" if attempts and attempts == limit else ""
-                )
                 console.print(
-                    f"! {row['profile']} shares IP with " + ", ".join(row["duplicates"]) + progress,
+                    f"! {row['profile']} shares IP with " + ", ".join(row["duplicates"]),
                     style="yellow",
                 )
             elif row["state"] not in {"healthy", "inactive"}:
@@ -394,15 +396,12 @@ def duplicate_ip_fields(report: Report) -> Report:
     peers = ", ".join(setting["duplicates"])
     if peers:
         status += f" with {peers}"
-    elif setting["pending"]:
-        status = "Check pending"
-    if peers or setting["attempts"]:
-        status += f" · {setting['attempts']}/{setting['max_attempts']}"
-    if setting["status"] == "duplicate":
-        status += " · Online"
     return {
         "Auto Resolve Duplicate IP": "On" if setting["enabled"] else "Off",
         "IP conflict": status if setting["enabled"] else None,
+        **({"IP attempts": setting["attempts"]} if setting["attempts"] else {}),
+        **({"IP reason": setting["reason"].replace("_", " ")} if setting.get("reason") else {}),
+        **({"IP retry": _time(setting["next_retry"])} if setting.get("next_retry") else {}),
     }
 
 
@@ -559,7 +558,12 @@ def display(action: str, payload: Report, code: int, *, verbose: bool, no_color:
         console.print(f"✓ {name} proxy stopped", style="green")
     elif "state" in payload:
         if not payload["ready"]:
-            console.print(f"! {name}  {_reasons(payload) or 'Not ready'}", style="yellow")
+            phase = payload.get("auto_resolve_duplicate_ip", {}).get("status")
+            if phase in {"checking", "resolving", "blocked"}:
+                console.print(f"! {name}  {phase.capitalize()}", style="yellow")
+                _fields(console, duplicate_ip_fields(payload), width=26)
+            else:
+                console.print(f"! {name}  {_reasons(payload) or 'Not ready'}", style="yellow")
         elif action == "ip":
             console.print(payload["public_ip"])
         elif action == "ready":

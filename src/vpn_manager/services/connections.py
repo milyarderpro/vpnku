@@ -126,8 +126,9 @@ def stop(name: str) -> None:
 
 
 def restart(profile: Profile, *, retain_proxy_request: bool = False) -> None:
+    start_proxy = proxy.requested(profile.name) or not requested(profile.name)
     stop(profile.name)
-    start(profile, retain_proxy_request=retain_proxy_request)
+    start(profile, start_proxy=start_proxy, retain_proxy_request=retain_proxy_request)
 
 
 def _assert_stopped(name: str) -> None:
@@ -256,6 +257,9 @@ def replace_profile(
     state: ReplacementState,
     verify: Callable[[Profile, bool], bool],
 ) -> Profile:
+    restore_proxy = state.proxy_active or (
+        state.proxy_requested and duplicate_ip.enabled(previous.name)
+    )
     store.begin_replacement(previous, candidate)
     try:
         if state.active:
@@ -270,21 +274,21 @@ def replace_profile(
     try:
         candidate = store.save(candidate)
         if state.active:
-            start(candidate, start_proxy=state.proxy_active)
-            if not verify(candidate, state.proxy_active):
+            start(candidate, start_proxy=restore_proxy)
+            if not verify(candidate, restore_proxy):
                 raise VpnError("Koneksi pengganti belum terverifikasi.")
     except (OSError, VpnError):
         restored = _restore_and_stop(store, previous.name, stop_services=state.active)
         if state.active:
             try:
-                start(restored, start_proxy=state.proxy_active)
+                start(restored, start_proxy=restore_proxy)
             except (OSError, VpnError):
                 raise VpnError(
                     "Berkas konfigurasi sebelumnya dipulihkan, tetapi layanan lama belum "
                     "berhasil dinyalakan. Periksa vpn logs dan coba vpn down."
                 ) from None
             try:
-                verified = verify(restored, state.proxy_active)
+                verified = verify(restored, restore_proxy)
             except (OSError, VpnError):
                 verified = False
             if not verified:
@@ -333,6 +337,7 @@ def _profile_endpoint(profile: Profile, *, rotate: bool = False) -> str:
 def setup_network(profile: Profile) -> None:
     with config.change_lock(activation_lock()):
         check_key_available(profile)
+        proxy.revoke(profile.name)
         try:
             rotate = _wanted_file(profile.name).read_text() == "reconnect\n"
         except FileNotFoundError:

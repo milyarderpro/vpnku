@@ -170,24 +170,26 @@ def configure_schedule(name: str, setting: str) -> dict[str, Any]:
     return {**report, "warning": schedule.WARNING} if seconds else report
 
 
-def _request_duplicate_checks(*, exclude: str | None = None) -> None:
-    for name in duplicate_ip.enabled_profiles():
-        if name != exclude and connections.requested(name):
-            duplicate_ip.request_check(name)
-
-
 def duplicate_status(name: str) -> dict[str, Any]:
-    return {"profile": name, "auto_resolve_duplicate_ip": duplicate_ip.report(name)}
+    return {
+        "profile": name,
+        "auto_resolve_duplicate_ip": duplicate_ip.report(name, active=connections.requested(name)),
+    }
 
 
-def configure_duplicate_ip(name: str, enabled: bool) -> dict[str, Any]:
-    if enabled and connections.requested(name):
-        duplicate_ip.request_check(name)
-    duplicate_ip.save_setting(name, enabled)
-    if not enabled:
-        state = duplicate_ip.state(name)
-        if state.pending:
-            duplicate_ip.save(name, replace(state, pending=False))
+def configure_duplicate_ip(profile: Profile, enabled: bool, store: ProfileStore) -> dict[str, Any]:
+    name = profile.name
+    if enabled != duplicate_ip.enabled(name):
+        if enabled and proxy.requested(name):
+            proxy.hold(name)
+        duplicate_ip.save_setting(name, enabled)
+        duplicate_ip.clear(name)
+    else:
+        # Persist explicit settings, including an opt-out from the default.
+        duplicate_ip.save_setting(name, enabled)
+    if proxy.requested(name) and namespace.link_is_up(resource_name(name)):
+        proxy.start(profile)
+    check_duplicates(name, store)
     return duplicate_status(name)
 
 
@@ -206,7 +208,6 @@ def record_connection(name: str, *, independent: bool = False) -> None:
         )
     if independent:
         duplicate_ip.clear(name)
-    _request_duplicate_checks()
 
 
 def configure(profile: Profile, action: str, mode: str) -> dict[str, Any]:
@@ -254,7 +255,6 @@ def begin(profile: Profile, mode: str) -> None:
 def pause(name: str) -> None:
     _save(name, Retry("down"))
     duplicate_ip.clear(name)
-    _request_duplicate_checks(exclude=name)
 
 
 def restore_intent(name: str, state: Retry | None) -> None:
@@ -269,12 +269,17 @@ def recent_handshake(handshake: int | None) -> bool:
 
 
 def _proxy_health(profile: Profile, address: str) -> Observation:
-    if proxy.requested(profile.name) and (
-        profile.port is None
-        or any(systemd.service_state(unit) != "active" for unit in proxy.proxy_units(profile.name))
-        or not socks.socks_responds(profile.port)
-    ):
-        return Observation(Issue.PROXY)
+    name = profile.name
+    if proxy.requested(name):
+        host, relay = proxy.proxy_units(name)
+        if systemd.service_state(relay) != "active":
+            return Observation(Issue.PROXY)
+        if (not duplicate_ip.enabled(name) or proxy.permitted(name)) and (
+            profile.port is None
+            or systemd.service_state(host) != "active"
+            or not socks.socks_responds(profile.port)
+        ):
+            return Observation(Issue.PROXY)
     return Observation(address=address)
 
 
@@ -301,6 +306,7 @@ def _reconnect(profile: Profile, issue: Issue, *, rotate_endpoint: bool) -> Obse
     name = profile.name
     connections.check_key_available(profile)
     units = proxy.proxy_units(name)
+    proxy.revoke(name)
     if issue == Issue.PROXY:
         systemd.stop_for_recovery(*units)
         if proxy.requested(name):
@@ -328,7 +334,11 @@ def _verify_profile_ip(profile: Profile, address: str) -> IPResult:
     if not tunnel:
         return None, Issue.IP
     if proxy.requested(profile.name):
-        through_proxy = probes.public_ip(port=profile.port)
+        through_proxy = (
+            probes.public_ip(port=profile.port)
+            if proxy.permitted(profile.name)
+            else probes.relay_public_ip(profile.name)
+        )
         if not through_proxy:
             return None, Issue.IP
         if through_proxy != tunnel:
@@ -384,84 +394,177 @@ def _finish(name: str, state: Retry, result: IPResult, seconds: int) -> None:
     )
     if problem:
         _log(problem)
-    _request_duplicate_checks()
 
 
-def _duplicate_assessment(profile: Profile, attempts: int) -> duplicate_ip.Resolution:
+def _duplicate_due(name: str) -> bool:
+    if not connections.requested(name) or not duplicate_ip.enabled(name):
+        return False
+    resolution = duplicate_ip.state(name)
+    now = monotonic()
+    return (
+        now >= duplicate_ip.next_check()
+        or resolution.status == "checking"
+        or (resolution.status == "resolving" and now >= resolution.due)
+    )
+
+
+def _active(report: dict[str, Any]) -> bool:
+    return report["tunnel_link"] == "up" or report["tunnel_unit"] in {
+        "active",
+        "activating",
+        "reloading",
+        "deactivating",
+    }
+
+
+def _audit_duplicates(store: ProfileStore) -> list[Profile]:
+    """Take one fresh snapshot and close losing listeners before opening any."""
     from vpn_manager.services import main_vpn
 
-    main = main_vpn.status()
-    profiles = [item for item in ProfileStore().list() if not main or item.name != main["profile"]]
-    reports = health.measure_all(profiles, requested_proxy_only=True)
+    main = main_vpn.current()
+    profiles = [item for item in store.list() if not main or item.name != main.profile]
+    enabled = [
+        profile
+        for profile in profiles
+        if connections.requested(profile.name) and duplicate_ip.enabled(profile.name)
+    ]
+    if not enabled:
+        return []
+    for profile in enabled:
+        if proxy.requested(profile.name) and not proxy.permitted(profile.name):
+            # A listener inherited from v1.3.0 has no permit. The installer leaves
+            # it alone. The first monitor tick closes it before checking its IP.
+            proxy.hold(profile.name)
+
+    reports = health.measure_all(profiles, probe_relay=True)
     if main:
-        reports.append(
-            {
-                "profile": main["profile"],
-                "desired_up": main["desired_up"],
-                "tunnel_link": "up" if main["link_up"] else "down",
-                "tunnel_unit": None,
-                "public_ip": main["public_ip"] if health.main_state(main) == "healthy" else None,
-            }
+        status = main_vpn.status()
+        if status["link_up"]:
+            reports.append(
+                {
+                    "profile": main.profile,
+                    "desired_up": True,
+                    "tunnel_link": "up",
+                    "tunnel_unit": None,
+                    "public_ip": status["public_ip"]
+                    if health.main_state(status) == "healthy"
+                    else None,
+                }
+            )
+    # A tunnel with pending intent but no live link cannot carry a duplicate IP.
+    active = [row for row in reports if _active(row)]
+    health.annotate_duplicates(active)
+    uncertain = any(row["public_ip"] is None for row in active)
+    by_name = {row["profile"]: row for row in active}
+    managed = {profile.name for profile in enabled}
+    start, retry = [], []
+    for profile in enabled:
+        name = profile.name
+        previous = duplicate_ip.state(name)
+        row = by_name.get(name, {})
+        address = row.get("public_ip")
+        peers = tuple(row.get("duplicates", ()))
+        stay_open = (
+            previous.status == "online"
+            and bool(address)
+            and (not uncertain or previous.address == address)
+            and (not proxy.requested(name) or proxy.permitted(name))
         )
-    health.annotate_duplicates(reports)
-    return duplicate_ip.assess(profile.name, reports, attempts)
-
-
-def _duplicate_pending(name: str) -> bool:
-    return (
-        connections.requested(name)
-        and duplicate_ip.enabled(name)
-        and duplicate_ip.state(name).pending
-    )
-
-
-def _first_connection_check(name: str, state: Retry) -> bool:
-    return (
-        state.connected_at is None
-        and (state.mode == "main" or connections.requested(name))
-        and bool(duplicate_ip.enabled_profiles())
-    )
-
-
-def _resolve_duplicate(profile: Profile, retry: Retry) -> None:
-    name = profile.name
-    if not _duplicate_pending(name):
-        return
-    previous = duplicate_ip.state(name)
-    # Recheck IPs and eligibility under the change and recovery locks before stopping anything.
-    attempts = 0 if previous.status == "unique" else previous.attempts
-    current = _duplicate_assessment(profile, attempts)
-    if not current.pending:
-        duplicate_ip.save(name, current)
-        return
-    if not _duplicate_pending(name):
-        return
-    seconds = schedule.interval(name)
-    due = _deadline(retry, seconds)
-    if due is not None and due <= monotonic():
-        return
-    attempt = replace(current, attempts=current.attempts + 1)
-    duplicate_ip.save(name, attempt)
-    try:
-        observation = _reconnect(profile, Issue.LINK, rotate_endpoint=False)
-    except BusyError:
-        duplicate_ip.save(name, previous)
-        raise
-    except KeyConflictError as error:
-        _block(name, retry, Issue.KEY, detail=str(error))
-    except InvalidProfileError:
-        _block(name, retry, Issue.CONFIG)
-    except ServiceStopError:
-        _schedule(name, retry, 0, Issue.STOP, ceil(monotonic()))
-    except (OSError, VpnError):
-        _schedule(name, retry, 0, Issue.START, ceil(monotonic()))
-    else:
-        if observation.address:
-            _finish(name, retry, (None, None), seconds)
+        loses = bool(peers) and (
+            any(peer not in managed for peer in peers)
+            or duplicate_ip.keeps_connection([name, *peers]) != name
+        )
+        if row.get("uniqueness") == "verified" or (stay_open and not loses):
+            result = duplicate_ip.Resolution(
+                attempts=previous.attempts, status="online", address=address, duplicates=peers
+            )
+            if proxy.requested(name) and not row["proxy_listening"]:
+                if proxy.permitted(name):
+                    proxy.hold(name)
+                start.append((profile, result))
+                continue
         else:
-            _schedule(name, retry, 0, observation.issue or Issue.START, ceil(monotonic()))
-    result = _duplicate_assessment(profile, attempt.attempts)
-    duplicate_ip.save(name, result)
+            if proxy.requested(name):
+                proxy.hold(name)
+            reason = "duplicate_ip" if peers else "unique_ip_unverified"
+            if address is None and row.get("reasons"):
+                reason = row["reasons"][0]
+            result = duplicate_ip.Resolution(
+                attempts=0 if previous.status == "online" else previous.attempts,
+                status="resolving" if loses else "blocked",
+                duplicates=peers,
+                due=previous.due,
+                reason=reason,
+            )
+            if loses:
+                retry.append(profile)
+        if result != previous:
+            duplicate_ip.save(name, result)
+    for profile, result in start:
+        try:
+            proxy.publish(profile)
+        except VpnError:
+            result = replace(result, status="blocked", reason="proxy_unavailable")
+        duplicate_ip.save(profile.name, result)
+    duplicate_ip.record_check(ceil(monotonic()))
+    return retry
+
+
+def check_duplicates(name: str, store: ProfileStore) -> None:
+    """Check immediately under the caller's change lock, then recover one losing profile."""
+    candidates = _audit_duplicates(store)
+    now = monotonic()
+    due = [
+        item
+        for item in candidates
+        if duplicate_ip.state(item.name).due <= now
+        and (state := _state(item.name))
+        and state.mode == "profile"
+        and not _recovering(state)
+    ]
+    if not due:
+        return
+    profile = next((item for item in due if item.name == name), due[0])
+    name = profile.name
+    while True:
+        previous = duplicate_ip.state(name)
+        retry = _state(name)
+        if not retry or retry.mode != "profile" or _recovering(retry):
+            return
+        seconds = schedule.interval(name)
+        if (deadline := _deadline(retry, seconds)) is not None and deadline <= monotonic():
+            return
+        attempts = previous.attempts + 1
+        duplicate_ip.save(name, replace(previous, attempts=attempts))
+        try:
+            observation = _reconnect(profile, Issue.LINK, rotate_endpoint=False)
+        except BusyError:
+            duplicate_ip.save(name, previous)
+            raise
+        except KeyConflictError as error:
+            _block(name, retry, Issue.KEY, detail=str(error))
+        except InvalidProfileError:
+            _block(name, retry, Issue.CONFIG)
+        except ServiceStopError:
+            _schedule(name, retry, 0, Issue.STOP, ceil(monotonic()))
+        except (OSError, VpnError):
+            _schedule(name, retry, 0, Issue.START, ceil(monotonic()))
+        else:
+            if observation.address:
+                _finish(name, retry, (None, None), seconds)
+            else:
+                _schedule(name, retry, 0, observation.issue or Issue.START, ceil(monotonic()))
+
+        candidates = _audit_duplicates(store)
+        result = duplicate_ip.state(name)
+        if result.status == "online":
+            return
+        delay = duplicate_ip.retry_delay(attempts)
+        if delay:
+            duplicate_ip.save(name, replace(result, due=ceil(monotonic()) + delay))
+            return
+        if profile not in candidates:
+            return
 
 
 def _run_scheduled(
@@ -507,7 +610,7 @@ def _check(
     """Run recovery or a due schedule. Return whether the connection was idle."""
     seconds = schedule.interval(name)
     if observation.address:
-        if _recovering(state) or immediate or _first_connection_check(name, state):
+        if _recovering(state) or immediate:
             result = (
                 verify_ip(observation.address)
                 if state.attempts or state.scheduled_pending
@@ -564,7 +667,7 @@ def _needs_update(name: str) -> bool:
 
     state = _state(name)
     if state is None:
-        return _setting(name) is not None
+        return _setting(name) is not None or _duplicate_due(name)
     if state.mode == "down":
         return False
     main = main_vpn.current()
@@ -572,7 +675,12 @@ def _needs_update(name: str) -> bool:
         return False
     if main and state.mode == "main" and not main.desired_up:
         return False
-    if state.legacy_exhausted or state.blocked or 0 < state.due <= int(monotonic()):
+    if (
+        _duplicate_due(name)
+        or state.legacy_exhausted
+        or state.blocked
+        or 0 < state.due <= int(monotonic())
+    ):
         return True
     try:
         profile = ProfileStore().get(name)
@@ -600,12 +708,7 @@ def _needs_update(name: str) -> bool:
     if observation.address:
         seconds = schedule.interval(name)
         due = _deadline(state, seconds)
-        return (
-            _recovering(state)
-            or bool(seconds and (due is None or due <= monotonic()))
-            or _first_connection_check(name, state)
-            or (state.mode == "profile" and _duplicate_pending(name))
-        )
+        return _recovering(state) or bool(seconds and (due is None or due <= monotonic()))
     return not state.due
 
 
@@ -622,12 +725,17 @@ def tick(name: str) -> None:
         state = _state(name)
         boot = state is None
         mode = _setting(name) if boot else state.mode
+        if boot and connections.requested(name):
+            mode, boot = "profile", False
         if mode not in ("main", "profile"):
             return
         main = main_vpn.current()
         if (mode == "main") != bool(main and main.profile == name):
             return
-        state = state or Retry(mode)
+        if state is None:
+            state = Retry(mode)
+            if not boot:
+                _save(name, state)
         try:
             profile = ProfileStore().get(name)
         except VpnError:
@@ -658,7 +766,7 @@ def tick(name: str) -> None:
 
                 observation = main_vpn.automatic_health(main)
                 main = main_vpn.fallback(main, observation.issue)
-                _check(
+                idle = _check(
                     name,
                     state,
                     observation,
@@ -667,10 +775,18 @@ def tick(name: str) -> None:
                     immediate=boot or observation.issue == Issue.LINK,
                     restart=lambda: main_vpn.scheduled_restart(main, profile),
                 )
+                if not idle:
+                    check_duplicates(name, ProfileStore())
         else:
             with recovery.main_operation():
                 if boot and profile.port is not None:
                     proxy.record_request(profile)
+                if (
+                    duplicate_ip.enabled(name)
+                    and proxy.requested(name)
+                    and not proxy.permitted(name)
+                ):
+                    proxy.hold(name)
                 restart = (
                     (lambda: _restart_profile(profile)) if connections.requested(name) else None
                 )
@@ -683,5 +799,5 @@ def tick(name: str) -> None:
                     immediate=boot,
                     restart=restart,
                 )
-                if idle:
-                    _resolve_duplicate(profile, _state(name) or state)
+                if not idle or _duplicate_due(name):
+                    check_duplicates(name, ProfileStore())

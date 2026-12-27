@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from functools import partial
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,7 +10,7 @@ from test_profiles import wireguard_fixture
 from vpn_manager import config
 from vpn_manager.errors import BusyError
 from vpn_manager.errors import ReconnectIssue as Issue
-from vpn_manager.services import automatic, connections, duplicate_ip, health, main_vpn, schedule
+from vpn_manager.services import automatic, connections, duplicate_ip, health, main_vpn, proxy
 from vpn_manager.services.profiles import ProfileStore
 
 
@@ -26,7 +26,9 @@ class DuplicateIPTests(unittest.TestCase):
         self.enterContext(patch.object(automatic, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(automatic.systemd, "change_services"))
         self.enterContext(patch.object(automatic.systemd, "configure_timer"))
+        self.enterContext(patch.object(proxy.namespace, "link_is_up", return_value=True))
         self.clock = self.enterContext(patch.object(automatic, "monotonic", return_value=100))
+        self.enterContext(patch.object(duplicate_ip, "monotonic", side_effect=lambda: self.now))
         self.online = automatic.Observation(address="93.184.215.14")
         self.observe = self.enterContext(
             patch.object(automatic, "_observe_profile", return_value=self.online)
@@ -34,248 +36,225 @@ class DuplicateIPTests(unittest.TestCase):
         self.restart = self.enterContext(
             patch.object(automatic, "_reconnect", side_effect=self.reconnect)
         )
-        self.enterContext(
-            patch.object(automatic, "_verify_profile_ip", return_value=("8.8.8.8", None))
-        )
-        self.measure = self.enterContext(patch.object(health, "measure", side_effect=self.probe))
+        self.enterContext(patch.object(health, "measure", side_effect=self.probe))
+        self.publish = self.enterContext(patch.object(proxy, "publish", side_effect=self.allow))
+        self.hold = self.enterContext(patch.object(proxy, "hold", side_effect=self.block))
         self.addresses = {}
-        self.changed_addresses = {}
+        self.open = set()
+        self.replacement_ip = None
+        self.restart_seconds = 0
 
-    def profile(self, name, key, started, address="8.8.8.8", *, connected=True):
-        profile = self.store.add(name, wireguard_fixture(key), "Lab location", None)
+    @property
+    def now(self):
+        return self.clock.return_value
+
+    def profile(self, name, key, started=None, address="8.8.8.8", *, connected=True, enabled=True):
+        profile = self.store.add(name, wireguard_fixture(key), "", str(1080 + key))
         self.addresses[name] = address
+        if not enabled:
+            duplicate_ip.save_setting(name, False)
         if connected:
             automatic.begin(profile, "profile")
-            self.record_start(name, started)
+            if started is not None:
+                with patch.object(duplicate_ip, "monotonic_ns", return_value=started):
+                    duplicate_ip.record_start(name)
             connections._wanted_file(name).touch()
-            automatic.record_connection(name)
+            proxy.record_request(profile)
         return profile
 
-    @staticmethod
-    def record_start(name, started):
-        if started is not None:
-            with patch.object(duplicate_ip, "monotonic_ns", return_value=started):
-                duplicate_ip.record_start(name)
+    def allow(self, profile):
+        self.open.add(profile.name)
+        proxy._permit(profile.name).touch()
 
-    def probe(self, profile, *, require_proxy):
+    def block(self, name):
+        self.open.discard(name)
+        proxy.revoke(name)
+
+    def probe(self, profile, *, require_proxy, probe_relay):
+        self.assertTrue(probe_relay)
         connected = connections.requested(profile.name)
         return {
             "profile": profile.name,
             "desired_up": connected,
             "tunnel_unit": "active" if connected else "inactive",
             "tunnel_link": "up" if connected else "down",
+            "proxy_listening": profile.name in self.open,
             "public_ip": self.addresses[profile.name] if connected else None,
         }
 
     def reconnect(self, profile, issue, *, rotate_endpoint):
-        if issue != Issue.PROXY:
-            self.record_start(profile.name, 1000 + self.restart.call_count)
-            connections._wanted_file(profile.name).touch()
-        if profile.name in self.changed_addresses:
-            self.addresses[profile.name] = self.changed_addresses[profile.name].pop(0)
+        name = profile.name
+        self.assertNotIn(name, self.open)
+        self.clock.return_value += self.restart_seconds
+        if self.replacement_ip:
+            self.addresses[name] = self.replacement_ip
         return self.online
 
-    def test_opt_in_rechecks_then_restarts_younger_and_stops_when_unique(self):
-        self.profile("older", 1, 10)
-        target = self.profile("target", 2, 20)
-        automatic.tick(target.name)
-        self.measure.assert_not_called()
-        self.restart.assert_not_called()
-        self.changed_addresses[target.name] = ["1.1.1.1"]
-        automatic.configure_duplicate_ip(target.name, True)
-        automatic.tick(target.name)
-        self.restart.assert_called_once_with(target, Issue.LINK, rotate_endpoint=False)
-        self.assertEqual(self.measure.call_count, 4)
+    def test_legacy_absence_defaults_on_and_explicit_off_persists(self):
+        profile = self.profile("vpn01", 1, connected=False)
+        self.assertTrue(duplicate_ip.enabled(profile.name))
         self.assertEqual(
-            duplicate_ip.state(target.name), duplicate_ip.Resolution(attempts=1, status="unique")
+            automatic.duplicate_status(profile.name)["auto_resolve_duplicate_ip"]["status"],
+            "offline",
         )
-        automatic.tick(target.name)
-        self.assertEqual(self.measure.call_count, 4)
+        automatic.configure_duplicate_ip(profile, False, self.store)
+        path = config.STATE_DIR / "vpm-vpn01.duplicate-ip.json"
+        self.assertIs(config.read_json(path), False)
+        duplicate_ip.clear(profile.name)
+        self.assertFalse(duplicate_ip.enabled(profile.name))
 
-    def test_three_profiles_preserve_main_and_oldest_and_keep_limit_across_conflicts(self):
-        self.profile("oldest", 1, 10)
-        target = self.profile("target", 2, 20)
-        self.profile("primary", 3, 30, connected=False)
-        self.record_start("primary", 30)
-        primary = {
-            "profile": "primary",
-            "desired_up": True,
+    def test_immediate_probe_before_grant_and_recheck_after_uncertainty(self):
+        profile = self.profile("vpn01", 1, address=None)
+        automatic.check_duplicates(profile.name, self.store)
+        self.publish.assert_not_called()
+        self.assertEqual(duplicate_ip.state(profile.name).status, "blocked")
+        self.addresses[profile.name] = "8.8.8.8"
+        self.clock.return_value += 21
+        automatic.tick(profile.name)
+        self.publish.assert_called_once_with(profile)
+        self.assertEqual(duplicate_ip.state(profile.name).status, "online")
+        self.restart.assert_not_called()
+
+    def test_legacy_conflict_uses_numeric_order_and_closes_before_measurement(self):
+        first = self.profile("vpn2", 1)
+        second = self.profile("vpn10", 2, 10)
+        self.open.update((first.name, second.name))  # A v1.3.0 listener has no permit.
+        probe = self.probe
+
+        def verify(profile, **kwargs):
+            self.assertNotIn(second.name, self.open)
+            return probe(profile, **kwargs)
+
+        with patch.object(health, "measure", side_effect=verify):
+            self.replacement_ip = "1.1.1.1"
+            automatic.tick(second.name)
+        self.restart.assert_called_once_with(second, Issue.LINK, rotate_endpoint=False)
+        self.assertEqual(self.open, {first.name, second.name})
+
+    def test_equal_start_uses_number_then_name(self):
+        self.profile("vpn10", 1, 100)
+        self.profile("vpn2-b", 2, 100)
+        self.profile("vpn2-a", 3, 100)
+        self.assertEqual(duplicate_ip.keeps_connection(["vpn10", "vpn2-b", "vpn2-a"]), "vpn2-a")
+
+    def test_live_conflict_preserves_oldest_and_unrelated_sessions(self):
+        first = self.profile("vpn01", 1, 10)
+        second = self.profile("vpn02", 2, 20, "1.1.1.1")
+        neighbor = self.profile("vpn03", 3, 30, "9.9.9.9")
+        automatic.check_duplicates(first.name, self.store)
+        self.hold.reset_mock()
+        self.addresses[second.name] = self.addresses[first.name]
+        self.clock.return_value += 21
+        automatic.tick(second.name)
+        self.assertEqual(self.open, {first.name, neighbor.name})
+        self.assertEqual({call.args[0] for call in self.hold.call_args_list}, {second.name})
+        self.assertEqual(self.restart.call_count, 3)
+
+    def test_off_and_main_are_preserved_even_when_newer(self):
+        target = self.profile("vpn01", 1, 10)
+        manual = self.profile("vpn02", 2, 20, enabled=False)
+        self.allow(manual)
+        main = {
+            "profile": "main",
             "link_up": True,
             "connection": "verified",
             "protection": "active",
             "public_ip": "1.1.1.1",
         }
         self.enterContext(
-            patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="primary"))
+            patch.object(main_vpn, "current", return_value=SimpleNamespace(profile="main"))
         )
-        self.enterContext(patch.object(main_vpn, "status", return_value=primary))
-        automatic.configure_duplicate_ip("oldest", True)
-        automatic.configure_duplicate_ip("target", True)
-        self.changed_addresses["target"] = ["1.1.1.1", "8.8.8.8", "1.1.1.1"]
-        for _ in range(5):
-            automatic.tick("oldest")
-            automatic.tick("target")
-        self.assertEqual([call.args[0] for call in self.restart.call_args_list], [target] * 3)
-        self.assertEqual(
-            duplicate_ip.state("target"),
-            duplicate_ip.Resolution(attempts=3, status="duplicate", duplicates=("primary",)),
-        )
-        self.assertEqual(self.measure.call_count, 20)
-
-    def test_same_time_keeps_alphabetically_first_and_unknown_order_defers(self):
-        self.profile("alpha", 1, 10)
-        self.profile("beta", 2, 10)
-        self.profile("third", 3, None)
-        automatic.configure_duplicate_ip("alpha", True)
-        automatic.configure_duplicate_ip("beta", True)
-        automatic.tick("beta")
-        self.assertEqual(duplicate_ip.state("beta").status, "unverified")
-        self.restart.assert_not_called()
-        self.addresses["third"] = "1.1.1.1"
-        automatic.record_connection("third")
-        automatic.tick("alpha")
-        automatic.tick("beta")
-        self.assertEqual(self.restart.call_args.args[0].name, "beta")
-        self.assertEqual(self.restart.call_count, 1)
-
-    def test_unknown_ip_never_reports_unique_and_waits_for_a_connection_event(self):
-        self.profile("older", 1, 10, None)
-        self.profile("target", 2, 20)
-        automatic.configure_duplicate_ip("target", True)
-        automatic.tick("target")
-        automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").status, "unverified")
-        self.assertEqual(self.measure.call_count, 2)
-        self.addresses["older"] = "1.1.1.1"
-        automatic.record_connection("older")
-        automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").status, "unique")
-        self.restart.assert_not_called()
-
-    def test_budget_reopens_after_verified_resolution_or_independent_connection(self):
-        self.profile("older", 1, 10)
-        self.profile("target", 2, 20)
-        automatic.configure_duplicate_ip("target", True)
-        for _ in range(3):
-            automatic.tick("target")
-        automatic.configure_duplicate_ip("target", False)
-        automatic.configure_duplicate_ip("target", True)
-        automatic.tick("target")
+        self.enterContext(patch.object(main_vpn, "status", return_value=main))
+        self.replacement_ip = main["public_ip"]
+        automatic.check_duplicates(target.name, self.store)
         self.assertEqual(self.restart.call_count, 3)
-        self.addresses["older"] = "1.1.1.1"
-        automatic.record_connection("older")
-        automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").status, "unique")
-        self.addresses["older"] = "8.8.8.8"
-        automatic.record_connection("older")
-        automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").attempts, 1)
-        automatic.record_connection("target", independent=True)
-        automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").attempts, 1)
-        self.assertEqual(self.restart.call_count, 5)
+        self.assertEqual(self.open, {manual.name})
+        self.assertEqual(duplicate_ip.state(target.name).duplicates, ("main",))
 
-    def test_due_schedule_is_rechecked_after_slow_ip_probes(self):
-        self.profile("older", 1, 10)
-        target = self.profile("target", 2, 20)
-        automatic.configure_schedule("target", "1m")
-        automatic.configure_duplicate_ip("target", True)
-        self.clock.return_value = 159
+    def test_retry_delays_from_completion_and_continue_past_the_maximum_delay(self):
+        self.profile("vpn01", 1, 10, enabled=False)
+        second = self.profile("vpn02", 2, 20)
+        self.restart_seconds = 5
+        automatic.check_duplicates(second.name, self.store)
+        self.assertEqual((self.restart.call_count, self.now), (3, 115))
+        for attempts, delay in enumerate((30, 60, 120, 180, 300, 300, 300), 3):
+            state = duplicate_ip.state(second.name)
+            self.assertEqual((state.attempts, state.due), (attempts, self.now + delay))
+            self.assertEqual(
+                automatic.duplicate_status(second.name)["auto_resolve_duplicate_ip"]["status"],
+                "blocked",
+            )
+            self.clock.return_value = state.due - 1
+            automatic.tick(second.name)
+            self.assertEqual(self.restart.call_count, attempts)
+            self.clock.return_value += 1
+            automatic.tick(second.name)
+        self.replacement_ip = "1.1.1.1"
+        self.clock.return_value = duplicate_ip.state(second.name).due
+        automatic.tick(second.name)
+        self.assertEqual(duplicate_ip.state(second.name).status, "online")
+        self.assertEqual(duplicate_ip.state(second.name).attempts, 11)
+        self.assertIn(second.name, self.open)
 
-        def slow_probe(profile, *, require_proxy):
-            self.clock.return_value = 160
-            return self.probe(profile, require_proxy=require_proxy)
-
-        self.measure.side_effect = slow_probe
-        automatic.tick("target")
-        self.restart.assert_not_called()
-        automatic.tick("target")
-        self.restart.assert_called_once_with(target, Issue.LINK, rotate_endpoint=False)
-        self.assertEqual(duplicate_ip.state("target").attempts, 0)
-
-    def test_scheduled_restart_and_failed_conflict_restart_use_existing_recovery(self):
-        self.profile("older", 1, 10)
-        target = self.profile("target", 2, 20)
-        automatic.configure_schedule("target", "1m")
-        automatic.configure_duplicate_ip("target", True)
-        self.clock.return_value = 160
-        automatic.tick("target")
-        self.restart.assert_called_once_with(target, Issue.LINK, rotate_endpoint=False)
-        self.measure.assert_not_called()
-        self.assertEqual(duplicate_ip.state("target").attempts, 0)
-        self.restart.side_effect = [automatic.Observation(Issue.LINK), self.online]
-        automatic.tick("target")
-        retry = automatic._state("target")
-        self.assertEqual(retry.reason, Issue.LINK)
-        self.assertEqual(duplicate_ip.state("target").attempts, 1)
-        self.observe.return_value = automatic.Observation(Issue.LINK)
-        automatic.tick("target")
-        self.assertEqual(self.restart.call_count, 2)
-        self.clock.return_value = retry.due
-        automatic.tick("target")
+    def test_recheck_conflict_before_retry_and_reset_after_success(self):
+        first = self.profile("vpn01", 1, 10, enabled=False)
+        second = self.profile("vpn02", 2, 20)
+        automatic.check_duplicates(second.name, self.store)
+        self.addresses[first.name] = "1.1.1.1"
+        self.clock.return_value = duplicate_ip.state(second.name).due
+        automatic.tick(second.name)
         self.assertEqual(self.restart.call_count, 3)
-        self.restart.assert_called_with(target, Issue.LINK, rotate_endpoint=True)
-        self.assertEqual(duplicate_ip.state("target").attempts, 1)
-        self.assertEqual(schedule.interval("target"), 60)
+        self.assertEqual(duplicate_ip.state(second.name).status, "online")
+        self.addresses[first.name] = self.addresses[second.name]
+        self.clock.return_value += 21
+        automatic.tick(second.name)
+        self.assertEqual(duplicate_ip.state(second.name).attempts, 3)
 
-    def test_busy_and_off_or_disconnect_cancel_or_defer_work(self):
-        self.profile("older", 1, 10)
-        self.profile("target", 2, 20)
-        automatic.configure_duplicate_ip("target", True)
-        self.restart.side_effect = BusyError("Service changing")
+    def test_off_and_disconnect_cancel_while_waiting(self):
+        self.profile("vpn01", 1, 10, enabled=False)
+        target = self.profile("vpn02", 2, 20)
+        automatic.check_duplicates(target.name, self.store)
+        with patch.object(proxy, "start", side_effect=self.allow):
+            automatic.configure_duplicate_ip(target, False, self.store)
+        self.clock.return_value += 500
+        automatic.tick(target.name)
+        self.assertEqual(self.restart.call_count, 3)
+        self.assertIn(target.name, self.open)
+
+        with patch.object(proxy, "start"):
+            automatic.configure_duplicate_ip(target, True, self.store)
+        self.assertEqual(self.restart.call_count, 6)
+        automatic.pause(target.name)
+        connections._wanted_file(target.name).unlink()
+        self.clock.return_value += 500
+        automatic.tick(target.name)
+        self.assertEqual(self.restart.call_count, 6)
+
+    def test_busy_attempt_is_retried_without_consuming_count(self):
+        self.profile("vpn01", 1, 10, enabled=False)
+        target = self.profile("vpn02", 2, 20)
+        self.restart.side_effect = BusyError("Busy")
         with self.assertRaises(BusyError):
-            automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").attempts, 0)
-        update = automatic._needs_update
+            automatic.check_duplicates(target.name, self.store)
+        self.assertEqual(duplicate_ip.state(target.name).attempts, 0)
+        self.assertNotIn(target.name, self.open)
 
-        def cancel_after_read(name, cancel):
-            needed = update(name)
-            cancel()
-            return needed
+    def test_stopped_proxy_is_never_published(self):
+        profile = self.profile("vpn01", 1)
+        proxy.clear_request(profile.name)
+        automatic.check_duplicates(profile.name, self.store)
+        self.publish.assert_not_called()
+        self.assertEqual(duplicate_ip.state(profile.name).status, "online")
 
-        for cancel in (
-            partial(automatic.configure_duplicate_ip, "target", False),
-            partial(automatic.pause, "target"),
-        ):
-            with patch.object(
-                automatic, "_needs_update", side_effect=partial(cancel_after_read, cancel=cancel)
-            ):
-                automatic.tick("target")
-            self.restart.assert_called_once()
-            automatic.configure_duplicate_ip("target", True)
-
-    def test_autostart_checks_after_connect_and_proxy_repair_keeps_connection_order(self):
-        self.profile("older", 1, 10)
-        target = self.profile("target", 2, None, connected=False)
-        automatic.configure_duplicate_ip("target", True)
-        automatic.configure(target, "on", "profile")
-        automatic.tick("target")
-        self.assertTrue(duplicate_ip.state("target").pending)
-        self.restart.assert_called_once_with(target, Issue.TUNNEL, rotate_endpoint=False)
-        connected = duplicate_ip.started_at("target")
-        self.observe.return_value = automatic.Observation(Issue.PROXY)
-        automatic.tick("target")
-        self.clock.return_value = automatic._state("target").due
-        automatic.tick("target")
-        self.restart.assert_called_with(target, Issue.PROXY, rotate_endpoint=True)
-        self.assertEqual(duplicate_ip.started_at("target"), connected)
-        self.observe.return_value = self.online
-        automatic.tick("target")
-        self.assertEqual(duplicate_ip.state("target").attempts, 1)
-
-    def test_timer_checks_when_a_manual_connection_finishes_after_initial_dns_failure(self):
-        self.profile("older", 1, 10)
-        target = self.profile("target", 2, 20, connected=False)
-        automatic.configure_duplicate_ip("target", True)
-        automatic.begin(target, "profile")
-        self.record_start("target", 20)
-        connections._wanted_file("target").touch()
-        self.assertFalse(duplicate_ip.state("target").pending)
-        automatic.tick("target")
-        self.assertTrue(duplicate_ip.state("target").pending)
-        self.restart.assert_not_called()
-        automatic.tick("target")
-        self.restart.assert_called_once_with(target, Issue.LINK, rotate_endpoint=False)
+    def test_recovery_does_not_reset_duplicate_attempts(self):
+        self.profile("vpn01", 1, 10, enabled=False)
+        target = self.profile("vpn02", 2, 20)
+        automatic.check_duplicates(target.name, self.store)
+        normal = automatic._state(target.name)
+        automatic._save(target.name, replace(normal, due=120, reason=Issue.LINK))
+        self.clock.return_value = 120
+        automatic.tick(target.name)
+        self.assertEqual(duplicate_ip.state(target.name).attempts, 3)
 
 
 if __name__ == "__main__":
