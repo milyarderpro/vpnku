@@ -126,6 +126,8 @@ Perubahan lokal profil di menu memperbarui metadata atau hasil pemeriksaan profi
 
 ### F13–F14 · Menu Gum opsional
 
+**Target v1.3.1** · Terapkan [navigasi ringkas](GUM.md#navigasi-ringkas) di seluruh menu. Tampilkan nilai di samping tindakan, pangkas halaman perantara dan kembalikan hasil ke layar asal. Pertahankan fokus, isian, konfirmasi tindakan berisiko dan pemulihan transaksi.
+
 Gunakan [desain Gum](GUM.md) untuk `vpn menu` di SSH dan XFCE. Pakai operasi serta izin CLI yang sama. CLI dan JSON tetap dapat berjalan tanpa Gum dan tanpa dialog. Tampilkan hanya kemampuan yang tersedia. Keputusan berisiko tetap di tangan pemilik.
 
 **Ditunda setelah MVP VPS** · Topologi di luar VPS target, konektivitas otomatis bridge baru dan fitur Tailscale di luar kebutuhan akses admin.

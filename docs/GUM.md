@@ -6,7 +6,9 @@ Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih 
 
 [Beranda](#beranda) · [Profil](#profil-vpn) · [Import](#import-profile) · [Lokasi](#change-location) · [Kunci](#private-keys) · [Proxy](#proxy-settings) · [Edit](#edit-profile) · [Exclude](#exclude) · [VPN utama](#main-vpn) · [Diagnostik](#diagnostics) · [Pengaturan](#settings) · [Implementasi](#implementasi)
 
-## Usulan navigasi ringkas · belum disetujui
+## Navigasi ringkas
+
+**Disetujui untuk v1.3.1, belum diterapkan.**
 
 Targetnya pengguna bisa melihat nilai saat ini dan mengubahnya di tempat yang sama. Pertahankan Gum, perintah CLI dan navigasi panah, Enter, Esc. Tidak perlu menghafal tombol baru. Bagian setelah usulan ini tetap menggambarkan alur sebelumnya.
 

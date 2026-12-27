@@ -5,7 +5,8 @@ Baca [aturan proyek](AGENTS.md) dan [Issue terakhir](https://github.com/milyarde
 ## Mulai di sini · setelah v1.3.0
 
 - Pemilik menyetujui [F18 untuk v1.3.1](docs/PRD.md#f18--auto-resolve-duplicate-ip). Auto Resolve On bawaan, tahan trafik sampai IP unik, tiga retry cepat lalu jeda hingga lima menit berulang. Catat keterbatasan migrasi Off lama. Belum diimplementasikan.
-- Pemilik meminta alur Gum lebih singkat secara menyeluruh. [Usulan navigasi](docs/GUM.md#usulan-navigasi-ringkas--belum-disetujui) menunggu keputusan. Belum ada penugasan implementer atau keputusan memasukkan perubahan menu ke v1.3.1.
+- Pemilik menyetujui [navigasi ringkas Gum](docs/GUM.md#navigasi-ringkas) untuk v1.3.1. Pisahkan pekerjaan UX dan F18 dalam dua Issue, satu branch dan satu PR. Belum diimplementasikan.
+- Klarifikasi WireGuard untuk diskusi key. VPN Manager sudah menghitung public key klien dari private key. PublicKey di Peer adalah milik server. Belum ada keputusan fitur baru terkait key.
 
 ## Rilis v1.3.0
 
