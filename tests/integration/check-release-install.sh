@@ -26,7 +26,7 @@ case "${!#}" in
     https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     "https://github.com/milyarderpro/vpnku/releases/download/$candidate/vpn-manager.zip") cat "$fixture_dir/vpn-manager.zip" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.2.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.2.1/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
         [[ "${@: -3:1}" == --output ]] || exit 2
         cat "$fixture_dir/$(cat "$fixture_dir/gum-asset")" > "${@: -2:1}" ;;
@@ -110,6 +110,15 @@ assert r["scheduled_reconnect"] == {
     "before_ip": None, "after_ip": None,
 }, r
 '
+}
+assert_auto_resolve_off() {
+    vpn auto-resolve-duplicate-ip "$1" status --json | jq -e '
+        .schema_version == 1 and
+        .auto_resolve_duplicate_ip == {
+            enabled: false, status: "off", pending: false, attempts: 0,
+            max_attempts: 3, duplicates: []
+        }
+    ' >/dev/null
 }
 autostart_settings() {
     vpn autostart "$@" --json | jq -S '{schema_version, profile, autostart, autostart_armed}'
@@ -217,14 +226,15 @@ case "$scenario" in
         profile_fixture fresh.conf
         vpn import "$PWD/fresh.conf" fresh --label 'Fresh SOCKS5' --port 1081 --json
         assert_schedule_off fresh
+        assert_auto_resolve_off fresh
         umask 022
         ;;
     upgrade)
         unzip -p legacy.zip docs/install.sh > install.sh
-        release v1.2.0 legacy.zip
+        release v1.2.1 legacy.zip
         install_stable
-        grep -qx v1.2.0 /usr/local/lib/vpn-manager/RELEASE
-        vpn --version | grep -Fx 'VPN Manager v1.2.0'
+        grep -qx v1.2.1 /usr/local/lib/vpn-manager/RELEASE
+        vpn --version | grep -Fx 'VPN Manager v1.2.1'
         assert_managed_gum
         umask 077
         profile_fixture legacy.conf
@@ -236,7 +246,7 @@ case "$scenario" in
         vpn exclude add app chrome --json
         vpn exclude disable 2 --json
         vpn exclude list --json > exclude-before
-        # Use the old persisted main state format without activating a tunnel or starting a timer.
+        # Seed a disconnected main profile, then save its setting through the released CLI.
         /usr/bin/python3 -B - <<'PY'
 import sys
 from pathlib import Path
@@ -246,10 +256,13 @@ from vpn_manager import config
 
 config.write_json(Path("/var/lib/vpn-manager/main.json"), {
     "profile": "primary", "token": "a" * 32, "endpoint": "198.51.100.1",
+    "desired_up": False,
     "guard": {"uplinks": ["uplink"], "local": [["uplink", "10.0.2.0/24"]],
-              "tailscale": False, "ipv6": False, "public_access_mode": "restricted"},
+              "tailscale": False, "ipv6": False, "public_access_mode": "restricted",
+              "passthrough": True},
 })
 PY
+        vpn kill-switch primary off --allow-direct --json | jq -e '.main_vpn.kill_switch == "off"'
         autostart_settings legacy on > legacy-autostart
         autostart_settings primary on > primary-autostart
         systemctl is-enabled --quiet vpn-manager-auto@legacy.timer
@@ -296,7 +309,7 @@ for profile in profiles:
     assert "PrivateKey" not in json.loads(path.read_text())["wireguard"]
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 main = require()
-assert main.profile == "primary" and main.kill_switch
+assert main.profile == "primary" and not main.kill_switch and not main.desired_up
 PY
         autostart_settings legacy status | cmp legacy-autostart
         autostart_settings primary status | cmp primary-autostart
@@ -306,8 +319,12 @@ with open("exclude-before") as original:
     assert json.load(sys.stdin)["exclusions"] == json.load(original)["exclusions"]'
         vpn public-access show --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_access"] == "restricted"'
         vpn public-admin list --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["public_admin"] == []'
-        vpn schedule legacy status --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["scheduled_reconnect"]["interval_seconds"] == 10800'
+        vpn schedule legacy status --json | jq -e '
+            .scheduled_reconnect |
+            .interval_seconds == 10800 and .status == "paused" and .next_at == null
+        ' >/dev/null
         assert_schedule_off primary
+        assert_auto_resolve_off legacy
         ;;
     *) exit 2 ;;
 esac
@@ -321,14 +338,14 @@ unit_snapshot | cmp units-before
 network_snapshot | cmp network-before
 echo "PASS $scenario $candidate: verified release, installed files, systemd units and unchanged network."
 if [[ $scenario == upgrade ]]; then
-    echo 'PASS upgrade from v1.2.0 retained profiles, keys, SOCKS5 port, main VPN, autostart, Exclude and Restricted Public Access.'
+    echo 'PASS upgrade from v1.2.1 retained profiles, keys, SOCKS5 port, main VPN settings, schedule, autostart, Exclude and Restricted Public Access.'
 fi
 if [[ $scenario == fresh || $scenario == upgrade ]]; then
     check_menu ready "$candidate"
     if [[ $scenario == fresh ]]; then
         test -z "$(find /var/lib/vpn-manager -maxdepth 1 -name '*.schedule.json' -print -quit)"
     fi
-    echo 'PASS Scheduled Reconnect and installed Gum menu version.'
+    echo 'PASS Scheduled Reconnect, Auto Resolve Duplicate IP default Off and installed Gum menu version.'
 fi
 if [[ $scenario == gum-fresh ]]; then
     uninstall

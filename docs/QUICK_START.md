@@ -21,7 +21,7 @@ Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gun
 
 Mulai v1.2.1, installer menunggu hingga 30 detik jika VPN sedang sibuk. Jika waktu habis, tunggu proses selesai lalu ulangi pembaruan tanpa menghapus lock atau menghentikan VPN. [Catatan rilis](RELEASE_NOTES_V1.2.1.md)
 
-Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.2.0](RELEASE_NOTES_V1.2.0.md)
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.3.0](RELEASE_NOTES_V1.3.0.md)
 
 ### Membaca tampilan terminal
 
@@ -362,7 +362,7 @@ Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai l
 
 ### Auto Resolve Duplicate IP
 
-Fitur ini bawaan **Off** per profil tambahan. Aktifkan hanya bila sesi profil boleh terputus hingga tiga kali per konflik. IP yang berbeda tidak dijamin. Baca peringatan lewat `vpn auto-resolve-duplicate-ip --help` sebelum memakai `--apply`.
+Mulai v1.3.0, fitur ini bawaan **Off** per profil tambahan, termasuk setelah upgrade dari v1.2.1. Aktifkan hanya bila sesi profil boleh terputus hingga tiga kali per konflik. IP yang berbeda tidak dijamin. Baca peringatan lewat `vpn auto-resolve-duplicate-ip --help` sebelum memakai `--apply`.
 
 ```sh
 vpn auto-resolve-duplicate-ip vpn01 on --apply

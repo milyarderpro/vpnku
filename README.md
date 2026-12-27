@@ -4,6 +4,11 @@
 
 VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
 
+## Yang baru di v1.3.0
+
+- **Auto Resolve Duplicate IP** tersedia di **Reconnect** untuk profil tambahan. Bawaan Off. Saat aktif, fitur bisa merestart profil hingga tiga kali per konflik sambil mempertahankan VPN utama dan koneksi tertua. [Panduan Auto Resolve](docs/QUICK_START.md#auto-resolve-duplicate-ip)
+- **Kill Switch** bawaan Off saat aktivasi pertama VPN utama. Upgrade mempertahankan pilihan On atau Off yang tersimpan. Konfigurasi lama tanpa nilai tetap memakai On. [Catatan v1.3.0](docs/RELEASE_NOTES_V1.3.0.md)
+
 ## Perbaikan v1.2.1
 
 Status setelah Disconnect dan waktu tunggu installer diperbaiki. [Catatan rilis](docs/RELEASE_NOTES_V1.2.1.md)
@@ -43,6 +48,7 @@ vpn status --host-ip
 | Sambungkan atau putuskan proxy | `vpn up vpn01` · `vpn down vpn01` |
 | Aktifkan otomatis saat boot | `vpn autostart vpn01 on` |
 | Lihat jadwal reconnect | `vpn schedule vpn01` |
+| Lihat Auto Resolve Duplicate IP | `vpn auto-resolve-duplicate-ip vpn01 status` |
 | Lihat aturan Exclude | `vpn exclude list` |
 | Perbarui ke rilis stabil | `vpn update` |
 | Cek versi aplikasi mulai v1.1.0 | `vpn --version` |
