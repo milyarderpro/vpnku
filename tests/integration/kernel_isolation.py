@@ -1245,7 +1245,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                     patch.object(connections, "start", wraps=connections.start) as start,
                 ):
                     automatic.tick(name)
-                    assert start.call_count == 3
+                    assert start.call_count == 3, (start.call_count, duplicate_ip.state(name))
                     assert_old_session_closed(legacy, must_close=True)
                     assert_unavailable(partial(connect, port, literal=True))
                     report, code = command(*action, "status")
