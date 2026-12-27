@@ -1708,6 +1708,10 @@ def _assert_initial_main_duplicate(store, stack, ports, listeners, activation_ip
         connections._wanted_file(target).touch()
         proxy.record_request(profile)
         proxy.publish(profile)
+        neighbor_profile = store.get(neighbor)
+        connections._wanted_file(neighbor).touch()
+        proxy.record_request(neighbor_profile)
+        proxy.publish(neighbor_profile)
         for confirm in (True, False):
             address = TEST_PUBLIC_IPS[target]
             activation_ips[MAIN_PROFILE].write_text(address)
@@ -1730,8 +1734,11 @@ def _assert_initial_main_duplicate(store, stack, ports, listeners, activation_ip
                 activation_ips[target].write_text("8.8.8.9")
             else:
                 assert recovery.restore_pending(txn)
-            with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+            next_check = max(time.monotonic(), duplicate_ip.next_check())
+            with patch.object(automatic, "monotonic", return_value=next_check):
                 automatic.tick(target)
+            resolution = duplicate_ip.state(target)
+            assert resolution.status == "online", (confirm, resolution)
             assert_echo(ports[0], target)
             untouched.sendall(b"r2")
             assert receive_exact(untouched, len(b"lab-b:r2")) == neighbor.encode() + b":r2"
