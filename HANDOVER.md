@@ -2,7 +2,12 @@
 
 Baca [aturan proyek](AGENTS.md) dan [Issue terakhir](https://github.com/milyarderpro/vpnku/issues/41). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · v1.3.0
+## Mulai di sini · setelah v1.3.0
+
+- Pemilik menyetujui [F18 untuk v1.3.1](docs/PRD.md#f18--auto-resolve-duplicate-ip). Auto Resolve On bawaan, tahan trafik sampai IP unik, tiga retry cepat lalu jeda hingga lima menit berulang. Catat keterbatasan migrasi Off lama. Belum diimplementasikan.
+- Pemilik meminta alur Gum lebih singkat secara menyeluruh. [Usulan navigasi](docs/GUM.md#usulan-navigasi-ringkas--belum-disetujui) menunggu keputusan. Belum ada penugasan implementer atau keputusan memasukkan perubahan menu ke v1.3.1.
+
+## Rilis v1.3.0
 
 - [v1.3.0](https://github.com/milyarderpro/vpnku/releases/tag/v1.3.0) sudah menjadi rilis stabil. [PR #36](https://github.com/milyarderpro/vpnku/pull/36) digabung ke main, tag menunjuk `9b582e2`. [Milestone v1.3.0](https://github.com/milyarderpro/vpnku/milestone/1) ditutup dengan ketiga Issue selesai.
 - **Review [#37](https://github.com/milyarderpro/vpnku/issues/37) lulus** · `6dd596d` lulus [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52067962485) dan [integrasi](https://github.com/milyarderpro/vpnku/actions/runs/52067962645). Batas 3/3 dan dua sesi tetangga terverifikasi di lab. Saat urutan koneksi belum diketahui setelah upgrade, hasil Unverified mencegah restart sembarang. Bukti lengkap ada di Issue.

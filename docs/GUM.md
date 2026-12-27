@@ -6,6 +6,37 @@ Pemilik menjalankan `vpn menu` dari SSH atau terminal XFCE. Dari beranda, pilih 
 
 [Beranda](#beranda) · [Profil](#profil-vpn) · [Import](#import-profile) · [Lokasi](#change-location) · [Kunci](#private-keys) · [Proxy](#proxy-settings) · [Edit](#edit-profile) · [Exclude](#exclude) · [VPN utama](#main-vpn) · [Diagnostik](#diagnostics) · [Pengaturan](#settings) · [Implementasi](#implementasi)
 
+## Usulan navigasi ringkas · belum disetujui
+
+Targetnya pengguna bisa melihat nilai saat ini dan mengubahnya di tempat yang sama. Pertahankan Gum, perintah CLI dan navigasi panah, Enter, Esc. Tidak perlu menghafal tombol baru. Bagian setelah usulan ini tetap menggambarkan alur sebelumnya.
+
+```text
+vpn08 · SG · Online                    DNS OK
+IP  203.0.113.8       SOCKS5  127.0.0.1:1088
+
+› Status          Online
+  Disconnect
+  Restart
+  Location        SG
+  Private key     work
+  Schedule        6h
+  Auto Resolve    On
+  Autostart       Off
+  Proxy           On · 1088
+  Edit label
+  Logs
+```
+
+- Beranda tetap berisi semua profil. Enter membuka profil. Status membuka rincian teknis jika diperlukan. Tampilkan aksi sesuai kondisi profil. Setelah tindakan koneksi, fokus kembali ke Status agar Enter berulang tidak membalik tindakan. Pengaturan lain mempertahankan fokus. Esc kembali satu tingkat dengan posisi dan isian tetap ada.
+- Tampilkan hasil singkat atau alasan gagal pada layar asal, tanpa halaman sukses yang hanya berisi Back. Jangan mengulang pemeriksaan jaringan penuh saat berpindah pilihan. Pertahankan fokus dan pencarian di daftar panjang. Di terminal pendek pastikan aksi koneksi langsung terlihat dan daftar dapat digulir.
+- Profil tambahan dan utama menampilkan Schedule langsung. Pilih Off, interval umum atau Custom. Untuk Custom, masukkan satu nilai seperti 30m atau 6h. Tampilkan dampak pada layar pilihan. Pilihan interval biasa langsung tersimpan. Pertahankan konfirmasi untuk dampak pada akses utama.
+- Auto Resolve dan Autostart menampilkan nilai langsung. Enter menampilkan tindakan kebalikannya saja jika perlu konfirmasi dampak, atau langsung mengubah nilai sederhana. Opsi Autostart yang lebih dari dua tetap bisa dipilih. Proxy menampilkan status dan port, dengan aksi mulai, berhenti atau edit sesuai kondisi.
+- Lokasi dan key membuka pemilih langsung. Pertahankan konfirmasi perubahan online. Impor tetap memakai satu Review & Save. Pilih key hanya jika dibutuhkan. Edit satu kolom tanpa mengulang isian. Setelah Save kembali ke beranda dengan profil baru dipilih. Jika Save & Connect gagal, jelaskan bahwa profil sudah tersimpan.
+- Private keys dan Exclude menampilkan status di daftar. Pilih item untuk melihat aksi yang berlaku tanpa halaman perantara. Setelah perubahan kembali ke item terkait atau tetangga terdekat jika terhapus. Pertahankan input kunci tersembunyi, konfirmasi hapus dan penjelasan dampak Direct.
+- Diagnostics menampilkan ringkasan yang sudah tersedia beserta tindakan pemeriksaan. Lihat hasil singkat di tempat, gunakan halaman tersendiri hanya untuk isi panjang seperti log. Akses log profil langsung dari profil tanpa memilih nama lagi.
+- VPN utama menampilkan Kill Switch dan Public Access beserta nilai saat ini. Pertahankan pratinjau, konfirmasi penting, Save/Restore dan timer pemulihan transaksi. Jangan meminta pengguna mengetik ID.
+- Ukur jumlah Enter setelah baris sasaran disorot. Untuk profil tambahan, target perubahan jadwal umum dua Enter, Auto Resolve maksimal dua Enter termasuk konfirmasi, dan Connect satu Enter. Uji Esc, Enter berulang, fokus dan tampilan sempit lewat Gum di PTY.
+
 ## Beranda
 
 Contoh tampilan VPN Manager v1.3.0 di Gum v0.17.0 dengan data VPN simulasi.
