@@ -60,7 +60,7 @@ Untuk versi lama tanpa `vpn update`, jalankan perintah instalasi dari akun pemil
 
 Ikuti [roadmap pemasangan dan verifikasi VPS](docs/ROADMAP_VPS.md) untuk melanjutkan dari langkah terakhir.
 
-Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Kebutuhan produk serta urutan pengerjaan ada di [PRD](docs/PRD.md) dan [rencana implementasi](docs/IMPLEMENTATION_PLAN.md).
+Mulai dari [panduan instalasi dan penggunaan](docs/QUICK_START.md). Baca [catatan uji dan panduan manual 1Browser](docs/TESTING.md) untuk mengetahui hasil teknis dan langkah verifikasi di browser. Temuan dan status verifikasi ulang dicatat di [audit Tahap 1](docs/AUDIT_TAHAP_1.md). Lihat [PRD](docs/PRD.md) untuk keputusan produk, [Issues](https://github.com/milyarderpro/vpnku/issues) untuk pekerjaan aktif, [Milestones](https://github.com/milyarderpro/vpnku/milestones) untuk target rilis dan [arsip implementasi](docs/IMPLEMENTATION_PLAN.md) untuk riwayat.
 
 ## Struktur proyek
 

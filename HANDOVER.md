@@ -1,12 +1,15 @@
 # VPNku · Serah terima Technical Lead
 
-Baca [aturan proyek](AGENTS.md) dan [plan aktif](docs/IMPLEMENTATION_PLAN.md). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
+Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpro/vpnku/issues/37). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
-## Mulai di sini · Rilis stabil v1.2.1
+## Mulai di sini · v1.3.0
 
-- **Prioritas berikutnya** · Pemilik menetapkan [Auto Resolve Duplicate IP](docs/PRD.md#f18--auto-resolve-duplicate-ip) sebagai fitur wajib setelah dua profil aktif memakai IP keluar yang sama. Usulan pengaturan Off per profil, maksimal tiga percobaan pada koneksi tambahan yang lebih baru. [Checklist](docs/IMPLEMENTATION_PLAN.md#auto-resolve-duplicate-ip). PR #36 masih berisi rencana saja.
+- Versi stabil v1.2.1. [Milestone v1.3.0](https://github.com/milyarderpro/vpnku/milestone/1) memakai branch `codex/kill-switch-default` dan [draft PR #36](https://github.com/milyarderpro/vpnku/pull/36). Baru tahap perencanaan. Cloud cukup menyinkronkan branch ini dan push ke branch yang sama.
+- Mulai [#37 Auto Resolve Duplicate IP](https://github.com/milyarderpro/vpnku/issues/37). Setelah review TL, lanjut [#38 Kill Switch Off untuk aktivasi pertama](https://github.com/milyarderpro/vpnku/issues/38). Ikuti kriteria di Issue dan keputusan produk di PRD.
+- Di luar rilis ini ada [#39 timeout SOCKS5](https://github.com/milyarderpro/vpnku/issues/39) dan [#40 vpn logs lambat](https://github.com/milyarderpro/vpnku/issues/40). Keduanya masih perlu diagnosis jika diprioritaskan.
+- Technical Lead lokal mengurus GitHub dan review. Pemilik menyetujui merge, publikasi dan deployment secara terpisah. Plan lama menjadi arsip.
 
-- **Rencana setelah v1.2.1** · Kill Switch Off untuk aktivasi pertama VPN utama. Pertahankan pengaturan lama saat upgrade. [Checklist](docs/IMPLEMENTATION_PLAN.md#pemeliharaan-setelah-v121). Baru dicatat di PRD. Rilis v1.2.1 tetap memakai On sebagai bawaan.
+## Riwayat v1.2.1
 
 - [PR #34](https://github.com/milyarderpro/vpnku/pull/34) di `codex/fix-v121` berangkat dari `6f25ac3`. Kedua bug berhasil direproduksi. Status utama mengikuti perlindungan aktual. Installer menunggu changes.lock hingga 30 detik dan tetap memeriksa recovery.
 - 333 tes lulus termasuk Gum/PTY. Cloud memakai wg dari paket Debian di direktori sementara lewat SYSTEM_PATH khusus proses tes. Ruff, format, Bash dan diff bersih. [Checklist](docs/IMPLEMENTATION_PLAN.md#kandidat-v121) · [Catatan](docs/RELEASE_NOTES_V1.2.1.md)
@@ -85,7 +88,7 @@ Pemilik mengirim prompt ke implementer di sesi lain. Technical Lead mengelola sc
 
 ## Cakupan 8C.2
 
-[Checklist aktif](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
+[Checklist historis](docs/IMPLEMENTATION_PLAN.md#tahap-8--penyempurnaan-opsional) · [Panduan profil Gum](docs/GUM.md#profil-vpn) · [Bukti 8C.2](docs/TESTING.md#aksi-profil-tahap-8c2)
 
 Aksi rutin memakai hasil pengukuran profil terkait atau pembacaan metadata. Ganti lokasi atau key memakai preview dengan token dan membaca ulang satu profil setelah Apply. Pesan gagal dan konfirmasi tindakan berisiko tetap tersedia. Bukti 8C.1 dipakai kembali untuk benchmark. Uji boot tidak diulang.
 
