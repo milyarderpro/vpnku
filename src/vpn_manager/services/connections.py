@@ -100,6 +100,7 @@ def start(
     start_proxy: bool = True,
     retain_proxy_request: bool = False,
     rotate_endpoint: bool = False,
+    start_proxy_service: Callable[[Profile], None] | None = None,
 ) -> None:
     name = profile.name
     unit = network_unit(name)
@@ -110,7 +111,7 @@ def start(
     systemd.change_services("start", unit)
     if profile.port is not None and start_proxy:
         try:
-            proxy.start(profile)
+            (start_proxy_service or proxy.start)(profile)
         except VpnError:
             if not was_active:
                 systemd.change_services("stop", unit)
@@ -125,10 +126,20 @@ def stop(name: str) -> None:
         systemd.change_services("stop", network_unit(name))
 
 
-def restart(profile: Profile, *, retain_proxy_request: bool = False) -> None:
+def restart(
+    profile: Profile,
+    *,
+    retain_proxy_request: bool = False,
+    start_proxy_service: Callable[[Profile], None] | None = None,
+) -> None:
     start_proxy = proxy.requested(profile.name) or not requested(profile.name)
     stop(profile.name)
-    start(profile, start_proxy=start_proxy, retain_proxy_request=retain_proxy_request)
+    start(
+        profile,
+        start_proxy=start_proxy,
+        retain_proxy_request=retain_proxy_request,
+        start_proxy_service=start_proxy_service,
+    )
 
 
 def _assert_stopped(name: str) -> None:

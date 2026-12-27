@@ -1334,8 +1334,38 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
 
         assert_echo(managed[older], PROFILES[0])
         assert_unavailable(partial(connect, managed[later], literal=True))
-        assert command("auto-resolve-duplicate-ip", later, "off")[1] == 0
-        assert_echo(managed[later], PROFILES[1])
+        publish = proxy.publish
+
+        def assert_off_transition(*args):
+            with connect(managed[older]) as conflicting, connect(ports[1]) as neighbor:
+
+                def publish_after_hold(profile):
+                    if profile.name == later:
+                        assert_unavailable(partial(connect, managed[older], literal=True))
+                        assert_old_session_closed(conflicting, must_close=True)
+                        neighbor.sendall(b"r1")
+                        assert receive_exact(neighbor, len(b"lab-b:r1")) == b"lab-b:r1"
+                    publish(profile)
+
+                with patch.object(proxy, "publish", side_effect=publish_after_hold):
+                    reply, code = command(*args)
+                    assert code == 0, reply
+                assert_echo(managed[later], PROFILES[1])
+
+        assert_off_transition("auto-resolve-duplicate-ip", later, "off")
+        for args in (("proxy", "start", later), ("restart", later), ("up", later)):
+            if args[0] == "proxy":
+                assert command("proxy", "stop", later)[1] == 0
+            elif args[0] == "up":
+                assert command("down", later)[1] == 0
+            peer_ip[4].write_text("1.0.0.1")
+            with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+                automatic.tick(older)
+            assert_echo(managed[older], PROFILES[0])
+            peer_ip[4].write_text("8.8.8.9")
+            assert_off_transition(*args)
+        print("PASS F18 R1: On traffic is closed before publishing Off on all four manual paths.")
+
         for target in (older, later):
             duplicate_ip.remove_setting(target)
             duplicate_ip.clear(target)
@@ -1376,6 +1406,7 @@ def run_main_test(scratch: Path) -> None:
     helper = main_guard.run
     probe_helper = probes.run
     host_links = main_network.host_links
+    activation_ips = {name: scratch / f"activation-{name}.ip" for name in (*PROFILES, MAIN_PROFILE)}
 
     def simulated_tailscale():
         links = host_links()
@@ -1437,6 +1468,7 @@ def run_main_test(scratch: Path) -> None:
         stack.enter_context(patch.object(main_guard, "run", side_effect=simulated_resolved))
         stack.enter_context(patch.object(probes, "run", side_effect=simulated_dns_query))
         ports = []
+        listeners = {}
         for index, profile in enumerate((*PROFILES, MAIN_PROFILE)):
             data = make_client(index, underlay="underlay")
             port = None
@@ -1446,7 +1478,13 @@ def run_main_test(scratch: Path) -> None:
                 port = free_port()
                 duplicate_ip.record_start(profile)
             store.add(profile, data, "", str(port) if port is not None else None)
-            peer = start_child("peer", profile, str(scratch), device=f"test-peer-{index}")
+            peer = start_child(
+                "peer",
+                profile,
+                str(scratch),
+                str(activation_ips[profile]),
+                device=f"test-peer-{index}",
+            )
             stack.callback(cleanup_child, peer)
             if port is not None:
                 ports.append(port)
@@ -1457,6 +1495,7 @@ def run_main_test(scratch: Path) -> None:
                     "inner", profile, str(socks.RELAY_DIRECTORY), device=resource_name(profile)
                 )
                 host = start_child("host", profile, str(port), str(socks.RELAY_DIRECTORY))
+                listeners[profile] = host
                 stack.callback(cleanup_child, inner)
                 stack.callback(cleanup_child, host)
                 wait_for_proxy(port, host)
@@ -1619,6 +1658,7 @@ def run_main_test(scratch: Path) -> None:
         report, code = run_cli(store, "recovery", "release", "--allow-direct")
         assert code == 0 and report["main_vpn"]["protection"] == "released", report
         _assert_path("host", ports)
+        _assert_initial_main_duplicate(store, stack, ports, listeners, activation_ips, public)
         assert network_snapshot() == before, "Release left changed routing, DNS or firewall"
     print(
         "Passed: host, bridge, IPv6 guard, hostname, mesh routing, two SOCKS5 proxies and recovery."
@@ -1630,6 +1670,77 @@ def run_main_test(scratch: Path) -> None:
         "PASS Shared client key blocked between the main VPN and isolated profiles in both directions."
     )
     print("PASS Main VPN automatic recovery retained the saved endpoint and kill switch.")
+
+
+def _assert_initial_main_duplicate(store, stack, ports, listeners, activation_ips, public) -> None:
+    target, neighbor = PROFILES
+    profile = store.get(target)
+    host_unit, _ = proxy.proxy_units(target)
+
+    def state(unit):
+        if unit.startswith("vpn-manager@"):
+            name = unit.split("@")[1].removesuffix(".service")
+            return "active" if namespace.namespace_exists(resource_name(name)) else "inactive"
+        if unit == host_unit and listeners[target].poll() is not None:
+            return "inactive"
+        return "active"
+
+    def services(action, *units):
+        if host_unit not in units:
+            return
+        if action == "stop":
+            cleanup_child(listeners[target])
+        elif listeners[target].poll() is not None:
+            assert proxy.permitted(target)
+            host = start_child("host", target, str(ports[0]), str(socks.RELAY_DIRECTORY))
+            listeners[target] = host
+            stack.callback(cleanup_child, host)
+            wait_for_proxy(ports[0], host)
+
+    command = partial(run_cli, store, service_state=state)
+    with (
+        patch.object(systemd, "change_services", side_effect=services),
+        patch.object(systemd, "stop_for_recovery", side_effect=partial(services, "stop")),
+        patch.object(systemd, "service_state", side_effect=state),
+        connect(ports[1]) as untouched,
+    ):
+        automatic.begin(profile, "profile")
+        connections._wanted_file(target).touch()
+        proxy.record_request(profile)
+        proxy.publish(profile)
+        for confirm in (True, False):
+            address = TEST_PUBLIC_IPS[target]
+            activation_ips[MAIN_PROFILE].write_text(address)
+            activation_ips[target].write_text(address)
+            with connect(ports[0]) as conflicting:
+                reply, code = command("main", MAIN_PROFILE, "--apply")
+                assert code == 0 and reply["transaction_state"] == "pending", reply
+                assert reply["main_vpn"]["public_ip"] == address, reply
+                assert_old_session_closed(conflicting, must_close=True)
+                assert_unavailable(partial(connect, ports[0], literal=True))
+                public.replies(enabled=True)
+                report, code = command("auto-resolve-duplicate-ip", target, "status")
+                resolution = report["auto_resolve_duplicate_ip"]
+                assert code == 0 and resolution["status"] == "blocked", report
+                assert resolution["duplicates"] == [MAIN_PROFILE], report
+
+            txn = reply["transaction_id"]
+            if confirm:
+                assert command("confirm", txn)[1] == 0
+                activation_ips[target].write_text("8.8.8.9")
+            else:
+                assert recovery.restore_pending(txn)
+            with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+                automatic.tick(target)
+            assert_echo(ports[0], target)
+            untouched.sendall(b"r2")
+            assert receive_exact(untouched, len(b"lab-b:r2")) == neighbor.encode() + b":r2"
+            if confirm:
+                assert command("recovery", "release", "--allow-direct")[1] == 0
+    print(
+        "PASS F18 R2: activation closes the conflicting SOCKS5 before returning, "
+        "and the monitor restores it after confirm or timed rollback."
+    )
 
 
 def _assert_main_controls(store, scratch, stack, ports, public) -> None:

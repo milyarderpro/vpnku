@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -65,7 +66,7 @@ def record_request(profile: Profile) -> None:
     config.write_file(_environment_file(profile.name), f"PROXY_PORT={profile.port}\n")
 
 
-def start(profile: Profile) -> None:
+def start(profile: Profile, *, before_publish: Callable[[], None] | None = None) -> None:
     if profile.port is None:
         raise InputError("Atur port dengan vpn proxy add sebelum menyalakan proxy.")
     name = resource_name(profile.name)
@@ -77,6 +78,8 @@ def start(profile: Profile) -> None:
     try:
         host, relay = proxy_units(profile.name)
         if not duplicate_ip.enabled(profile.name):
+            if before_publish is not None:
+                before_publish()
             publish(profile)
         elif not permitted(profile.name) or systemd.service_state(host) != "active":
             hold(profile.name)

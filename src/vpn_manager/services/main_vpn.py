@@ -191,6 +191,9 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
         rules = exclusions.load()
         exclusions.check_profile(rules, profile, endpoint, guard.local, guard.uplinks)
         guard = exclusions.policy(guard, rules)
+        # Isolated proxy egress stays on its own WireGuard link. Sample it under
+        # the change lock before starting the main VPN rollback timer.
+        proxy_ips = automatic.active_proxy_ips(store, exclude=profile.name)
 
         def activate(token: str) -> dict[str, Any]:
             automatic.begin(profile, "main")
@@ -201,6 +204,7 @@ def apply(name: str, store: ProfileStore) -> dict[str, Any]:
             report = _health(state, check_ip=True)
             if report["connection"] != "verified":
                 raise VpnError("Main VPN DNS or public IP is unverified. Activation rolled back.")
+            automatic.hold_priority_duplicates(profile.name, report["public_ip"], proxy_ips)
             automatic.record_connection(profile.name)
             return {
                 "main_vpn": report,

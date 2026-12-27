@@ -214,14 +214,16 @@ class DuplicateIPTests(unittest.TestCase):
         self.profile("vpn01", 1, 10, enabled=False)
         target = self.profile("vpn02", 2, 20)
         automatic.check_duplicates(target.name, self.store)
-        with patch.object(proxy, "start", side_effect=self.allow):
+        with patch.object(
+            automatic, "start_proxy", side_effect=lambda profile, _: self.allow(profile)
+        ):
             automatic.configure_duplicate_ip(target, False, self.store)
         self.clock.return_value += 500
         automatic.tick(target.name)
         self.assertEqual(self.restart.call_count, 3)
         self.assertIn(target.name, self.open)
 
-        with patch.object(proxy, "start"):
+        with patch.object(automatic, "start_proxy"):
             automatic.configure_duplicate_ip(target, True, self.store)
         self.assertEqual(self.restart.call_count, 6)
         automatic.pause(target.name)
@@ -229,6 +231,42 @@ class DuplicateIPTests(unittest.TestCase):
         self.clock.return_value += 500
         automatic.tick(target.name)
         self.assertEqual(self.restart.call_count, 6)
+
+    def test_switching_off_closes_the_conflicting_on_listener_before_publishing(self):
+        first = self.profile("vpn01", 1, 10)
+        target = self.profile("vpn02", 2, 20, "1.1.1.1")
+        neighbor = self.profile("vpn03", 3, 30, "9.9.9.9")
+        automatic.check_duplicates(first.name, self.store)
+        self.addresses[target.name] = self.addresses[first.name]
+        self.block(target.name)
+        self.replacement_ip = "1.0.0.1"
+
+        def publish(profile):
+            if profile == target:
+                self.assertNotIn(first.name, self.open)
+                self.assertIn(neighbor.name, self.open)
+            self.allow(profile)
+
+        self.publish.side_effect = publish
+        with (
+            patch.object(proxy.probes, "route_guard_present", return_value=True),
+            patch.object(proxy.probes, "relay_public_ip", return_value="8.8.8.8"),
+            patch.object(
+                proxy.probes,
+                "public_ip",
+                side_effect=lambda *, port: {first.port: "8.8.8.8", neighbor.port: "9.9.9.9"}[port],
+            ),
+            patch.object(
+                proxy.systemd,
+                "service_state",
+                side_effect=lambda unit: (
+                    "active" if unit.split("@")[1].split(".")[0] in self.open else "inactive"
+                ),
+            ),
+        ):
+            automatic.configure_duplicate_ip(target, False, self.store)
+        self.assertFalse(duplicate_ip.enabled(target.name))
+        self.assertEqual(self.open, {first.name, target.name, neighbor.name})
 
     def test_busy_attempt_is_retried_without_consuming_count(self):
         self.profile("vpn01", 1, 10, enabled=False)

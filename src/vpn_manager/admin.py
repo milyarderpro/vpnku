@@ -3,6 +3,7 @@ import json
 import os
 import sys
 from contextlib import suppress
+from functools import partial
 from typing import Any
 
 from vpn_manager import config
@@ -500,19 +501,27 @@ def _change(
 
 def _connect_profile(action: str, profile: Profile, store: ProfileStore) -> None:
     name = profile.name
+    start_proxy_service = partial(automatic.start_proxy, store=store)
     if action in {"up", "restart"}:
         previous_start = duplicate_ip.started_at(name)
         connections.check_key_available(profile)
         automatic.begin(profile, "profile")
         if action == "up":
             start_proxy = proxy.requested(name) or not connections.requested(name)
-            connections.start(profile, start_proxy=start_proxy, retain_proxy_request=True)
+            connections.start(
+                profile,
+                start_proxy=start_proxy,
+                retain_proxy_request=True,
+                start_proxy_service=start_proxy_service,
+            )
         else:
-            connections.restart(profile, retain_proxy_request=True)
+            connections.restart(
+                profile, retain_proxy_request=True, start_proxy_service=start_proxy_service
+            )
         if duplicate_ip.started_at(name) != previous_start:
             duplicate_ip.clear(name)
     elif action == "proxy-start":
-        proxy.start(profile)
+        start_proxy_service(profile)
     automatic.check_duplicates(name, store)
 
 
