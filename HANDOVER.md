@@ -1,15 +1,13 @@
 # VPNku · Serah terima Technical Lead
 
-Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpro/vpnku/issues/42). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
+Baca [aturan proyek](AGENTS.md) dan [Issue aktif](https://github.com/milyarderpro/vpnku/issues/43). Gunakan satu file ini lintas sesi lokal dan Cloud. Ganti status lama saat ada progres penting, keputusan, merge, deployment atau menjelang batas konteks. Tulis juga pekerjaan belum terkirim dan hambatan. Jangan menyalin rahasia, alamat pelanggan atau log mentah.
 
 ## Mulai di sini · [v1.3.1](https://github.com/milyarderpro/vpnku/milestone/2)
 
 - [Draft PR #44](https://github.com/milyarderpro/vpnku/pull/44) memakai `codex/v131` ke main. Implementasi #42 berangkat dari `b660ec3` yang disinkronkan dari origin.
-- **[#42](https://github.com/milyarderpro/vpnku/issues/42) R1 lanjutan · tunggu review TL**. Basis origin `8bf7762`. R2 dan empat aksi manual sudah lulus review TL. Kini `proxy.start` wajib memeriksa prioritas sebelum publikasi Off, termasuk jadwal, recovery, Autostart, penggantian konfigurasi dan port serta rollback. Lab memeriksa sesi lama, koneksi baru dan tetangga saat publikasi setelah IP berubah pada restart terjadwal.
-- **Verifikasi kandidat** · Regresi gagal sebelum perbaikan pada restart terjadwal dan recovery proxy. 50 tes terarah lulus. Suite lokal sekali (354, 13 dilewati tanpa Gum) menemukan tiga error mock perubahan profil. Setelah penyesuaian mock, 10 tes modul itu lulus. Ruff dan format lulus. Periksa [CI PR #44](https://github.com/milyarderpro/vpnku/pull/44/checks) pada SHA kandidat untuk suite, SOCKS5 dan VM main-controls sebelum persetujuan.
-- **Bukti** · [Integrasi SOCKS5](https://github.com/milyarderpro/vpnku/actions/runs/52128808857) dan [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52128808865) lulus. Implementer melaporkan 353 tes lokal. Run boot kandidat dibatalkan. Gunakan [bukti boot 7e4ff77](https://github.com/milyarderpro/vpnku/actions/runs/52120420759) untuk jalur yang tidak berubah.
+- **Review TL [#42](https://github.com/milyarderpro/vpnku/issues/42) lulus** · `a82ad0e` memusatkan pemeriksaan prioritas Off di proxy.start. [Lab SOCKS5](https://github.com/milyarderpro/vpnku/actions/runs/52154310821) membuktikan R1 manual dan restart terjadwal, isolasi sesi tetangga serta R2 saat aktivasi, confirm dan rollback. [Ruff](https://github.com/milyarderpro/vpnku/actions/runs/52154310865) dan [VM main-controls](https://github.com/milyarderpro/vpnku/actions/runs/52154310813) lulus. CI unit 341 lulus, 13 Gum dilewati.
+- **Aktif · [#43 Navigasi Gum](https://github.com/milyarderpro/vpnku/issues/43)**. Sinkronkan codex/v131 dari origin. Ikuti [desain disetujui](docs/GUM.md#navigasi-ringkas). Uji Gum asli lewat PTY dengan data simulasi. Pertahankan perilaku jaringan #42, gunakan bukti yang masih berlaku. Berhenti untuk review TL sebelum persiapan rilis.
 - **Sebelum rilis** · [VM penuh terdahulu](https://github.com/milyarderpro/vpnku/actions/runs/52118870794) gagal pada Exclude Chrome karena Busy dan late-bridge-down yang mengharapkan blokir setelah Disconnect manual. Cocokkan ekspektasi lama dengan F12. Hasil main-controls tidak mencakup kedua skenario.
-- **Menunggu review #42** · [#43 Navigasi Gum](https://github.com/milyarderpro/vpnku/issues/43) sesuai [desain disetujui](docs/GUM.md#navigasi-ringkas). Setelah kedua review, tunggu arahan TL untuk kandidat rilis. Tidak ada perubahan key WireGuard atau backlog lain dalam cakupan ini.
 
 ## Rilis v1.3.0
 
