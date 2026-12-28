@@ -382,19 +382,28 @@ class _Monitor:
     def __init__(self, locks: ExitStack) -> None:
         self.locks = locks
 
-    def acquire(self, *, wait_seconds: float = 0) -> None:
+    def acquire(self, *, wait_seconds: float | None = 0) -> None:
         self.locks.enter_context(config.change_lock(config.LOCK_FILE, wait_seconds=wait_seconds))
         self.locks.enter_context(recovery.main_operation())
 
     @contextmanager
-    def probe(self) -> Iterator[None]:
+    def probe(self, *, audit: list[dict[str, Any]] | None = None) -> Iterator[None]:
+        if audit is not None and not config.audit_gate().exists():
+            # Create before the snapshot so opening the gate cannot invalidate it.
+            config.audit_gate().touch(mode=0o600)
         version = _probe_version()
         self.locks.close()
         try:
             yield
         finally:
             try:
-                self.acquire(wait_seconds=3)
+                if audit and any(row.get("duplicates") for row in audit):
+                    # Drain existing readers only for a detected conflict.
+                    # Wait without recovery.lock, then validate before acting.
+                    with config.change_lock(config.audit_gate(), wait_seconds=None):
+                        self.acquire(wait_seconds=None)
+                else:
+                    self.acquire(wait_seconds=3)
                 if _probe_version() != version:
                     raise _DiscardProbe
             except (OSError, VpnError) as error:
@@ -494,7 +503,8 @@ def _audit_duplicates(store: ProfileStore, monitor: _Monitor | None) -> list[Pro
             # it alone. The first monitor tick closes it before checking its IP.
             proxy.hold(profile.name)
 
-    with monitor.probe() if monitor else nullcontext():
+    active: list[dict[str, Any]] = []
+    with monitor.probe(audit=active) if monitor else nullcontext():
         reports = health.measure_all(profiles, probe_relay=True)
         if main:
             status = main_vpn.status()
@@ -510,9 +520,9 @@ def _audit_duplicates(store: ProfileStore, monitor: _Monitor | None) -> list[Pro
                         else None,
                     }
                 )
-    # A tunnel with pending intent but no live link cannot carry a duplicate IP.
-    active = [row for row in reports if _active(row)]
-    health.annotate_duplicates(active)
+        # A tunnel with pending intent but no live link cannot carry a duplicate IP.
+        active.extend(row for row in reports if _active(row))
+        health.annotate_duplicates(active)
     uncertain = any(row["public_ip"] is None for row in active)
     by_name = {row["profile"]: row for row in active}
     managed = {profile.name for profile in enabled}

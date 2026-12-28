@@ -516,3 +516,33 @@ durasi systemd, waktu render Gum atau penyebab insiden VPS.
 Tes unit menyisipkan pembacaan dan perubahan tepat di dalam probe tanpa ambang
 waktu performa. Lab kernel menggunakan dua Event untuk menahan relay selama
 status JSON dan trafik tetangga diperiksa.
+
+### R1 · Pembaca yang masih aktif di akhir audit
+
+Dua profil On dengan urutan 10 dan 20 awalnya unik dan kedua izin aktif.
+Saat IP menjadi sama, ambil shared flock melalui deskriptor lain tepat sebelum
+`measure_all` kembali. Pada `ee6f283`, menahan pembaca 3,5 detik menghasilkan
+BusyError, nol hold, nol restart dan kedua izin tetap aktif. Pada R1, tick
+yang sama menunggu tanpa memegang recovery.lock. Setelah pembaca selesai,
+monitor memvalidasi ulang keadaan, menutup hanya profil kedua lalu mencoba
+restart tiga kali. Pemenang tetap aktif. Jaringan dan proxy disimulasikan.
+
+`test_slow_reader_across_conflict_does_not_cancel_hold` memakai Event dan
+flock nyata dengan jam polling simulasi. Selama monitor mengantre untuk
+konflik, pembaca baru mengikuti aturan busy atau tunggu yang sudah ada.
+`test_rollback_during_reader_drain_invalidates_conflict` menjalankan rollback
+penanda saat menunggu dan membuktikan hasil lama dibuang tanpa hold atau restart.
+
+Tiga pengulangan benchmark di atas menghasilkan busy **0/90** untuk permintaan
+yang masuk saat probe. Angka berikut adalah median tiga hasil simulasi konflik.
+Waktu menunggu pembaca 3,5 detik pada uji terpisah tidak masuk durasi lock tulis.
+
+| Profil | Lock tulis terpanjang (ms) | Tunggu pembaca untuk masuk (ms) | Status (ms) | Info (ms) | Probe monitor | Restart |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 28,1 | 0,074 | 20,758 | 0,921 | 40 | 3 |
+| 25 | 79,3 | 0,061 | 43,861 | 1,110 | 100 | 3 |
+| 50 | 99,2 | 0,074 | 80,626 | 1,106 | 200 | 3 |
+
+Durasi bervariasi antarpercobaan. Pada pemulihan biasa 25 profil, lock
+terpanjang tercatat 308,1 lalu 37,8 dan 47,1 ms. Tidak ada konflik di jalur
+itu. Hasil ini tidak menjamin batas latensi pada VPS.

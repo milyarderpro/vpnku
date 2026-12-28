@@ -129,15 +129,19 @@ def save_public_access_default(mode: str | None) -> None:
     write_json(SETTINGS_FILE, settings)
 
 
+def audit_gate() -> Path:
+    return RUNTIME_DIR / "audit-commit.lock"
+
+
 @contextmanager
 def change_lock(
     path: Path = LOCK_FILE,
     *,
     shared: bool = False,
     create: bool = True,
-    wait_seconds: float = 0,
+    wait_seconds: float | None = 0,
 ) -> Iterator[None]:
-    """Keep readers and writers synchronized when the lock file is present."""
+    """Acquire immediately, poll for a deadline, or queue a writer with None."""
     try:
         lock = path.open("a" if create else "r", encoding="ascii")
     except FileNotFoundError:
@@ -157,7 +161,14 @@ def change_lock(
         deadline = time.monotonic() + wait_seconds if wait_seconds else None
         while True:
             try:
-                fcntl.flock(lock, mode | fcntl.LOCK_NB)
+                if shared and path == LOCK_FILE and audit_gate().exists():
+                    # Never wait for the gate with changes.lock held. A queued
+                    # conflict writer must be able to drain the existing readers.
+                    with audit_gate().open("r") as gate:
+                        fcntl.flock(gate, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                        fcntl.flock(lock, mode | fcntl.LOCK_NB)
+                else:
+                    fcntl.flock(lock, mode if wait_seconds is None else mode | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if deadline is None:

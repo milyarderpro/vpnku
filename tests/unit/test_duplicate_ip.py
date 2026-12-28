@@ -1,7 +1,11 @@
+import fcntl
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -117,6 +121,79 @@ class DuplicateIPTests(unittest.TestCase):
             automatic.tick(target.name)
         self.assertEqual((audit.call_count, self.restart.call_count), (4, 3))
         self.assertEqual(self.open, {"vpn01", "vpn03"})
+
+    def _overlap_conflict(self, *, rollback=False):
+        winner = self.profile("vpn01", 1, 10)
+        loser = self.profile("vpn02", 2, 20, "1.1.1.1")
+        automatic.check_duplicates(winner.name, self.store)
+        self.assertEqual(self.open, {winner.name, loser.name})
+        self.hold.reset_mock()
+        self.clock.return_value += 21
+        self.addresses[loser.name] = self.addresses[winner.name]
+        measure = health.measure_all
+        waiting = Event()
+        flock = fcntl.flock
+        now = 0
+
+        def overlap(profiles, **kwargs):
+            reports = measure(profiles, **kwargs)
+            if not self.restart.called:
+                reader.enter_context(config.change_lock(config.LOCK_FILE, shared=True))
+            return reports
+
+        def observe_lock(file, mode):
+            if Path(file.name) == config.LOCK_FILE and mode == fcntl.LOCK_EX:
+                waiting.set()
+            return flock(file, mode)
+
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+
+        # Advance the old polling deadline without sleeping. The new writer
+        # must queue for the real flock before we let the reader finish.
+        with (
+            patch.object(health, "measure_all", side_effect=overlap),
+            patch.object(config, "time", SimpleNamespace(monotonic=lambda: now, sleep=advance)),
+            patch.object(fcntl, "flock", side_effect=observe_lock),
+            ThreadPoolExecutor(max_workers=1) as pool,
+            ExitStack() as reader,
+        ):
+            tick = pool.submit(automatic.tick, loser.name)
+            tick.add_done_callback(lambda _: waiting.set())
+            self.assertTrue(waiting.wait(5))
+            if tick.done():
+                tick.result()
+            self.hold.assert_not_called()
+            self.restart.assert_not_called()
+            # A stream of new readers cannot starve this conflict writer.
+            with self.assertRaises(BusyError), config.change_lock(config.LOCK_FILE, shared=True):
+                self.fail("reader passed a queued conflict")
+            recovery = automatic.recovery
+            if rollback:
+                with patch.object(automatic.systemd, "arm_recovery_timer"):
+                    pending = recovery.start_test(dry_run=False)
+                    self.assertTrue(recovery.restore_pending(pending["transaction_id"]))
+            else:
+                with recovery.main_operation():
+                    pass
+            reader.close()
+            tick.result(timeout=5)
+        return winner, loser
+
+    def test_rollback_during_reader_drain_invalidates_conflict(self):
+        winner, loser = self._overlap_conflict(rollback=True)
+        self.hold.assert_not_called()
+        self.restart.assert_not_called()
+        self.assertEqual(self.open, {winner.name, loser.name})
+
+    def test_slow_reader_across_conflict_does_not_cancel_hold(self):
+        winner, loser = self._overlap_conflict()
+        self.assertEqual({call.args[0] for call in self.hold.call_args_list}, {loser.name})
+        self.assertEqual(self.open, {winner.name})
+        self.assertTrue(proxy.permitted(winner.name))
+        self.assertFalse(proxy.permitted(loser.name))
+        self.assertEqual(self.restart.call_count, 3)
 
     def test_stale_audit_cannot_publish_or_restart(self):
         target = self.profile("vpn01", 1, 10)
