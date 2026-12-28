@@ -7,6 +7,7 @@ trap 'printf "Release check failed at line %s.\n" "$LINENO" >&2' ERR
 [[ $(readlink /proc/self/ns/mnt) != "$(readlink /proc/1/ns/mnt)" ]]
 [[ ! -e /etc/vpn-manager && ! -e /usr/local/bin/vpn ]]
 scenario=$1
+previous=${5:-v1.3.0}
 owner=$2
 candidate=${4:-v1.1.1}
 tests_dir=$(realpath "$(dirname "$0")/../unit")
@@ -26,7 +27,7 @@ case "${!#}" in
     https://api.github.com/repos/milyarderpro/vpnku/releases/latest) cat "$fixture_dir/release.json" ;;
     https://github.com/milyarderpro/vpnku/releases/download/v1.1.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     "https://github.com/milyarderpro/vpnku/releases/download/$candidate/vpn-manager.zip") cat "$fixture_dir/vpn-manager.zip" ;;
-    https://github.com/milyarderpro/vpnku/releases/download/v1.3.0/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
+    https://github.com/milyarderpro/vpnku/releases/download/v1.3.[01]/vpn-manager.zip) cat "$fixture_dir/legacy.zip" ;;
     https://github.com/charmbracelet/gum/releases/download/v0.17.0/gum_0.17.0_Linux_x86_64.tar.gz)
         [[ "${@: -3:1}" == --output ]] || exit 2
         cat "$fixture_dir/$(cat "$fixture_dir/gum-asset")" > "${@: -2:1}" ;;
@@ -232,10 +233,10 @@ case "$scenario" in
         ;;
     upgrade)
         unzip -p legacy.zip docs/install.sh > install.sh
-        release v1.3.0 legacy.zip
+        release "$previous" legacy.zip
         install_stable
-        grep -qx v1.3.0 /usr/local/lib/vpn-manager/RELEASE
-        vpn --version | grep -Fx 'VPN Manager v1.3.0'
+        grep -Fqx "$previous" /usr/local/lib/vpn-manager/RELEASE
+        vpn --version | grep -Fx "VPN Manager $previous"
         assert_managed_gum
         umask 077
         profile_fixture legacy.conf
@@ -249,7 +250,11 @@ case "$scenario" in
         vpn auto-resolve-duplicate-ip opted on --apply --json | jq -e '.auto_resolve_duplicate_ip.enabled'
         vpn auto-resolve-duplicate-ip legacy on --apply --json >/dev/null
         vpn auto-resolve-duplicate-ip legacy off --json | jq -e '.auto_resolve_duplicate_ip.enabled == false'
-        test ! -e /var/lib/vpn-manager/vpm-legacy.duplicate-ip.json
+        if [[ $previous == v1.3.0 ]]; then
+            test ! -e /var/lib/vpn-manager/vpm-legacy.duplicate-ip.json
+        else
+            assert_auto_resolve legacy false
+        fi
         test ! -e /var/lib/vpn-manager/vpm-unset.duplicate-ip.json
         vpn exclude add ip 192.0.2.20 --json
         vpn exclude add subnet 192.0.2.64/26 --json
@@ -295,7 +300,9 @@ PY
         unzip -p vpn-manager.zip docs/install.sh > install.sh
         release "$candidate" vpn-manager.zip
         vpn update | tee upgrade.log
-        grep -Fq 'v1.3.0 tidak bisa membedakan Off dari belum diatur' upgrade.log
+        if [[ $previous == v1.3.0 ]]; then
+            grep -Fq 'v1.3.0 tidak bisa membedakan Off dari belum diatur' upgrade.log
+        fi
         assert_managed_gum
         sha256sum --check --status preserved.sha256
         /usr/bin/python3 -B - <<'PY'
@@ -341,8 +348,15 @@ with open("exclude-before") as original:
             .interval_seconds == 10800 and .status == "paused" and .next_at == null
         ' >/dev/null
         assert_schedule_off primary
-        for profile in legacy opted unset; do assert_auto_resolve "$profile" true; done
-        echo 'PASS v1.3.0 Off, unset and On all migrate to On.'
+        assert_auto_resolve opted true
+        assert_auto_resolve unset true
+        if [[ $previous == v1.3.0 ]]; then
+            assert_auto_resolve legacy true
+            echo 'PASS v1.3.0 Off, unset and On all migrate to On.'
+        else
+            assert_auto_resolve legacy false
+            echo 'PASS explicit Off survives upgrade from v1.3.1.'
+        fi
         network_snapshot | cmp network-before
         unit_snapshot | cmp units-before
         vpn auto-resolve-duplicate-ip legacy off --json >/dev/null
@@ -367,7 +381,7 @@ unit_snapshot | cmp units-before
 network_snapshot | cmp network-before
 echo "PASS $scenario $candidate: verified release, installed files, systemd units and unchanged network."
 if [[ $scenario == upgrade ]]; then
-    echo 'PASS upgrade from v1.3.0 retained profiles, keys, SOCKS5 port, main VPN settings, schedule, autostart, Exclude and Restricted Public Access.'
+    echo "PASS upgrade from $previous retained profiles, keys, SOCKS5 port, main VPN settings, schedule, autostart, Exclude and Restricted Public Access."
 fi
 if [[ $scenario == fresh || $scenario == upgrade ]]; then
     check_menu ready "$candidate"
