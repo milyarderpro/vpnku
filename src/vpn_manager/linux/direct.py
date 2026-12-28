@@ -151,6 +151,35 @@ def _unit(name: str) -> str:
     return f"vpn-manager-{name}.service"
 
 
+def verified_gateways(app: str | None, apps: tuple[str, ...]) -> dict[str, str]:
+    """Only live sessions with the original namespace and host veth may own a route."""
+    gateways = {name: app_addresses(name)[0] for name in apps}
+    if app:
+        gateways[app] = GATEWAY
+    if gateways and (app != interface() or set(apps) != installed_apps().keys()):
+        raise VpnError("Direct sessions changed during verification.")
+    for name in gateways:
+        marker = config.read_json(config.RUNTIME_DIR / (name + ".json"))
+        alias = marker.get("alias") if isinstance(marker, dict) else None
+        links = main_network.rows(["ip", "-j", "-d", "link", "show", "dev", name])
+        if not (
+            isinstance(alias, str)
+            and re.fullmatch(r"vpn-manager-[0-9a-f]{32}", alias)
+            and namespace.namespace_exists(name)
+            and systemd.service_state(_unit(name)) == "active"
+            and links
+            and len(links) == 1
+            and links[0].get("ifname") == name
+            and links[0].get("ifalias") == alias
+            and isinstance(links[0].get("flags"), list)
+            and "UP" in links[0]["flags"]
+            and isinstance(links[0].get("linkinfo"), dict)
+            and links[0]["linkinfo"].get("info_kind") == "veth"
+        ):
+            raise VpnError("Cannot verify the active Direct link.")
+    return gateways
+
+
 def _resolver(uplinks: tuple[str, ...], link: str = LINK) -> tuple[str, str]:
     routes = main_network.rows(["ip", "-j", "-4", "route", "show", "table", "main"])
     try:

@@ -339,10 +339,11 @@ case "$1" in
         lan_dns open
         ;;
     blocked)
-        paths blocked disconnected 51005
+        paths blocked link-loss 51005
         blocked_flows
         restart_docker "with tunnel down"
-        paths blocked "disconnected after Docker restart" 51006
+        paths blocked "link loss after Docker restart" 51006
+        late_probe blocked 51207
         blocked_flows
         ;;
     late-bridge-start)
@@ -353,8 +354,12 @@ case "$1" in
         late_probe blocked 51201
         test "$(mapping 51201 late-canary)" = 10.23.0.2
         ;;
-    late-bridge-down)
+    late-bridge-loss)
         late_probe blocked 51202
+        ;;
+    late-bridge-down)
+        late_probe open 51205
+        test "$(mapping 51205 late-canary)" = 10.0.2.15
         ;;
     late-bridge-recovered)
         late_probe open 51204

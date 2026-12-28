@@ -64,11 +64,17 @@ class ProfileWaitTests(unittest.TestCase):
         self.change.assert_called_once()
         sleep.assert_not_called()
 
-    def test_cli_and_disconnect_keep_immediate_busy(self):
+    def test_disconnect_keeps_immediate_busy(self):
         with config.change_lock(self.path), patch("time.sleep") as sleep:
             with self.assertRaises(BusyError):
                 self.request("down")
-            with self.assertRaises(BusyError):
-                admin._profile_action("up", admin.parse_arguments(["up", "vpn05"]))
             sleep.assert_not_called()
         self.change.assert_not_called()
+
+    def test_cli_connect_waits_for_the_other_connection(self):
+        with ExitStack() as holder:
+            holder.enter_context(config.change_lock(self.path))
+            with patch("time.sleep", side_effect=lambda delay: holder.close()):
+                options = admin.parse_arguments(["up", "vpn05"])
+                self.assertEqual(admin._profile_action("up", options), ({}, 0))
+        self.change.assert_called_once()

@@ -23,7 +23,7 @@ fi
 git -C "$repo" archive --format=zip "$base_ref" docs/install.sh scripts src systemd > vpn-manager.zip
 git -C "$repo" archive --format=zip HEAD docs/install.sh scripts src systemd > candidate.zip
 gum_seed=
-if [[ ${LAB_SCENARIO:-boot} == main-controls ]]; then
+if [[ ${LAB_SCENARIO:-boot} =~ ^(boot|main-controls|direct-docker)$ ]]; then
     gh release download v0.17.0 --repo charmbracelet/gum \
         --pattern gum_0.17.0_Linux_x86_64.tar.gz --output gum.tar.gz
     echo '69ee169bd6387331928864e94d47ed01ef649fbfe875baed1bbf27b5377a6fdb  gum.tar.gz' | sha256sum -c -

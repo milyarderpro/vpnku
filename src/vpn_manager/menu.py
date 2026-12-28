@@ -18,7 +18,6 @@ from vpn_manager.menu_import import import_profile
 from vpn_manager.menu_keys import private_keys
 from vpn_manager.menu_profile import (
     autostart,
-    autostart_options,
     change_proxy,
     connection,
     delete_profile,
@@ -27,6 +26,8 @@ from vpn_manager.menu_profile import (
     proxy_settings,
     reconnect_schedule,
     replacement,
+    settings_choices,
+    toggle_duplicate_ip,
 )
 from vpn_manager.menu_terminal import Terminal, report_error
 from vpn_manager.menu_views import (
@@ -40,7 +41,14 @@ from vpn_manager.menu_views import (
     title,
 )
 from vpn_manager.messages import error_text
-from vpn_manager.output import Report, main_label
+from vpn_manager.output import (
+    Report,
+    _dns,
+    _reasons,
+    duplicate_ip_fields,
+    main_label,
+    schedule_fields,
+)
 from vpn_manager.services.health import annotate_duplicates
 from vpn_manager.services.profiles import PROFILE_NAME
 
@@ -173,7 +181,7 @@ class Menu:
 
     def _change_profile(self, row: Report, details: Report, *arguments: str) -> Report:
         action = arguments[2] if arguments[0] == "menu-data" else arguments[0]
-        metadata_only = action in {"label", "autostart", "schedule", "auto-resolve-duplicate-ip"}
+        metadata_only = action in {"label", "autostart", "schedule"}
         try:
             result = self.request(*arguments)
         except VpnError:
@@ -249,6 +257,10 @@ class Menu:
         row["label"] = current["label"]
         details.clear()
         details.update(current)
+        gate = row.get("auto_resolve_duplicate_ip")
+        if gate and gate["enabled"] == current.get("auto_resolve_duplicate_ip", {}).get("enabled"):
+            # The health observation also accounts for a held or unavailable proxy.
+            details["auto_resolve_duplicate_ip"] = gate
 
     def _compare_profile_ips(self) -> None:
         rows = self.report["profiles"]
@@ -302,25 +314,30 @@ class Menu:
             lines: list[object] = [title(f"VPN MANAGER {self.version}")]
             if self.report:
                 lines[0] = title(f"VPN MANAGER {self.version}   ·   Full check {self.checked}")
-                lines += [
-                    dashboard_summary(self.report, self.ui.console.width),
-                    Text(f"Public Access  {self.report['public_access'].capitalize()}"),
-                    "",
-                ]
+                if self.ui.console.height < 17:
+                    lines[0] = title(f"VPN MANAGER {self.version} · {self.checked}")
+                    online = sum(item["state"] == "healthy" for item in self.report["profiles"])
+                    lines.append(f"Profiles  {online}/{len(self.report['profiles'])} online")
+                else:
+                    lines.append(dashboard_summary(self.report, self.ui.console.width))
+                if self.report.get("main_vpn"):
+                    lines.append(
+                        Text(f"Public Access  {self.report['public_access'].capitalize()}")
+                    )
                 header, rows = dashboard_rows(self.report, self.ui.console.width)
                 if not rows:
                     lines.append("No profiles")
                     header = ""
                 options.extend(rows)
-                if len(rows) > min(8, self.ui.console.height // 2):
-                    options.append((":search", "Search profiles"))
                 if not self.report.get("main_vpn"):
                     if any(
                         not row.get("proxy_port") and not row.get("replacement_pending")
                         for row in self.report["profiles"]
                     ):
                         options.append((":preview", "Preview Main VPN"))
-                    options.append((":access", "Public Access"))
+                    options.append(
+                        (":access", f"Public Access  {self.report['public_access'].capitalize()}")
+                    )
                 options.extend(
                     [
                         (":import", "Import profile"),
@@ -335,39 +352,42 @@ class Menu:
             target = self.ui.choose(
                 [*options, (":refresh", "Refresh"), (":exit", "Exit")],
                 selected=selected,
+                search=len(rows) > min(8, self.ui.console.height // 2),
+                search_id="profiles",
                 hint="Esc Exit",
                 header=header,
             )
             if target is None or target == ":exit":
                 return 0
+            selected = target
             if target == ":refresh":
                 self.update()
                 continue
-            if target == ":search":
-                self.ui.draw(title("SEARCH PROFILES"))
-                target = self.ui.choose(rows, search=True)
-                if target is None:
-                    continue
             try:
                 if target == ":preview":
                     self.preview_main()
                 elif target == ":access":
                     public_access(self.ui, self.request, self.change)
                 elif target == ":import":
-                    selected = target
-                    import_profile(
+                    imported = import_profile(
                         self.ui, self.request, self.change, self.read_config, self.online_profiles()
                     )
+                    selected = imported or target
                 elif target == ":keys":
-                    selected = target
                     private_keys(self.ui, self.request, self.online_profiles())
                 elif target == ":exclude":
                     exclusions(self.ui, self.request, self.change)
                 elif target == ":diagnostics":
                     diagnostics(self.ui, self.request, self.report, self._profile_info)
                 else:
-                    selected = target
                     self.open_profile(target)
+                    if self.report and target not in {
+                        item["profile"] for item in self.report["profiles"]
+                    }:
+                        names = [key for key, _ in rows]
+                        index = names.index(target)
+                        names.pop(index)
+                        selected = names[min(index, len(names) - 1)] if names else ":import"
             except VpnError as error:
                 report_error(self.ui, error)
             if self.dirty:
@@ -411,14 +431,12 @@ class Menu:
                 action = self.profile_choice(row, config, main, selected, notice)
                 if not action or action == "back":
                     return
-                selected = action
+                selected = "details" if action in {"up", "down", "restart", "recover"} else action
                 notice = None
                 try:
                     notice = self.profile_action(action, row, config, main)
                 except VpnError as error:
                     report_error(self.ui, error)
-            if main:
-                selected = "details"
             self.update()
 
     def profile_choice(
@@ -443,37 +461,39 @@ class Menu:
                 actions.append(("down", "Disconnect · use original IP"))
             if main["link_up"]:
                 actions.append(("restart", "Restart"))
-            actions.extend(
-                [
-                    ("location", "Change location"),
-                    ("key", "Change private key"),
-                    ("kill-switch", "Kill Switch"),
-                    ("access", "Public Access"),
-                ]
-            )
+            if main["protection"] == "default":
+                extra.append("Default network")
             if main["connection"] == "down" and main["protection"] == "active":
                 extra.append(Text("Internet blocked by the kill switch.", style="yellow"))
         else:
             actions = profile_actions(row)
             if row.get("replacement_pending"):
                 extra.append(Text("Configuration recovery pending.", style="yellow"))
+        choices = [("details", f"Status        {label}")]
+        choices.extend(item for item in actions if item[0] != "delete")
         if not row.get("replacement_pending"):
-            actions.append(("schedule", "Reconnect"))
-            options = [] if main else autostart_options(config)
-            if len(options) == 1:
-                setting, description = options[0]
-                actions.append((f"autostart-{setting}", description))
-            elif options or main:
-                actions.append(("autostart", "Autostart"))
+            settings = settings_choices(row, config, main)
+            choices.extend(settings)
+            if selected.startswith("proxy"):
+                selected = next((key for key, _ in settings if key.startswith("proxy")), "details")
+            if (
+                not main
+                and row["state"] in {"checking", "resolving", "blocked"}
+                and (reason := _reasons(row))
+            ):
+                extra.append(Text(reason, style="yellow"))
+        choices.append(("logs", "Logs"))
+        choices.extend(item for item in actions if item[0] == "delete")
         if notice:
             extra.append(Text(notice, style="green"))
-        self.ui.draw(title(f"{name}  ·  {label}"), profile_summary(row, config, main), *extra)
-        # The first choice stays read-only when ordinary profile actions swap after a write.
-        actions.insert(0, ("details", "View details"))
-        return self.ui.choose(
-            [*actions, ("logs", "View logs"), ("back", "Back")],
-            selected=(selected or "details") if main else "details",
-        )
+        source = main or row
+        summary = f"IP  {source.get('public_ip') or '—'}   DNS  {_dns(source)}"
+        if row.get("proxy") and self.ui.console.height >= 18:
+            summary += f"   {row['proxy']}"
+        heading = title(f"{name}  ·  {label}")
+        heading.truncate(self.ui.console.width, overflow="ellipsis")
+        self.ui.draw(heading, Text(summary), *extra)
+        return self.ui.choose([*choices, ("back", "Back")], selected=selected or "details")
 
     def profile_action(
         self, action: str, row: Report, config: Report, main: Report | None
@@ -488,6 +508,8 @@ class Menu:
                 f"DETAILS · {name}",
                 profile_summary(row, config, main),
                 profile_details(row, config, main),
+                fields(schedule_fields(config)),
+                *([fields(duplicate_ip_fields(config))] if not main else []),
             )
         elif action == "logs":
             logs = self.request("menu-data", role, "logs", name)
@@ -508,11 +530,12 @@ class Menu:
                 args = ("off", "--allow-direct") if enabled else ("on",)
                 change("menu-data", "main", "kill-switch", name, *args)
                 return f"Kill Switch {'Off' if enabled else 'On'}"
-        elif action in {"autostart", "autostart-on", "autostart-off"}:
-            _, _, setting = action.partition("-")
-            return autostart(self.ui, change, name, role, config, setting or None)
+        elif action == "autostart":
+            return autostart(self.ui, change, name, role, config)
         elif action == "schedule":
-            return reconnect_schedule(self.ui, self.request, change, name, role)
+            return reconnect_schedule(self.ui, change, name, role, config)
+        elif action == "duplicate-ip":
+            return toggle_duplicate_ip(self.ui, change, name, config)
         elif action in {"proxy-start", "proxy-stop"}:
             return change_proxy(self.ui, change, name, action.removeprefix("proxy-"))
         elif action == "proxy":

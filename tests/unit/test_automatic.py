@@ -14,7 +14,7 @@ from test_profiles import wireguard_fixture
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, ServiceStopError, VpnError
 from vpn_manager.errors import ReconnectIssue as Issue
-from vpn_manager.services import automatic, connections, main_vpn, proxy, schedule
+from vpn_manager.services import automatic, connections, duplicate_ip, main_vpn, proxy, schedule
 from vpn_manager.services.profiles import ProfileStore
 
 
@@ -31,6 +31,7 @@ class AutomaticTests(unittest.TestCase):
                 LOCK_FILE=root / "changes.lock",
             )
         )
+        duplicate_ip.save_setting(self.profile.name, False)
         self.clock = self.enterContext(patch.object(automatic, "monotonic", return_value=100))
         self.units = self.enterContext(patch.object(automatic.systemd, "change_services"))
         self.enterContext(patch.object(automatic.systemd, "timer_enabled", return_value=True))
@@ -204,6 +205,7 @@ class AutomaticTests(unittest.TestCase):
         self.assertTrue(automatic.proxy.requested("office"))
 
     def connect_for_schedule(self, profile):
+        duplicate_ip.save_setting(profile.name, False)
         automatic.begin(profile, "profile")
         connections._wanted_file(profile.name).touch()
         automatic.record_connection(profile.name)
@@ -495,7 +497,8 @@ class ProfileRecoveryTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.multiple(config, STATE_DIR=root, RUNTIME_DIR=root))
-        self.profile = ProfileStore(root).add("office", wireguard_fixture(), "", "1080")
+        self.store = ProfileStore(root)
+        self.profile = self.store.add("office", wireguard_fixture(), "", "1080")
         self.stop = self.enterContext(patch.object(automatic.systemd, "stop_for_recovery"))
         self.start = self.enterContext(patch.object(automatic.systemd, "change_services"))
         self.states = self.enterContext(
@@ -515,27 +518,68 @@ class ProfileRecoveryTests(unittest.TestCase):
         )
         self.enterContext(patch.object(connections, "check_key_available"))
 
+    def test_off_reconnect_holds_on_before_publication(self):
+        target = self.profile
+        store = self.store
+        first = store.add("first", wireguard_fixture(2), "", "1081")
+        proxy.record_request(first)
+        proxy.record_request(target)
+        duplicate_ip.save_setting(target.name, False)
+        for issue in (Issue.LINK, Issue.PROXY):
+            listeners = {first.name}
+
+            def publish(profile, listeners=listeners):
+                self.assertEqual(listeners, set())
+                listeners.add(profile.name)
+
+            with (
+                self.subTest(issue=issue),
+                patch.object(automatic, "ProfileStore", return_value=store),
+                patch.object(automatic.namespace, "resources_present", return_value=False),
+                patch.object(automatic.probes, "public_ip", return_value="8.8.8.8"),
+                patch.object(automatic.probes, "relay_public_ip", return_value="8.8.8.8"),
+                patch.object(proxy, "hold", side_effect=listeners.remove),
+                patch.object(proxy, "publish", side_effect=publish),
+            ):
+                if issue == Issue.LINK:
+                    automatic._restart_profile(target)
+                else:
+                    automatic._reconnect(target, issue, rotate_endpoint=True)
+                self.assertEqual(listeners, {target.name})
+                self.assertEqual(duplicate_ip.state(first.name).duplicates, (target.name,))
+
     def test_proxy_only_recovery_leaves_tunnel_and_intent_in_place(self):
         proxy.record_request(self.profile)
         host, inner = proxy.proxy_units("office")
-        self.states.side_effect = lambda unit: (
-            "failed" if unit == inner and not self.start.called else "active"
-        )
+
+        def service_state(unit):
+            if not self.start.called and unit == inner:
+                return "failed"
+            if self.stop.called and unit == host:
+                return "inactive"
+            return "active"
+
+        self.states.side_effect = service_state
         self.assertEqual(automatic._observe_profile(self.profile).issue, Issue.PROXY)
         observed = automatic._reconnect(self.profile, Issue.PROXY, rotate_endpoint=True)
         self.stop.assert_called_once_with(host, inner)
-        self.start.assert_called_once_with("start", host)
+        self.start.assert_called_once_with("start", inner)
+        self.assertFalse(proxy.permitted("office"))
         self.assertEqual(observed.address, self.dns.return_value)
         self.assertTrue(proxy.requested("office"))
-        with patch.object(automatic.probes, "public_ip", return_value="1.1.1.1") as probe:
+        with (
+            patch.object(automatic.probes, "public_ip", return_value="1.1.1.1") as tunnel,
+            patch.object(automatic.probes, "relay_public_ip", return_value="1.1.1.1") as relay,
+        ):
             self.assertEqual(
                 automatic._verify_profile_ip(self.profile, observed.address), ("1.1.1.1", None)
             )
             self.assertEqual(
                 automatic._verify_profile_ip(self.profile, observed.address), ("1.1.1.1", None)
             )
-            self.assertEqual(probe.call_count, 4)
-            self.assertEqual(probe.call_args.kwargs, {"port": 1080})
+            self.assertEqual(tunnel.call_count, 2)
+            self.assertEqual(relay.call_count, 2)
+            relay.assert_called_with("office")
 
     def test_stop_timeout_does_not_start_either_layer(self):
         proxy.record_request(self.profile)
@@ -577,7 +621,7 @@ class ProfileRecoveryTests(unittest.TestCase):
         self.assertFalse(proxy.requested("office"))
         self.socks.assert_not_called()
 
-    def test_proxy_starts_on_protected_link_before_dns_is_ready(self):
+    def test_only_private_relay_starts_on_protected_link_before_dns_is_ready(self):
         proxy.record_request(self.profile)
         self.dns.return_value = None
         with patch.object(automatic.probes, "last_handshake", return_value=None):
@@ -587,9 +631,10 @@ class ProfileRecoveryTests(unittest.TestCase):
             [item.args for item in self.start.call_args_list],
             [
                 ("start", connections.network_unit("office")),
-                ("start", proxy.proxy_units("office")[0]),
+                ("start", proxy.proxy_units("office")[1]),
             ],
         )
+        self.assertFalse(proxy.permitted("office"))
 
     def test_endpoint_rotation_tracks_last_address_across_dns_order_changes(self):
         hostname = "vpn.example.com"

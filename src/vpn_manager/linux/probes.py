@@ -3,7 +3,7 @@ import json
 
 from vpn_manager.errors import VpnError
 from vpn_manager.linux.commands import run
-from vpn_manager.linux.socks import LOOPBACK
+from vpn_manager.linux.socks import LOOPBACK, relay_socket
 
 IP_CHECK_HOST = "api.ipify.org"
 CHECK_TIMEOUT_SECONDS = 7
@@ -50,6 +50,14 @@ def public_ip(
     else:
         raise ValueError("A protected namespace or a local SOCKS5 port is required")
     return _query_public_ip(prefix, ["--noproxy", "", *path])
+
+
+def relay_public_ip(profile: str) -> str | None:
+    # Curl's IPv4 address-family filter also excludes the Unix transport.
+    # The reply is still validated as a public IPv4 by _public_v4().
+    return _query_public_ip(
+        [], ["--noproxy", "", "--socks5-hostname", f"localhost{relay_socket(profile)}"], ipv4=False
+    )
 
 
 def verify_direct(prefix: list[str]) -> None:
@@ -111,13 +119,13 @@ def host_public_ip() -> str | None:
     return _query_public_ip([], ["--noproxy", "*"])
 
 
-def _query_public_ip(prefix: list[str], options: list[str]) -> str | None:
+def _query_public_ip(prefix: list[str], options: list[str], *, ipv4: bool = True) -> str | None:
     result = _read(
         [
             *prefix,
             "curl",
             "-q",
-            "--ipv4",
+            *(["--ipv4"] if ipv4 else []),
             "--fail",
             "--silent",
             "--proto",

@@ -202,6 +202,11 @@ if [[ "$(id -u vpn-manager)" -eq 0 || "$(id -u vpn-manager)" -eq "$owner_uid" ||
     echo "Akun layanan vpn-manager sudah dipakai. Periksa akun tersebut sebelum memasang." >&2
     exit 3
 fi
+if [[ -f "$app_dir/RELEASE" && "$(cat "$app_dir/RELEASE")" == v1.3.0 ]]; then
+    echo "Auto Resolve kini bawaan On. v1.3.0 tidak bisa membedakan Off dari belum diatur."
+    echo "Monitor akan memeriksa profil yang sudah aktif dan dapat memutus sesi SOCKS5."
+    echo "Atur Off kembali setelah update bila profil boleh berbagi IP."
+fi
 sudoers="$(mktemp /etc/sudoers.d/.vpn-manager.XXXXXX)"
 manifest="$(mktemp /var/lib/vpn-manager/.install.XXXXXX)"
 printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/vpn-manager-admin\n' "$owner_name" > "$sudoers"

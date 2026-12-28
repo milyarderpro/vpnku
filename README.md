@@ -4,9 +4,15 @@
 
 VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
 
-## Yang baru di v1.3.0
+## Yang baru di v1.3.1
 
-- **Auto Resolve Duplicate IP** tersedia di **Reconnect** untuk profil tambahan. Bawaan Off. Saat aktif, fitur bisa merestart profil hingga tiga kali per konflik sambil mempertahankan VPN utama dan koneksi tertua. [Panduan Auto Resolve](docs/QUICK_START.md#auto-resolve-duplicate-ip)
+- **Sebelum upgrade** · Auto Resolve menjadi On pada profil tambahan baru dan lama. v1.3.0 menyimpan Off seperti profil yang belum diatur. Pilih kembali Off setelah update jika profil boleh berbagi IP. Monitor berikutnya dapat menutup sesi SOCKS5. [Panduan migrasi](docs/QUICK_START.md#auto-resolve-duplicate-ip)
+- **Konflik IP** · Proxy yang kalah ditahan sampai verifikasi berhasil. Percobaan berlanjut setelah tiga restart dengan jeda bertahap. Perubahan IP di antara pemeriksaan tidak langsung terdeteksi.
+- **Menu Gum** · Schedule dan Auto Resolve tampil langsung di profil. Status membuka rincian, Logs membuka log profil. [Contoh navigasi](docs/GUM.md#navigasi-ringkas) · [Catatan v1.3.1](docs/RELEASE_NOTES_V1.3.1.md)
+
+## Riwayat v1.3.0
+
+- **Auto Resolve Duplicate IP** pada v1.3.0 tersedia di **Reconnect** untuk profil tambahan. Saat itu bawaannya Off. Saat aktif, fitur bisa merestart profil hingga tiga kali per konflik sambil mempertahankan VPN utama dan koneksi tertua. [Panduan Auto Resolve](docs/QUICK_START.md#auto-resolve-duplicate-ip)
 - **Kill Switch** bawaan Off saat aktivasi pertama VPN utama. Upgrade mempertahankan pilihan On atau Off yang tersimpan. Konfigurasi lama tanpa nilai tetap memakai On. [Catatan v1.3.0](docs/RELEASE_NOTES_V1.3.0.md)
 
 ## Perbaikan v1.2.1
@@ -17,7 +23,7 @@ Status setelah Disconnect dan waktu tunggu installer diperbaiki. [Catatan rilis]
 
 - **Disconnect VPN utama** mengembalikan rute dan DNS bawaan. **Connect** memakai lokasi dan key yang masih tersimpan.
 - **Kill Switch** bisa diatur On atau Off. Saat VPN putus karena gangguan, On memblokir trafik umum sambil mencoba pulih. Off mengizinkan jaringan bawaan dan IP asli.
-- **Scheduled Reconnect** tersedia untuk setiap profil dan bawaan Off. Atur dari menu **Reconnect** atau dengan `vpn schedule PROFIL`. [Catatan v1.2.0](docs/RELEASE_NOTES_V1.2.0.md)
+- **Scheduled Reconnect** tersedia untuk setiap profil dan bawaan Off. Atur dari menu **Schedule** mulai v1.3.1 atau dengan `vpn schedule PROFIL`. [Catatan v1.2.0](docs/RELEASE_NOTES_V1.2.0.md)
 
 ## Instalasi
 

@@ -110,6 +110,25 @@ class TerminalOutputTests(unittest.TestCase):
         self.assertIn("dns failed", self.render("up vpn01", down))
         self.assertNotIn("✓", self.render("up vpn01", down))
 
+    def test_duplicate_resolution_shows_gate_and_retry(self):
+        payload = {
+            "profile": "vpn01",
+            "auto_resolve_duplicate_ip": {
+                "enabled": True,
+                "status": "blocked",
+                "attempts": 4,
+                "duplicates": ["vpn02"],
+                "reason": "duplicate_ip",
+                "next_retry": "2026-12-27T14:00:00+00:00",
+            },
+        }
+        output = self.render("auto-resolve-duplicate-ip vpn01 status", payload)
+        self.assertIn("Auto Resolve Duplicate IP On", output)
+        self.assertIn("Blocked with vpn02", output)
+        self.assertRegex(output, r"IP attempts +4")
+        self.assertRegex(output, r"IP reason +duplicate ip")
+        self.assertIn("IP retry", output)
+
     def test_host_mismatch_keeps_the_observed_address_visible(self):
         check = self.status["host_ip_check"]
         check.update(public_ip="9.9.9.9", state="mismatch")

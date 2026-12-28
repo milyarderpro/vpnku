@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, VpnError
-from vpn_manager.linux import main_guard, main_network
+from vpn_manager.linux import direct, main_guard, main_network
 from vpn_manager.linux.main_guard import PublicAdmin
 from vpn_manager.services import recovery
 
@@ -63,7 +63,9 @@ def _check_grant(grant: PublicAdmin) -> None:
 
 
 def _automatic_bindings(guard: main_guard.Guard) -> tuple[tuple[str, str], ...]:
-    bindings = main_network.automatic_public_bindings(guard.uplinks, guard.local)
+    bindings = main_network.automatic_public_bindings(
+        guard.uplinks, guard.local, direct.verified_gateways(guard.app, guard.apps)
+    )
     if not bindings:
         raise VpnError(
             "Automatic Public Access requires a verified private IPv4 uplink and gateway."

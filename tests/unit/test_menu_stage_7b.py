@@ -71,7 +71,7 @@ class MenuStage7BTests(unittest.TestCase):
         import_profile(self.ui, self.request, self.change, self.read_config, set())
 
     def test_file_key_is_automatic_and_edit_retains_values(self):
-        self.ui.choose.side_effect = ["edit", "label", "port", None, "save"]
+        self.ui.choose.side_effect = ["label", "port", "save"]
         self.ui.input.side_effect = ["Singapore", ""]
         self.change.return_value = {"profile": "vpn02"}
         self.import_file()
@@ -84,14 +84,16 @@ class MenuStage7BTests(unittest.TestCase):
             dict(self.ui.choose.call_args_list[0].args[0]),
             {
                 "cancel": "Cancel",
-                "edit": "Edit settings",
+                "name": "Profile ID  ·  vpn02",
+                "label": "Label  ·  sg sng",
+                "port": "SOCKS5  ·  socks5://127.0.0.1:1082",
                 "save": "Save",
                 "connect": "Save & Connect",
             },
         )
         self.assertEqual(self.ui.choose.call_args_list[0].kwargs["selected"], "cancel")
-        self.assertEqual(self.ui.choose.call_args_list[3].kwargs["selected"], "port")
-        self.assertEqual(self.ui.choose.call_args_list[4].kwargs["selected"], "edit")
+        self.assertEqual(self.ui.choose.call_args_list[2].kwargs["selected"], "port")
+        self.assertEqual(self.ui.choose.call_args_list[1].kwargs["selected"], "label")
         self.change.assert_called_once_with(
             "menu-data",
             "import-save",
@@ -103,7 +105,7 @@ class MenuStage7BTests(unittest.TestCase):
             "--label=Singapore",
             data=self.data,
         )
-        self.ui.message.assert_called_once_with("Profile saved", "vpn02")
+        self.ui.notice.assert_called_once_with("Profile saved", "vpn02")
         self.assertNotIn(self.secret, str(self.ui.mock_calls))
 
     def test_invalid_file_rejected_before_key_prompt(self):
@@ -111,7 +113,7 @@ class MenuStage7BTests(unittest.TestCase):
         self.choose_file.side_effect = [Path("/other/sg-sng.conf"), None]
         self.import_file()
         self.assertEqual(self.choose_file.call_count, 2)
-        self.ui.message.assert_called_once()
+        self.ui.notice.assert_called_once()
         self.request.assert_not_called()
         self.ui.secret.assert_not_called()
         self.change.assert_not_called()
@@ -146,8 +148,8 @@ class MenuStage7BTests(unittest.TestCase):
         self.import_file()
         self.change.assert_called_with("menu-data", "profile", "up", "vpn02")
         self.assertEqual(self.change.call_count, 2)
-        self.assertEqual(self.ui.message.call_args.args[0], "Profile saved · connection failed")
-        self.assertIn("vpn01", self.ui.message.call_args.args[-1])
+        self.assertEqual(self.ui.notice.call_args.args[0], "Profile saved · connection failed")
+        self.assertIn("vpn01", self.ui.notice.call_args.args[-1])
 
     def test_save_and_connect_displays_the_verified_connection(self):
         self.ui.choose.return_value = "connect"
@@ -166,7 +168,7 @@ class MenuStage7BTests(unittest.TestCase):
             self.import_file()
         self.assertEqual(self.change.call_count, 2)
         self.change.assert_called_with("menu-data", "profile", "up", "vpn02")
-        self.ui.message.assert_called_once_with(
+        self.ui.notice.assert_called_once_with(
             "Profile saved · Online",
             "vpn02",
             {"Public IP": "192.0.2.20", "DNS": "OK", "SOCKS5": "socks5://127.0.0.1:1082"},
@@ -181,8 +183,8 @@ class MenuStage7BTests(unittest.TestCase):
         ]
         self.import_file()
         self.assertEqual(self.change.call_count, 2)
-        self.assertEqual(self.ui.message.call_args.args[0], "Profile saved · connection unverified")
-        self.assertEqual(self.ui.message.call_args.args[-1], "dns failed")
+        self.assertEqual(self.ui.notice.call_args.args[0], "Profile saved · connection unverified")
+        self.assertEqual(self.ui.notice.call_args.args[-1], "dns failed")
 
     def test_import_duplicate_offers_existing_reference_without_sending_secret_again(self):
         self.ui.choose.side_effect = [":add", "save"]
@@ -253,7 +255,7 @@ class MenuStage7BTests(unittest.TestCase):
             self.request.call_args_list,
         )
         self.assertEqual(self.ui.draw.call_args_list[2].args[0].plain, "PRIVATE KEY · NewName")
-        self.assertEqual(self.ui.choose.call_args_list[2].kwargs["selected"], "back")
+        self.assertEqual(self.ui.choose.call_args_list[2].kwargs["selected"], "rename")
         self.assertEqual(self.ui.choose.call_args_list[3].kwargs["selected"], KEY["public_key"])
 
     def test_delete_is_confirmed_and_keys_with_references_have_no_delete_option(self):
@@ -270,7 +272,7 @@ class MenuStage7BTests(unittest.TestCase):
         delete = call("menu-data", "key-manage", KEY["public_key"], "keys", "delete", "Back")
         self.assertEqual(self.request.call_args_list.count(delete), 1)
         self.assertEqual(self.ui.confirm.call_count, 2)
-        self.assertEqual(self.ui.choose.call_args.kwargs["selected"], ":back")
+        self.assertEqual(self.ui.choose.call_args.kwargs["selected"], ":add")
 
     def test_add_from_key_list_returns_to_new_key_without_full_dashboard_refresh(self):
         self.ui.choose.side_effect = [":keys", ":add", None, None]
@@ -340,7 +342,7 @@ class MenuStage7BTests(unittest.TestCase):
             return self.reply(*args, **kwargs)
 
         self.request.side_effect = reply
-        self.ui.choose.side_effect = ["edit", "port", None, "save"]
+        self.ui.choose.side_effect = ["port", "save"]
         self.ui.input.return_value = "1083"
         self.change.return_value = {"profile": "vpn02"}
         self.import_file()
@@ -354,7 +356,7 @@ class MenuStage7BTests(unittest.TestCase):
         self.change.side_effect = InputError("Port is already in use.")
         self.import_file()
         self.change.assert_called_once()
-        self.ui.message.assert_called_once()
+        self.ui.notice.assert_called_once()
         self.assertEqual(self.ui.choose.call_args.kwargs["selected"], "cancel")
 
     def test_escape_from_review_keeps_key_and_file_positions(self):
@@ -381,7 +383,7 @@ class MenuStage7BTests(unittest.TestCase):
         exclusions(self.ui, self.request, self.change)
         self.change.assert_not_called()
         self.assertTrue(self.ui.choose.call_args_list[1].kwargs["search"])
-        self.ui.message.assert_called_once_with("Application unavailable", "Unsupported")
+        self.ui.notice.assert_called_once_with("Application unavailable", "Unsupported")
 
     def test_exclude_mutations_and_pending_decisions(self):
         for decision, command in (("save", "confirm"), ("restore", "rollback"), (None, None)):
@@ -418,14 +420,34 @@ class MenuStage7BTests(unittest.TestCase):
                 calls = [call.args for call in self.request.call_args_list]
                 self.assertEqual(calls[2:-1], [(command, transaction)] if command else [])
 
+    def test_direct_preview_escape_keeps_target_and_delete_selects_neighbor(self):
+        rows = [
+            {"id": i, "type": "ip", "target": f"192.0.2.{i}", "enabled": True} for i in range(1, 4)
+        ]
+        report = {"exclusions": rows, "warning": "Direct uses your real public IP."}
+        self.request.side_effect = [
+            {"applications": []},
+            report,
+            report,
+            {**report, "exclusions": rows[::2]},
+        ]
+        self.ui.choose.side_effect = [":ip", "2", "remove", ":back"]
+        self.ui.input.side_effect = ["192.0.2.9", None]
+        self.ui.confirm.side_effect = [None, True]
+        self.change.return_value = {}
+        exclusions(self.ui, self.request, self.change)
+        self.assertEqual(self.ui.input.call_args.kwargs["value"], "192.0.2.9")
+        self.change.assert_called_once_with("exclude", "remove", "2")
+        self.assertEqual(self.ui.choose.call_args.kwargs["selected"], "3")
+
     def test_exclude_rejects_overlap_and_cancels_disable(self):
         rule = {"id": 1, "type": "ip", "target": "198.51.100.7", "enabled": True}
         report = {"exclusions": [rule], "warning": "Direct uses your real public IP."}
-        self.request.side_effect = [{"applications": []}, report]
-        self.ui.choose.side_effect = [":subnet"]
+        self.request.side_effect = [{"applications": []}, report, report]
+        self.ui.choose.side_effect = [":subnet", ":back"]
         self.ui.input.return_value = "198.51.100.0/24"
-        with self.assertRaisesRegex(InputError, "overlap"):
-            exclusions(self.ui, self.request, self.change)
+        exclusions(self.ui, self.request, self.change)
+        self.assertIn("overlap", self.ui.notice.call_args.args[-1].plain)
         self.request.side_effect = [{"applications": []}, report, report]
         self.ui.choose.side_effect = ["1", "disable", ":back"]
         self.ui.confirm.return_value = False
@@ -448,11 +470,11 @@ class MenuStage7BTests(unittest.TestCase):
         self.ui.choose.side_effect = ["health", "public", "duplicate", "back"]
         diagnostics(self.ui, menu.request, report, menu._profile_info)
         self.assertEqual(
-            [call.args[0] for call in self.ui.page.call_args_list],
+            [call.args[0] for call in self.ui.result.call_args_list],
             ["VPN HEALTH", "PUBLIC IP", "DUPLICATE IPS"],
         )
-        self.assertIn("Unverified", str(self.ui.page.call_args.args))
-        self.assertNotIn("vpn02", str(self.ui.page.call_args.args))
+        self.assertIn("Unverified", str(self.ui.result.call_args.args))
+        self.assertNotIn("vpn02", str(self.ui.result.call_args.args))
         route.return_value = ({"message": "VPN busy."}, 4)
         with self.assertRaises(BusyError):
             menu.request("check", "--duplicates", result_key="duplicate_check")
@@ -483,17 +505,19 @@ class MenuStage7BTests(unittest.TestCase):
             "refresh",
             "details",
             "back",
+            ":back",
             "back",
         ]
         diagnostics(self.ui, self.request, dashboard, profile_info)
         self.assertEqual(
-            [call.args[0] for call in self.ui.page.call_args_list],
-            ["DEPENDENCIES", "PROXY LIST", "DETAILS · vpnmain"],
+            [call.args[0] for call in self.ui.result.call_args_list],
+            ["DEPENDENCIES", "PROXY LIST"],
         )
+        self.assertEqual(self.ui.page.call_args.args[0], "DETAILS · vpnmain")
         profile_info.assert_called_once_with(dashboard["profiles"][2], dashboard["main_vpn"])
         self.assertIn(
             "Install missing packages with sudo apt install wireguard-tools",
-            self.ui.page.call_args_list[0].args,
+            self.ui.result.call_args_list[0].args,
         )
         self.assertEqual(
             self.request.call_args_list[-2].args, ("menu-data", "main", "logs", "vpnmain")

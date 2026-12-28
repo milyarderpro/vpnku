@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -107,7 +108,12 @@ class PublicIPServer(http.server.ThreadingHTTPServer):
 
 class PublicIP(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        body = TEST_PUBLIC_IPS[self.server.marker].encode() + b"\n"
+        override = self.server.override
+        body = (
+            override.read_bytes()
+            if override and override.exists()
+            else TEST_PUBLIC_IPS[self.server.marker].encode()
+        ) + b"\n"
         if self.path == "/chrome-lab":
             title = f"VPN lab {self.server.marker} {body.decode().strip()}"
             body = f"<title>{title}</title><p>{title}</p>".encode()
@@ -123,7 +129,7 @@ class PublicIP(http.server.BaseHTTPRequestHandler):
         return
 
 
-def serve_peer(marker: str, scratch: Path) -> None:
+def serve_peer(marker: str, scratch: Path, override: Path | None = None) -> None:
     resolver_address = HOST_DNS_ADDRESS if marker == "host" else PEER_ADDRESS
     with (
         socketserver.UDPServer((resolver_address, 53), Resolver) as resolver,
@@ -135,6 +141,7 @@ def serve_peer(marker: str, scratch: Path) -> None:
         tls.load_cert_chain(scratch / "certificate.pem", scratch / "key.pem")
         api.socket = tls.wrap_socket(api.socket, server_side=True)
         api.marker = marker
+        api.override = override
         for server in (echo, public_echo):
             server.daemon_threads = True
             server.marker = marker.encode()
@@ -930,45 +937,68 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
     name = "rotate"
     resource = resource_name(name)
     port = free_port()
-    network_unit = connections.network_unit(name)
-    host_unit, inner_unit = proxy.proxy_units(name)
-    relay = socks.RELAY_DIRECTORY / name
-    relay.mkdir(mode=0o700)
-    children = []
+    managed = {name: port}
+    children = {}
+    peer_ip = {index: scratch / f"peer-{index}.ip" for index in (3, 4)}
+
+    def stop_unit(unit):
+        if child := children.pop(unit, None):
+            cleanup_child(child)
 
     def stop_proxy():
-        while children:
-            cleanup_child(children.pop())
-        socks.relay_socket(name).unlink(missing_ok=True)
+        for unit in tuple(children):
+            stop_unit(unit)
 
     def services(action, *units):
         for unit in units:
-            if unit == network_unit:
-                if action == "start":
-                    connections.setup_network(store.get(name))
-                else:
-                    namespace.remove_namespace(resource)
-            elif unit == host_unit and action == "start":
-                children.append(
-                    start_child("inner", name, str(socks.RELAY_DIRECTORY), device=resource)
-                )
-                children.append(start_child("host", name, str(port), str(socks.RELAY_DIRECTORY)))
-                wait_for_proxy(port, children[-1])
-            elif unit in (host_unit, inner_unit) and action == "stop":
-                stop_proxy()
-            else:
+            if unit.endswith(".timer"):
+                continue
+            if "@" not in unit:
                 raise AssertionError(f"Unexpected service operation {action} {unit}")
+            target = unit.split("@")[1].removesuffix(".service")
+            device = resource_name(target)
+            if unit == connections.network_unit(target):
+                if action == "start" and not namespace.namespace_exists(device):
+                    connections.setup_network(store.get(target))
+                elif action == "stop":
+                    namespace.remove_namespace(device)
+                continue
+            host_unit, inner_unit = proxy.proxy_units(target)
+            if action == "stop":
+                stop_unit(unit)
+                if unit == inner_unit:
+                    socks.relay_socket(target).unlink(missing_ok=True)
+            elif state(unit) != "active":
+                if unit == host_unit:
+                    assert proxy.permitted(target), "Public SOCKS5 start needs a permit"
+                    services("start", inner_unit)
+                    children[unit] = start_child(
+                        "host", target, str(managed[target]), str(socks.RELAY_DIRECTORY)
+                    )
+                    wait_for_proxy(managed[target], children[unit])
+                else:
+                    assert unit == inner_unit
+                    sock = socks.relay_socket(target)
+                    sock.parent.mkdir(mode=0o700, exist_ok=True)
+                    children[unit] = start_child(
+                        "inner", target, str(socks.RELAY_DIRECTORY), device=device
+                    )
+                    deadline = time.monotonic() + 8
+                    while not sock.exists():
+                        if children[unit].poll() is not None or time.monotonic() >= deadline:
+                            raise AssertionError("Private SOCKS5 relay did not start")
+                        time.sleep(0.05)
 
     def state(unit):
-        if unit == network_unit:
-            return "active" if namespace.namespace_exists(resource) else "inactive"
-        if unit in (host_unit, inner_unit):
-            return (
-                "active"
-                if children and all(child.poll() is None for child in children)
-                else "inactive"
-            )
-        return "active"
+        if unit.endswith(".timer"):
+            return "active"
+        target = unit.split("@")[1].removesuffix(".service")
+        if unit == connections.network_unit(target):
+            return "active" if namespace.namespace_exists(resource_name(target)) else "inactive"
+        if target in PROFILES:
+            return "active"
+        child = children.get(unit)
+        return "active" if child and child.poll() is None else "inactive"
 
     command = partial(run_cli, store, service_state=state)
     old = make_client(3, underlay="underlay", transport_ip=TRANSPORT_IPS[0]).replace(
@@ -976,6 +1006,8 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
     )
     new = make_client(4, underlay="underlay", transport_ip=TRANSPORT_IPS[1])
     previous = store.add(name, old, "Lab location", str(port))
+    duplicate_ip.save_setting(name, False)
+    host_unit, inner_unit = proxy.proxy_units(name)
     other_key = parse_wireguard(new)
     new_public = (
         commands.run(["wg", "pubkey"], data=(other_key.private_key + "\n").encode())
@@ -1027,7 +1059,9 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         cleanup.enter_context(patch.object(systemd, "timer_enabled", return_value=True))
         cleanup.enter_context(patch.object(automatic, "ProfileStore", return_value=store))
         for index, marker in ((3, PROFILES[0]), (4, PROFILES[1])):
-            peer = start_child("peer", marker, str(scratch), device=f"test-peer-{index}")
+            peer = start_child(
+                "peer", marker, str(scratch), str(peer_ip[index]), device=f"test-peer-{index}"
+            )
             cleanup.callback(cleanup_child, peer)
 
         authorize(4, new_public, old_public)
@@ -1117,7 +1151,7 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             )
             with patch.object(automatic, "monotonic", return_value=100) as clock:
                 inode = (namespace.NETNS_DIR / resource).stat().st_ino
-                old_inner, old_host = children
+                old_inner, old_host = children[inner_unit], children[host_unit]
                 old_host.kill()
                 old_host.wait(timeout=3)
                 automatic.tick(name)
@@ -1186,41 +1220,69 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
                 assert command("proxy", "start", name)[1] == 0
                 assert_echo(port, PROFILES[0])
 
-            with connect(ports[0]) as older, connect(port) as replaced:
-                older.sendall(b"before-duplicate")
+            action = ("auto-resolve-duplicate-ip", name)
+            relay_probe = probes.relay_public_ip
+
+            def verify_closed(target):
+                if target in managed:
+                    assert_unavailable(partial(connect, managed[target], literal=True))
+                return relay_probe(target)
+
+            with connect(ports[0]) as older, connect(port) as legacy:
+                # Emulate an active v1.3.0 profile coming across an install: the
+                # listener exists, but the new policy and permit files do not.
+                duplicate_ip.remove_setting(name)
+                duplicate_ip.clear(name)
+                proxy.revoke(name)
+                legacy.sendall(b"before-monitor")
                 assert (
-                    receive_exact(older, len(b"lab-a:before-duplicate"))
-                    == b"lab-a:before-duplicate"
+                    receive_exact(legacy, len(b"lab-a:before-monitor")) == b"lab-a:before-monitor"
                 )
-                replaced.sendall(b"before-duplicate")
-                assert (
-                    receive_exact(replaced, len(b"lab-a:before-duplicate"))
-                    == b"lab-a:before-duplicate"
-                )
-                action = ("auto-resolve-duplicate-ip", name)
-                assert command(*action, "on", "--apply")[1] == 0
-                with patch.object(connections, "start", wraps=connections.start) as start:
-                    for _ in range(4):
-                        automatic.tick(name)
+                with (
+                    patch.object(probes, "relay_public_ip", side_effect=verify_closed),
+                    patch.object(automatic, "monotonic", return_value=100) as clock,
+                    patch.object(duplicate_ip, "monotonic", side_effect=lambda: clock.return_value),
+                    patch.object(connections, "start", wraps=connections.start) as start,
+                ):
+                    automatic.tick(name)
+                    assert start.call_count == 3, (start.call_count, duplicate_ip.state(name))
+                    assert_old_session_closed(legacy, must_close=True)
+                    assert_unavailable(partial(connect, port, literal=True))
+                    report, code = command(*action, "status")
+                    resolution = report["auto_resolve_duplicate_ip"]
+                    assert code == 0 and resolution["status"] == "blocked", report
+                    assert resolution["attempts"] == 3 and resolution["next_retry"], report
+                    due = duplicate_ip.state(name).due
+                    assert due == 130
+                    clock.return_value = due - 1
+                    automatic.tick(name)
                     assert start.call_count == 3
-                    assert all(call.args[0] == restored for call in start.call_args_list)
-                final, code = command(*action, "status")
-                assert code == 0 and final["auto_resolve_duplicate_ip"] == {
-                    "enabled": True,
-                    "status": "duplicate",
-                    "pending": False,
-                    "attempts": 3,
-                    "max_attempts": 3,
-                    "duplicates": [PROFILES[0]],
-                }, final
-                assert_old_session_closed(replaced, must_close=True)
-                assert_echo(port, PROFILES[0])
+                    clock.return_value = due
+                    automatic.tick(name)
+                    assert start.call_count == 4
+                    assert_unavailable(partial(connect, port, literal=True))
+                    peer_ip[3].write_text("8.8.8.9")
+                    due = duplicate_ip.state(name).due
+                    assert due == 190
+                    clock.return_value = due
+                    automatic.tick(name)
+                    assert start.call_count == 4
+                    assert duplicate_ip.state(name).status == "online"
+                    assert_echo(port, PROFILES[0])
+
+                    with connect(port) as session:
+                        peer_ip[3].write_text(TEST_PUBLIC_IPS[PROFILES[0]])
+                        clock.return_value += 21
+                        automatic.tick(name)
+                        assert_old_session_closed(session, must_close=True)
+                        assert_unavailable(partial(connect, port, literal=True))
+                        assert command(*action, "off")[1] == 0
+                        assert_echo(port, PROFILES[0])
+
                 older.sendall(b"after-duplicate")
                 assert (
                     receive_exact(older, len(b"lab-a:after-duplicate")) == b"lab-a:after-duplicate"
                 )
-                assert command(*action, "off")[1] == 0
-
             neighbor.sendall(b"after")
             assert receive_exact(neighbor, len(b"lab-b:after")) == b"lab-b:after"
         _assert_path(MAIN_PROFILE, ports)
@@ -1228,13 +1290,140 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
         assert network_snapshot() == before
         assert command("down", name)[1] == 0
         assert command("autostart", name, "off")[1] == 0
+
+        authorize(4, old_public, new_public)
+        peer_ip[3].write_text("8.8.8.9")
+        peer_ip[4].write_text("8.8.8.9")
+        older, later = "vpn10", "vpn2"
+        for target, wireguard in ((older, old), (later, new)):
+            managed[target] = free_port()
+            store.add(target, wireguard, "", str(managed[target]))
+            target_resource = resource_name(target)
+            cleanup.callback(namespace.remove_namespace, target_resource)
+            (namespace.NETNS_CONFIG_DIR / target_resource).symlink_to(
+                config.RUNTIME_DIR / (target_resource + ".dns")
+            )
+
+        first_probe = threading.Event()
+        second_started = threading.Event()
+
+        def concurrent_up(target):
+            if target == later:
+                second_started.set()
+            options = parse_arguments(["up", target, "--json"])
+            return admin._profile_action("up", options)
+
+        def concurrent_probe(target):
+            if target == older and not first_probe.is_set():
+                first_probe.set()
+                assert second_started.wait(5)
+            return verify_closed(target)
+
+        with (
+            patch.object(admin, "ProfileStore", return_value=store),
+            patch.object(probes, "relay_public_ip", side_effect=concurrent_probe),
+            ThreadPoolExecutor(max_workers=2) as workers,
+        ):
+            first_up = workers.submit(concurrent_up, older)
+            assert first_probe.wait(8)
+            second_up = workers.submit(concurrent_up, later)
+            first, code = first_up.result()
+            assert code == 0 and first["ready"], first
+            second, code = second_up.result()
+            assert code == 0 and not second["ready"], second
+
+        assert_echo(managed[older], PROFILES[0])
+        assert_unavailable(partial(connect, managed[later], literal=True))
+        publish = proxy.publish
+
+        def assert_off_transition(*args):
+            published = []
+            with connect(managed[older]) as conflicting, connect(ports[1]) as neighbor:
+
+                def publish_after_hold(profile):
+                    if profile.name == later:
+                        assert_unavailable(partial(connect, managed[older], literal=True))
+                        assert_old_session_closed(conflicting, must_close=True)
+                        neighbor.sendall(b"r1")
+                        assert receive_exact(neighbor, len(b"lab-b:r1")) == b"lab-b:r1"
+                        published.append(profile.name)
+                    publish(profile)
+
+                with patch.object(proxy, "publish", side_effect=publish_after_hold):
+                    if args:
+                        reply, code = command(*args)
+                        assert code == 0, reply
+                    else:
+                        with patch.object(
+                            automatic, "monotonic", return_value=time.monotonic() + 1801
+                        ):
+                            automatic.tick(later)
+                assert published == [later], published
+                assert_echo(managed[later], PROFILES[1])
+
+        assert_off_transition("auto-resolve-duplicate-ip", later, "off")
+        for args in (("proxy", "start", later), ("restart", later), ("up", later)):
+            if args[0] == "proxy":
+                assert command("proxy", "stop", later)[1] == 0
+            elif args[0] == "up":
+                assert command("down", later)[1] == 0
+            peer_ip[4].write_text("1.0.0.1")
+            with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+                automatic.tick(older)
+            assert_echo(managed[older], PROFILES[0])
+            peer_ip[4].write_text("8.8.8.9")
+            assert_off_transition(*args)
+        print("PASS F18 R1: On traffic is closed before publishing Off on all four manual paths.")
+
+        peer_ip[4].write_text("1.0.0.1")
+        with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+            automatic.tick(older)
+        assert_echo(managed[older], PROFILES[0])
+        assert command("schedule", later, "30m")[1] == 0
+        start_tunnel = connections.start
+
+        def reconnect_with_duplicate(profile, **kwargs):
+            if profile.name == later:
+                peer_ip[4].write_text("8.8.8.9")
+            start_tunnel(profile, **kwargs)
+
+        with patch.object(connections, "start", side_effect=reconnect_with_duplicate):
+            assert_off_transition()
+        scheduled = automatic.schedule_status(later)["scheduled_reconnect"]
+        assert scheduled["before_ip"] == "1.0.0.1" and scheduled["after_ip"] == "8.8.8.9", scheduled
+        assert command("schedule", later, "off")[1] == 0
+        print("PASS F18 R1: scheduled Off restart closed On before publish and kept neighbor live.")
+
+        for target in (older, later):
+            duplicate_ip.remove_setting(target)
+            duplicate_ip.clear(target)
+            proxy.revoke(target)
+            (config.RUNTIME_DIR / (resource_name(target) + ".tunnel-start.json")).unlink()
+        with (
+            patch.object(probes, "relay_public_ip", side_effect=verify_closed),
+            patch.object(connections, "start", wraps=connections.start) as start,
+        ):
+            automatic.tick(later)
+            assert start.call_count == 3
+            assert all(call.args[0].name == older for call in start.call_args_list)
+        assert_unavailable(partial(connect, managed[older], literal=True))
+        assert_unavailable(partial(connect, managed[later], literal=True))
+        assert command("down", older)[1] == 0
+        automatic.tick(older)
+        assert not connections.requested(older)
+        with patch.object(automatic, "monotonic", return_value=time.monotonic() + 21):
+            automatic.tick(later)
+        assert_echo(managed[later], PROFILES[1])
+        assert command("down", later)[1] == 0
     print(
         "PASS Location/key replacement, rollback, SOCKS5, autostart, reconnect and neighboring tunnels."
     )
     print("PASS Proxy-only recovery and alternate DNS endpoint with no underlay fallback.")
     print("PASS Scheduled profile restart preserves a stopped proxy and neighboring sessions.")
     print(
-        "PASS Duplicate IP restarts only the newer profile, stops at 3/3 and preserves both neighboring SOCKS5 sessions."
+        "PASS F18: private probes precede SOCKS5 traffic, concurrent Connects are serialized, "
+        "legacy order falls back to profile number, live sessions close on conflict, "
+        "retries continue after three, and Off/Disconnect preserve neighboring sessions."
     )
 
 
@@ -1245,6 +1434,7 @@ def run_main_test(scratch: Path) -> None:
     helper = main_guard.run
     probe_helper = probes.run
     host_links = main_network.host_links
+    activation_ips = {name: scratch / f"activation-{name}.ip" for name in (*PROFILES, MAIN_PROFILE)}
 
     def simulated_tailscale():
         links = host_links()
@@ -1306,6 +1496,7 @@ def run_main_test(scratch: Path) -> None:
         stack.enter_context(patch.object(main_guard, "run", side_effect=simulated_resolved))
         stack.enter_context(patch.object(probes, "run", side_effect=simulated_dns_query))
         ports = []
+        listeners = {}
         for index, profile in enumerate((*PROFILES, MAIN_PROFILE)):
             data = make_client(index, underlay="underlay")
             port = None
@@ -1315,7 +1506,13 @@ def run_main_test(scratch: Path) -> None:
                 port = free_port()
                 duplicate_ip.record_start(profile)
             store.add(profile, data, "", str(port) if port is not None else None)
-            peer = start_child("peer", profile, str(scratch), device=f"test-peer-{index}")
+            peer = start_child(
+                "peer",
+                profile,
+                str(scratch),
+                str(activation_ips[profile]),
+                device=f"test-peer-{index}",
+            )
             stack.callback(cleanup_child, peer)
             if port is not None:
                 ports.append(port)
@@ -1326,6 +1523,7 @@ def run_main_test(scratch: Path) -> None:
                     "inner", profile, str(socks.RELAY_DIRECTORY), device=resource_name(profile)
                 )
                 host = start_child("host", profile, str(port), str(socks.RELAY_DIRECTORY))
+                listeners[profile] = host
                 stack.callback(cleanup_child, inner)
                 stack.callback(cleanup_child, host)
                 wait_for_proxy(port, host)
@@ -1488,6 +1686,7 @@ def run_main_test(scratch: Path) -> None:
         report, code = run_cli(store, "recovery", "release", "--allow-direct")
         assert code == 0 and report["main_vpn"]["protection"] == "released", report
         _assert_path("host", ports)
+        _assert_initial_main_duplicate(store, stack, ports, listeners, activation_ips, public)
         assert network_snapshot() == before, "Release left changed routing, DNS or firewall"
     print(
         "Passed: host, bridge, IPv6 guard, hostname, mesh routing, two SOCKS5 proxies and recovery."
@@ -1499,6 +1698,84 @@ def run_main_test(scratch: Path) -> None:
         "PASS Shared client key blocked between the main VPN and isolated profiles in both directions."
     )
     print("PASS Main VPN automatic recovery retained the saved endpoint and kill switch.")
+
+
+def _assert_initial_main_duplicate(store, stack, ports, listeners, activation_ips, public) -> None:
+    target, neighbor = PROFILES
+    profile = store.get(target)
+    host_unit, _ = proxy.proxy_units(target)
+
+    def state(unit):
+        if unit.startswith("vpn-manager@"):
+            name = unit.split("@")[1].removesuffix(".service")
+            return "active" if namespace.namespace_exists(resource_name(name)) else "inactive"
+        if unit == host_unit and listeners[target].poll() is not None:
+            return "inactive"
+        return "active"
+
+    def services(action, *units):
+        if host_unit not in units:
+            return
+        if action == "stop":
+            cleanup_child(listeners[target])
+        elif listeners[target].poll() is not None:
+            assert proxy.permitted(target)
+            host = start_child("host", target, str(ports[0]), str(socks.RELAY_DIRECTORY))
+            listeners[target] = host
+            stack.callback(cleanup_child, host)
+            wait_for_proxy(ports[0], host)
+
+    command = partial(run_cli, store, service_state=state)
+    with (
+        patch.object(systemd, "change_services", side_effect=services),
+        patch.object(systemd, "stop_for_recovery", side_effect=partial(services, "stop")),
+        patch.object(systemd, "service_state", side_effect=state),
+        connect(ports[1]) as untouched,
+    ):
+        automatic.begin(profile, "profile")
+        connections._wanted_file(target).touch()
+        proxy.record_request(profile)
+        proxy.publish(profile)
+        neighbor_profile = store.get(neighbor)
+        connections._wanted_file(neighbor).touch()
+        proxy.record_request(neighbor_profile)
+        proxy.publish(neighbor_profile)
+        for confirm in (True, False):
+            address = TEST_PUBLIC_IPS[target]
+            activation_ips[MAIN_PROFILE].write_text(address)
+            activation_ips[target].write_text(address)
+            with connect(ports[0]) as conflicting:
+                reply, code = command("main", MAIN_PROFILE, "--apply")
+                assert code == 0 and reply["transaction_state"] == "pending", reply
+                assert reply["main_vpn"]["public_ip"] == address, reply
+                assert_old_session_closed(conflicting, must_close=True)
+                assert_unavailable(partial(connect, ports[0], literal=True))
+                public.replies(enabled=True)
+                report, code = command("auto-resolve-duplicate-ip", target, "status")
+                resolution = report["auto_resolve_duplicate_ip"]
+                assert code == 0 and resolution["status"] == "blocked", report
+                assert resolution["duplicates"] == [MAIN_PROFILE], report
+
+            txn = reply["transaction_id"]
+            if confirm:
+                assert command("confirm", txn)[1] == 0
+                activation_ips[target].write_text("8.8.8.9")
+            else:
+                assert recovery.restore_pending(txn)
+            next_check = max(time.monotonic(), duplicate_ip.next_check())
+            with patch.object(automatic, "monotonic", return_value=next_check):
+                automatic.tick(target)
+            resolution = duplicate_ip.state(target)
+            assert resolution.status == "online", (confirm, resolution)
+            assert_echo(ports[0], target)
+            untouched.sendall(b"r2")
+            assert receive_exact(untouched, len(b"lab-b:r2")) == neighbor.encode() + b":r2"
+            if confirm:
+                assert command("recovery", "release", "--allow-direct")[1] == 0
+    print(
+        "PASS F18 R2: activation closes the conflicting SOCKS5 before returning, "
+        "and the monitor restores it after confirm or timed rollback."
+    )
 
 
 def _assert_main_controls(store, scratch, stack, ports, public) -> None:
@@ -1656,7 +1933,9 @@ def _assert_main_controls(store, scratch, stack, ports, public) -> None:
 def main() -> None:
     role, *arguments = sys.argv[1:]
     if role == "peer":
-        serve_peer(arguments[0], Path(arguments[1]))
+        serve_peer(
+            arguments[0], Path(arguments[1]), Path(arguments[2]) if len(arguments) > 2 else None
+        )
         return
     if role in {"inner", "host"}:
         socks.RELAY_DIRECTORY = Path(arguments[-1])

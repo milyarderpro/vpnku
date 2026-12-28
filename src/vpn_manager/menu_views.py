@@ -18,6 +18,8 @@ STATUS = {
     "default": ("Default network", "dim"),
     "absent": ("Not configured", "dim"),
     "blocked": ("Blocked", "red"),
+    "checking": ("Checking", "yellow"),
+    "resolving": ("Resolving", "yellow"),
     "degraded": ("Degraded", "yellow"),
     "connecting": ("Connecting", "yellow"),
     "active": ("Active", "green"),

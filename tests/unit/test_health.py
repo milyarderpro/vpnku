@@ -46,6 +46,9 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(probes.public_ip(port=18001), "8.8.8.8")
         self.assertIn("--socks5-hostname", read.call_args.args[0])
         self.assertIn("127.0.0.1:18001", read.call_args.args[0])
+        self.assertEqual(probes.relay_public_ip("alpha"), "8.8.8.8")
+        self.assertIn("localhost/run/vpn-manager-relays/alpha/socks.sock", read.call_args.args[0])
+        self.assertNotIn("--ipv4", read.call_args.args[0])
         with self.assertRaises(ValueError):
             probes.public_ip()
 

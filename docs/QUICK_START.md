@@ -17,11 +17,13 @@ bash scripts/install.sh
 vpn doctor
 ```
 
+**Sebelum memperbarui dari v1.3.0**, catat profil yang boleh berbagi IP. Setelah pembaruan, pilih Off lagi pada profil tersebut. Baca [dampak Auto Resolve pada sesi aktif](#auto-resolve-duplicate-ip).
+
 Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gunakan `vpn update` untuk mengambil rilis stabil. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
 
 Mulai v1.2.1, installer menunggu hingga 30 detik jika VPN sedang sibuk. Jika waktu habis, tunggu proses selesai lalu ulangi pembaruan tanpa menghapus lock atau menghentikan VPN. [Catatan rilis](RELEASE_NOTES_V1.2.1.md)
 
-Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.3.0](RELEASE_NOTES_V1.3.0.md)
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.3.1](RELEASE_NOTES_V1.3.1.md)
 
 ### Membaca tampilan terminal
 
@@ -45,10 +47,12 @@ Jalankan `vpn doctor` tanpa sudo untuk melihat status dan versi Gum. Jika pengun
 
 Jalankan `vpn menu` dari SSH atau terminal XFCE sebagai pemilik VPN Manager tanpa sudo. Gunakan ↑/↓ untuk berpindah, Enter untuk memilih dan Esc untuk kembali atau keluar. Pilih profil dari beranda atau gunakan **Refresh** untuk mengambil status baru. Tambahkan `--no-color` bila perlu. Gum bersifat opsional untuk CLI biasa dan otomasi JSON.
 
-Untuk profil biasa, **Connect**, **Disconnect**, **Restart**, **Start/Stop proxy** dan pilihan autostart yang jelas langsung dijalankan saat dipilih. Baca dampak putus sesi pada pilihan aksi. Pesan sukses muncul di halaman profil yang sama dan kursor kembali ke **View details**. Untuk ganti lokasi atau key, tinjau pratinjau lalu pilih **Apply** jika offline atau konfirmasi **Apply & reconnect** jika online.
+Mulai v1.3.1, **Status** membuka rincian dan **Logs** langsung menampilkan log profil. Setelah Connect, Disconnect, atau Restart, kursor kembali ke Status. Pilih **Location** atau **Private key** untuk membuka pemilih, lalu tinjau **Apply** saat offline atau **Apply & reconnect** saat online. **Stop proxy** meminta konfirmasi.
 
-- **Import profile** membuka folder `~/VPN-Manager/configs/`. Gunakan **Enter file or folder path** untuk memilih file lain. Di **Review & Save**, cek atau edit nama, label dan port. Pilih **Save** untuk menyimpan atau **Save & Connect** untuk mencoba menyambungkan. Profil tetap tersimpan jika koneksi gagal. Pilih **Cancel** untuk membatalkan impor beserta key baru yang sedang disiapkan, atau Esc untuk kembali satu langkah.
-- **Private keys** membuka daftar key dan profil yang merujuknya. Masukkan key lewat isian tersembunyi. Saat impor meminta key, **Add private key** dan **Rename saved key** bisa dipakai dari pemilih key. Gunakan **Change private key** dari layar profil untuk memasang key pada profil yang sudah ada.
+Pada profil tambahan, Enter pada **Autostart** membalik On atau Off. Bila tertulis Unarmed, pilih Enable atau Disable. Baris **Auto Resolve** menunjukkan nilai dan fase saat aktif. Enter saat On mematikan fitur. Saat Off, baca dampaknya dan pilih **Turn On** untuk mengaktifkan.
+
+- **Import profile** membuka folder `~/VPN-Manager/configs/`. Gunakan **Enter file or folder path** untuk memilih file lain. Di **Review & Save**, pilih langsung ID, label atau port untuk mengeditnya. Setelah disimpan, profil baru disorot di beranda. Pilih **Save** untuk menyimpan atau **Save & Connect** untuk mencoba menyambungkan. Profil tetap tersimpan jika koneksi gagal. Pilih **Cancel** untuk membatalkan impor beserta key baru yang sedang disiapkan, atau Esc untuk kembali satu langkah.
+- **Private keys** membuka daftar key dan profil yang merujuknya. Masukkan key lewat isian tersembunyi. Saat impor meminta key, **Add private key** dan **Rename saved key** bisa dipakai dari pemilih key. Gunakan **Private key** dari layar profil untuk memasang key pada profil yang sudah ada.
 - **Exclude** mengelola aturan aplikasi, IPv4 dan subnet. Direct memakai IP asli. Bila layar menampilkan hitung mundur, periksa koneksi yang terdampak, lalu pilih **Save** atau **Restore**.
 - **Diagnostics** menampilkan kesehatan VPN, cek IP publik dan duplikat, dependensi, daftar SOCKS5 serta log tersaring.
 
@@ -240,7 +244,7 @@ Upgrade mempertahankan pilihan Kill Switch yang tersimpan. Konfigurasi lama tanp
 
 Setelah perubahan online disetujui, timer pemulihan menjaga konfigurasi sebelumnya sampai koneksi dan IP host terverifikasi. Gunakan alur `--apply` dan token konfirmasi yang sama dengan profil tambahan. Saat offline, perubahan disimpan untuk Connect berikutnya. `vpn recovery release --allow-direct` melepas konfigurasi utama dan sesi Direct. Gunakan `vpn down vpnmain` untuk pemutusan rutin dengan konfigurasi tersimpan.
 
-VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
+VPN utama mendukung Docker bridge yang sudah dikenali saat aktivasi dan Tailscale mesh dengan rute yang dikenali. Bridge Docker yang baru dibuat setelah aktivasi dapat kehilangan konektivitas karena rute baliknya belum disimpan. Dengan Public Access Automatic, rute bridge baru juga bisa membuat verifikasi saat Connect atau restart terjadwal gagal. Siapkan bridge sebelum aktivasi VPN utama. Pengenalan bridge baru secara otomatis masuk backlog. Aktivasi ditolak untuk exit node atau rute subnet Tailscale, akses admin aktif yang jalur baliknya belum bisa dipastikan, serta profil aktif yang masih memakai transport WireGuard versi lama. Proxy yang sudah memakai transport baru punya jalur mandiri. Jika DNS tertahan, sambung ulang proxy yang sudah pernah aktif bisa memakai alamat endpoint terakhir.
 
 ### Public Access untuk IPv4
 
@@ -345,7 +349,7 @@ VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, 
 
 ### Scheduled Reconnect
 
-Jadwal **Off** secara bawaan. Atur di **Reconnect** pada menu profil atau gunakan CLI berikut.
+Jadwal **Off** secara bawaan. Atur di **Schedule** pada menu profil atau gunakan CLI berikut.
 
 ```sh
 vpn schedule vpn01
@@ -354,7 +358,7 @@ vpn schedule vpn01 90m
 vpn schedule vpn01 off
 ```
 
-Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Di CLI, tulis bilangan bulat positif diikuti `m` untuk menit atau `h` untuk jam. Pakai `vpn schedule PROFIL status --json` untuk skrip.
+Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Pada profil tambahan, pilihan umum langsung tersimpan. Untuk VPN utama, konfirmasi interval aktif dengan **Save**. Di **Custom interval** atau CLI, tulis bilangan bulat positif diikuti `m` untuk menit atau `h` untuk jam. Pakai `vpn schedule PROFIL status --json` untuk skrip.
 
 Restart terjadwal dapat memutus sesi aktif. Lihat waktu berikutnya serta IP sebelum dan sesudah saat terverifikasi. IP yang sama tetap berhasil. Jika restart gagal, pemulihan otomatis menangani koneksi dan interval mulai lagi setelah profil sehat.
 
@@ -362,15 +366,19 @@ Interval bertahan setelah reboot. Profil offline menunggu koneksi yang dimulai l
 
 ### Auto Resolve Duplicate IP
 
-Mulai v1.3.0, fitur ini bawaan **Off** per profil tambahan, termasuk setelah upgrade dari v1.2.1. Aktifkan hanya bila sesi profil boleh terputus hingga tiga kali per konflik. IP yang berbeda tidak dijamin. Baca peringatan lewat `vpn auto-resolve-duplicate-ip --help` sebelum memakai `--apply`.
+**Sebelum upgrade ke v1.3.1** · Auto Resolve menjadi **On** untuk profil tambahan baru dan lama. v1.3.0 menyimpan Off dan belum diatur dengan cara yang sama. Setelah update, atur kembali **Off** pada profil yang boleh berbagi IP. Pilihan Off yang disimpan mulai v1.3.1 bertahan saat update berikutnya. Installer tidak menjalankan atau menghentikan layanan. Monitor profil yang sudah aktif akan memeriksa profil secara otomatis pada giliran berikutnya dan dapat menutup sesi SOCKS5 saat verifikasi.
 
-```sh
+```bash
 vpn auto-resolve-duplicate-ip vpn01 on --apply
 vpn auto-resolve-duplicate-ip vpn01 status --json
 vpn auto-resolve-duplicate-ip vpn01 off
 ```
 
-Timer yang sudah ada memeriksa konflik setelah fitur diaktifkan dan setelah koneksi berhasil, termasuk Autostart, pemulihan dan restart terjadwal. VPN utama dan koneksi tertua dipertahankan. Konflik dengan waktu koneksi yang belum diketahui, misalnya setelah upgrade sebelum profil tersambung ulang, tampil sebagai **Unverified**. Jika IP tetap sama setelah tiga percobaan, profil yang sehat tetap online dan hasil menampilkan nama profil lain serta **3/3**. Lihat juga [menu Reconnect](GUM.md#auto-resolve-duplicate-ip) dan [aturan F18](PRD.md#f18--auto-resolve-duplicate-ip).
+Saat On, listener SOCKS5 ditahan sampai DNS, jalur SOCKS5 privat dan IP publik terverifikasi. Pemeriksaan dimulai saat menyambung, restart, pemulihan, perubahan konfigurasi atau proxy dinyalakan. Periksa **Checking**, **Resolving**, **Blocked** atau **Online** pada status. Saat ditahan, alasan, jumlah percobaan dan perkiraan waktu pemeriksaan berikutnya tersedia. Proxy yang sengaja dihentikan tetap mati.
+
+VPN utama tetap dipertahankan, lalu profil yang tersambung lebih dulu. Jika waktu koneksi tidak lengkap atau seri, nomor profil terkecil didahulukan dan nama menjadi pembeda berikutnya. Profil Off boleh berbagi IP. Jika berbenturan dengan profil Off, profil On yang ditahan. Monitor menutup sesi SOCKS5 yang kalah saat konflik ditemukan. IP bisa berubah di antara pemeriksaan, dan provider bisa terus memberikan IP yang sama.
+
+Tiga percobaan pertama segera dijalankan bila konflik masih terverifikasi. Jeda sejak percobaan selesai berikutnya 30, 60, 120, 180, lalu 300 detik berulang. **Disconnect** atau **Off** membatalkan resolusi profil. [Menu Auto Resolve](GUM.md#auto-resolve-duplicate-ip) · [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
 
 ## 9. Pencopotan dan pemulihan tanpa internet
 

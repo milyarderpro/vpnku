@@ -8,16 +8,23 @@ from vpn_manager.services.private_keys import validate_name
 from vpn_manager.wg_config import validate_private_key
 
 
-def _key_choices(keys: list[Report], online: set[str], current: str | None = None) -> list[Choice]:
-    return [
-        (
-            key["public_key"],
-            f"{key['name']}  ·  {key['public_key'][:8]}  ·  "
-            f"{len(key['profiles'])} profiles / {len(online.intersection(key['profiles']))} active"
-            + ("  (current)" if key["name"] == current else ""),
-        )
-        for key in keys
-    ]
+def _key_choices(
+    keys: list[Report], online: set[str], current: str | None, width: int
+) -> list[Choice]:
+    choices = []
+    for key in keys:
+        name = key["name"]
+        identity = key["public_key"]
+        active = len(online.intersection(key["profiles"]))
+        count = len(key["profiles"])
+        label = f"{name}  ·  {identity[:8]}  ·  {count} profiles / {active} active"
+        if name == current:
+            label += "  (current)"
+        if len(label) > width - 3:
+            marker = "* " if name == current else ""
+            label = f"{active}/{count} active · {marker}{name} · {identity[:8]}"
+        choices.append((identity, label))
+    return choices
 
 
 def select_key(
@@ -30,9 +37,12 @@ def select_key(
     allow_add: bool = True,
     allow_rename: bool = False,
     selected: str = "",
+    neighbors: list[str] | None = None,
 ) -> tuple[str, Report | None]:
     keys = request("keys", "list")["keys"]
-    choices = _key_choices(keys, online, current)
+    choices = _key_choices(keys, online, current, ui.console.width)
+    if neighbors is not None:
+        neighbors[:] = [key["public_key"] for key in keys]
     if not selected:
         selected = next((key["public_key"] for key in keys if key["name"] == current), "")
     ui.draw(title(heading), *(["No saved private keys"] if not keys else []))
@@ -40,7 +50,9 @@ def select_key(
         choices.append((":add", "+ Add private key"))
     if allow_rename and keys:
         choices.append((":rename", "Rename saved key"))
-    choice = ui.choose([*choices, (":back", "Back")], selected=selected, search=len(keys) > 10)
+    choice = ui.choose(
+        [*choices, (":back", "Back")], selected=selected, search=len(keys) > 10, search_id=heading
+    )
     if choice in {":add", ":rename"}:
         return choice[1:], None
     key = next((key for key in keys if key["public_key"] == choice), None)
@@ -93,8 +105,11 @@ def rename_key(ui: Terminal, request: Request, key: Report) -> Report | None:
 
 def private_keys(ui: Terminal, request: Request, online: set[str]) -> None:
     selected = ""
+    identities: list[str] = []
     while True:
-        action, key = select_key(ui, request, online, heading="PRIVATE KEYS", selected=selected)
+        action, key = select_key(
+            ui, request, online, heading="PRIVATE KEYS", selected=selected, neighbors=identities
+        )
         if action == "back":
             return
         try:
@@ -102,10 +117,13 @@ def private_keys(ui: Terminal, request: Request, online: set[str]) -> None:
                 selected = ":add"
                 if (key := add_key(ui, request)) is not None:
                     selected = key["public_key"]
+                    ui.notice(f"Private key · {key['name']}")
             elif key is not None:
                 selected = key["public_key"]
                 if _key_detail(ui, request, key, online):
-                    selected = ":back"
+                    index = identities.index(selected)
+                    identities.pop(index)
+                    selected = identities[min(index, len(identities) - 1)] if identities else ":add"
         except VpnError as error:
             report_error(ui, error)
 
@@ -119,6 +137,11 @@ def _key_detail(ui: Terminal, request: Request, key: Report, online: set[str]) -
     while True:
         name = key["name"]
         profiles = key["profiles"]
+        references = [
+            f"{profile} · {'Online' if profile in online else 'Not verified online'}"
+            for profile in profiles
+        ]
+        overflow = len(profiles) > max(1, ui.console.height - 11)
         ui.draw(
             title(f"PRIVATE KEY · {name}"),
             fields(
@@ -128,13 +151,12 @@ def _key_detail(ui: Terminal, request: Request, key: Report, online: set[str]) -
                     "Active": len(online.intersection(profiles)),
                 }
             ),
-            *(
-                f"{profile} · {'Online' if profile in online else 'Not verified online'}"
-                for profile in profiles
-            ),
+            *([] if overflow else references),
             notice,
         )
         options = [("rename", "Rename")]
+        if overflow:
+            options.append(("references", "View profiles"))
         if not profiles:
             options.append(("delete", "Delete"))
         else:
@@ -145,18 +167,20 @@ def _key_detail(ui: Terminal, request: Request, key: Report, online: set[str]) -
         selected = option
         notice = ""
         try:
-            if option == "rename":
+            if option == "references":
+                ui.page(f"PROFILES · {name}", *references)
+            elif option == "rename":
                 if (renamed := rename_key(ui, request, key)) is not None:
                     key = renamed
                     notice = "Private key renamed"
-                    selected = "back"
+                    selected = "rename"
             elif ui.confirm(
                 f"Delete private key {name}?",
                 "Delete private key",
                 fields({"Key ID": identity[:8]}),
             ):
                 request(*args, "delete", name)
-                ui.message("Private key deleted", name)
+                ui.notice("Private key deleted", name)
                 return True
         except VpnError as error:
             report_error(ui, error)

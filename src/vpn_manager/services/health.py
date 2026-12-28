@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from vpn_manager.linux import namespace, probes, socks, systemd
-from vpn_manager.services import connections, proxy
+from vpn_manager.services import connections, duplicate_ip, proxy
 from vpn_manager.services.profiles import Profile, resource_name
 
 
@@ -19,19 +19,23 @@ def main_state(status: dict[str, Any]) -> str:
     return "unknown"
 
 
-def _collect_ip(name: str, report: dict[str, Any]) -> None:
+def _collect_ip(name: str, report: dict[str, Any], *, probe_relay: bool) -> None:
     address = probes.lookup_probe_host(name)
     report["dns_check"] = "passed" if address else "failed"
     if address:
         report["tunnel_public_ip"] = probes.public_ip(namespace=name, address=address)
-    if report["proxy_listening"]:
+    if probe_relay and not report["proxy_listening"]:
+        report["proxy_public_ip"] = probes.relay_public_ip(report["profile"])
+    elif report["proxy_listening"]:
         report["proxy_public_ip"] = probes.public_ip(port=report["proxy_port"])
-        if report["proxy_public_ip"]:
-            report["proxy_dns_check"] = "passed"
+    if report["proxy_public_ip"]:
+        report["proxy_dns_check"] = "passed"
     report["last_handshake"] = probes.last_handshake(name)
 
 
-def _diagnosis(report: dict[str, Any], require_proxy: bool) -> tuple[str, list[str]]:
+def _diagnosis(
+    report: dict[str, Any], require_proxy: bool, *, probe_relay: bool = False
+) -> tuple[str, list[str]]:
     if report.get("replacement_pending"):
         return "degraded", ["replacement_pending"]
     if report["tunnel_unit"] in {"activating", "reloading"}:
@@ -45,7 +49,9 @@ def _diagnosis(report: dict[str, Any], require_proxy: bool) -> tuple[str, list[s
     if not report["route_protected"]:
         return "unknown", ["route_protection_unverified"]
     reasons = []
-    if require_proxy and not report["proxy_listening"]:
+    if require_proxy and not (
+        report["proxy_listening"] or (probe_relay and report["proxy_public_ip"])
+    ):
         reasons.append("proxy_unavailable")
     if report["dns_check"] != "passed":
         reasons.append("dns_failed")
@@ -62,17 +68,21 @@ def _diagnosis(report: dict[str, Any], require_proxy: bool) -> tuple[str, list[s
     return "healthy", []
 
 
-def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str, Any]:
+def measure(
+    profile: Profile, *, require_proxy: bool | None = None, probe_relay: bool = False
+) -> dict[str, Any]:
     name = resource_name(profile.name)
     report = connections.inspect(profile)
     port = profile.port
     proxy_state = systemd.service_state(proxy.proxy_units(profile.name)[0]) if port else None
     protected = namespace.namespace_exists(name) and probes.route_guard_present(name)
     listening = bool(port and proxy_state == "active" and socks.socks_responds(port))
+    requested = proxy.requested(profile.name)
     report.update(
         proxy=proxy.url(profile),
         proxy_unit=proxy_state,
         proxy_listening=listening,
+        proxy_requested=requested,
         dns_check="unknown",
         proxy_dns_check="unknown",
         tunnel_public_ip=None,
@@ -85,10 +95,11 @@ def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str,
         uniqueness="unchecked",
     )
     if protected and report["tunnel_link"] == "up":
-        _collect_ip(name, report)
+        _collect_ip(name, report, probe_relay=requested)
     if require_proxy is None:
         require_proxy = port is not None
-    state, reasons = _diagnosis(report, require_proxy)
+    gated = requested and duplicate_ip.enabled(profile.name) and not proxy.permitted(profile.name)
+    state, reasons = _diagnosis(report, require_proxy, probe_relay=probe_relay or gated)
     if state == "healthy":
         report["public_ip"] = report["tunnel_public_ip"]
         report["verified_at"] = datetime.now(UTC).isoformat()
@@ -99,7 +110,31 @@ def measure(profile: Profile, *, require_proxy: bool | None = None) -> dict[str,
         is_connected=bool(report["tunnel_public_ip"]),
         checked_at=datetime.now(UTC).isoformat(),
     )
+    if not probe_relay:
+        _report_duplicate_gate(profile.name, report)
     return report
+
+
+def _report_duplicate_gate(name: str, report: dict[str, Any]) -> None:
+    setting = duplicate_ip.report(name, active=_counts_for_uniqueness(report))
+    report["auto_resolve_duplicate_ip"] = setting
+    if not setting["enabled"] or setting["status"] == "offline":
+        return
+    if report["tunnel_link"] == "down":
+        if report["state"] in {"blocked", "degraded"}:
+            setting.update(status="blocked", reason=report["reasons"][0])
+        return
+    requested = proxy.requested(name)
+    gated = requested and not proxy.permitted(name)
+    if gated or setting["status"] != "online":
+        phase = setting["status"] if setting["status"] != "online" else "checking"
+        setting["status"] = phase
+        report.update(
+            state=phase, ready=False, reasons=[setting["reason"] or "unique_ip_unverified"]
+        )
+    elif requested and not report["proxy_listening"]:
+        setting.update(status="blocked", reason="proxy_unavailable")
+        report.update(state="blocked", ready=False, reasons=["proxy_unavailable"])
 
 
 def inspect_host(*, check_ip: bool = False) -> dict[str, Any]:
@@ -176,11 +211,11 @@ def annotate_duplicates(reports: list[dict[str, Any]], *, unique: bool = False) 
 
 
 def measure_all(
-    profiles: list[Profile], *, unique: bool = False, requested_proxy_only: bool = False
+    profiles: list[Profile], *, unique: bool = False, probe_relay: bool = False
 ) -> list[dict[str, Any]]:
     def inspect(profile: Profile) -> dict[str, Any]:
-        if requested_proxy_only:
-            return measure(profile, require_proxy=proxy.requested(profile.name))
+        if probe_relay:
+            return measure(profile, require_proxy=proxy.requested(profile.name), probe_relay=True)
         return measure(profile)
 
     with ThreadPoolExecutor(max_workers=4) as pool:

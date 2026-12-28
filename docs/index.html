@@ -31,6 +31,8 @@ article{scroll-margin-top:calc(var(--h) + 38px)}
 <a class="git" href="https://github.com/milyarderpro/vpnku" target="_blank" rel="noopener noreferrer" aria-label="Buka GitHub"><i data-icon="github"></i><span>GitHub</span><i data-icon="up"></i></a></header>
 <div id="shade"></div><aside><nav></nav></aside>
 <main tabindex="-1"><article hidden id="awal"><div class="crumb"></div><h1>Beranda</h1><p class="lead">Panduan pengguna VPN Manager untuk Ubuntu 24.04 dan XFCE. Kelola koneksi, proxy, dan jalur aplikasi dari satu tempat.</p>
+<h2>Menu interaktif v1.3.1</h2>
+<p>Jalankan <code>vpn menu</code> tanpa sudo. Buka profil untuk melihat nilai saat ini. Pilih <strong>Status</strong> untuk rincian atau <strong>Logs</strong> untuk log profil. Setelah aksi koneksi, kursor kembali ke Status. Saat impor, edit satu kolom di <strong>Review &amp; Save</strong>. Jika koneksi gagal setelah disimpan, profil tetap tersedia.</p>
 <h2>Pemeriksaan cepat</h2>
 <p>Sudah terpasang? Jalankan di terminal VPS sebagai pemilik untuk melihat koneksi, IP, dan DNS.</p>
 <pre><code>vpn status --host-ip</code></pre>
@@ -221,7 +223,7 @@ vpn main vpnmain --dry-run --verbose</code></pre>
 vpn kill-switch vpnmain off --allow-direct
 vpn kill-switch vpnmain on</code></pre>
 <h2>Ganti lokasi atau key VPN utama</h2>
-<p>Pilih <strong>Change location</strong> atau <strong>Change private key</strong> di Gum. Di CLI, mulai dengan <code>vpn change-location vpnmain FILE --dry-run</code> atau <code>vpn change-key vpnmain KEY --dry-run</code>. Saat offline, perubahan dipakai pada Connect berikutnya. Saat online, pergantian menjaga perlindungan dan menggunakan pemulihan jika verifikasi gagal. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md#kendali-vpn-utama">Panduan CLI</a>.</p>
+<p>Pilih <strong>Location</strong> atau <strong>Private key</strong> di Gum. Di CLI, mulai dengan <code>vpn change-location vpnmain FILE --dry-run</code> atau <code>vpn change-key vpnmain KEY --dry-run</code>. Saat offline, perubahan dipakai pada Connect berikutnya. Saat online, pergantian menjaga perlindungan dan menggunakan pemulihan jika verifikasi gagal. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/QUICK_START.md#kendali-vpn-utama">Panduan CLI</a>.</p>
 </article>
 <article hidden id="boot"><div class="crumb"></div><h1>Autostart & reconnect</h1><p class="lead">Autostart menyambungkan profil setelah boot. Reconnect mencoba memulihkan koneksi yang terputus saat digunakan.</p>
 <h2>Lihat pengaturan</h2>
@@ -256,18 +258,19 @@ vpn autostart vpn02 status</code></pre>
 <h2>Pemulihan otomatis di v1.2.0</h2>
 <p>Pemulihan terus mencoba dengan jeda bertahap selama profil masih diminta aktif. Gunakan <code>vpn autostart PROFIL status</code> dan <code>vpn logs PROFIL</code> untuk melihat alasan serta percobaan berikutnya. Jika status Blocked menunjukkan konflik key, hentikan profil lain yang memakai key tersebut sebelum menyambungkan yang ini.</p>
 <h2>Scheduled Reconnect</h2>
-<p>Atur per profil di menu <strong>Reconnect</strong>, termasuk untuk VPN utama. Bawaan Off. Pilih 30 menit, 1, 3, 6, 12 atau 24 jam, atau masukkan durasi khusus dalam menit atau jam.</p>
+<p>Atur per profil di baris <strong>Schedule</strong>, termasuk untuk VPN utama. Bawaan Off. Pilih 30 menit, 1, 3, 6, 12 atau 24 jam, atau masukkan satu nilai seperti <code>30m</code> atau <code>6h</code> di Custom interval. Interval umum langsung tersimpan pada profil tambahan. Untuk VPN utama, konfirmasikan interval aktif dengan Save.</p>
 <pre><code>vpn schedule vpnmain
 vpn schedule vpnmain 6h
 vpn schedule vpn01 90m
 vpn schedule vpn01 off</code></pre>
 <p>Interval tersimpan setelah reboot. Profil offline menunggu Connect atau Autostart. Disconnect menjeda jadwal. Restart bisa memutus sesi aktif, dan kegagalan ditangani oleh pemulihan otomatis. IP sebelum dan sesudah ditampilkan saat terverifikasi. IP yang tetap sama tetap dianggap berhasil.</p>
 <h2>Auto Resolve Duplicate IP</h2>
-<p>Mulai v1.3.0, buka <strong>Reconnect → Auto Resolve Duplicate IP</strong> pada profil tambahan. Bawaan <strong>Off</strong>, termasuk saat upgrade dari v1.2.1. Saat aktif, fitur mempertahankan VPN utama dan koneksi tertua. Sesi profil yang lebih baru bisa terputus hingga tiga kali per konflik.</p>
+<p>Mulai v1.3.1, <strong>Auto Resolve</strong> tampil langsung pada profil tambahan dan bawaan <strong>On</strong>. Lihat <strong>Status</strong> untuk alasan, jumlah percobaan dan waktu coba ulang. Profil Off boleh berbagi IP. Saat On, trafik SOCKS5 ditahan sampai DNS, jalur proxy dan keunikan IP terverifikasi.</p>
+<p>VPN utama dan profil Off dipertahankan. Di antara profil On, koneksi terlama didahulukan. Jika urutan tidak diketahui atau seri, nomor profil terkecil didahulukan, lalu nama. Saat konflik terdeteksi, sesi SOCKS5 yang kalah ditutup. IP bisa berubah di antara pemeriksaan dan provider bisa memberi IP yang sama lagi.</p>
 <pre><code>vpn auto-resolve-duplicate-ip vpn01 status
 vpn auto-resolve-duplicate-ip vpn01 on --apply
 vpn auto-resolve-duplicate-ip vpn01 off</code></pre>
-<p>Jika IP masih sama setelah tiga percobaan, profil yang sehat tetap online dan status menampilkan nama profil yang berbagi IP serta <strong>3/3</strong>. Pilih Off atau Disconnect untuk membatalkan percobaan berikutnya.</p>
+<p>Tiga percobaan pertama berlangsung segera. Selanjutnya jeda 30, 60, 120, 180, lalu 300 detik berulang sampai IP unik atau dibatalkan. Pilih Off atau Disconnect untuk menghentikan percobaan.</p>
 </article>
 <article hidden id="proxy"><div class="crumb"></div><h1>SOCKS5 & multi-VPN</h1><p class="lead">Gunakan satu profil dan satu port untuk tiap jalur. Aplikasi harus berjalan di mesin yang sama dengan proxy lokal.</p>
 <h2>Pilih port di aplikasi</h2>
@@ -480,6 +483,7 @@ vpn logs vpn01</code></pre>
 <pre><code>vpn status --host-ip &amp;&amp; vpn exclude list</code></pre>
 <h2>2. Perbarui ke rilis stabil</h2>
 <p>Tinjau <a href="https://github.com/milyarderpro/vpnku/releases/latest">catatan rilis</a> terlebih dahulu. Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum memperbarui.</p>
+<p><strong>Sebelum upgrade ke v1.3.1</strong> · Catat profil tambahan yang boleh berbagi IP. Di v1.3.0, Off tidak bisa dibedakan dari belum diatur. Keduanya menjadi On. Installer membiarkan koneksi aktif, tetapi monitor berikutnya bisa menutup sesi SOCKS5 saat verifikasi. Sesudah update, pilih Off lagi bila perlu. Pilihan Off yang disimpan sejak v1.3.1 bertahan pada update berikutnya. <a href="#boot">Cara mengatur Auto Resolve</a>.</p>
 <pre><code>vpn update</code></pre>
 <p>Mulai v1.1.0, cek versi terpasang dengan <code>vpn --version</code>.</p>
 <p>Versi lama tanpa perintah ini bisa memakai <a href="#instal">perintah instalasi</a> dari akun pemilik yang sama.</p>
@@ -670,6 +674,8 @@ vpn check --duplicates</code></pre>
 </table></div>
 </article>
 <article hidden id="versi"><div class="crumb"></div><h1>Riwayat versi</h1><p class="lead">Ringkasan perubahan yang relevan untuk pengguna Ubuntu XFCE.</p>
+<h2>v1.3.1</h2>
+<p>Auto Resolve bawaan On dan pemulihan konflik berlanjut dengan jeda bertahap. Schedule dan Auto Resolve tersedia langsung di profil. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/RELEASE_NOTES_V1.3.1.md">Catatan v1.3.1</a>.</p>
 <h2>v1.3.0</h2>
 <p>Auto Resolve Duplicate IP bawaan Off dan membatasi percobaan hingga tiga restart per konflik. Kill Switch bawaan Off saat aktivasi pertama VPN utama. Upgrade mempertahankan pilihan tersimpan dan memakai On untuk konfigurasi lama tanpa nilai. <a href="https://github.com/milyarderpro/vpnku/blob/main/docs/RELEASE_NOTES_V1.3.0.md">Catatan v1.3.0</a>.</p>
 <h2>v1.2.1</h2>

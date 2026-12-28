@@ -12,7 +12,7 @@ from test_profiles import wireguard_fixture
 
 from vpn_manager import admin, cli, config
 from vpn_manager.errors import BusyError
-from vpn_manager.services import automatic, connections, main_vpn, proxy
+from vpn_manager.services import automatic, connections, duplicate_ip, main_vpn, proxy
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
 
@@ -36,6 +36,7 @@ class ProfileChangeTests(unittest.TestCase):
                 STATE_DIR=root,
             )
         )
+        duplicate_ip.save_setting("lab", False)
         config.profile_confirmation_key(create=True)
         self.enterContext(patch.object(admin, "ProfileStore", return_value=self.store))
         self.enterContext(patch.object(admin, "check_owner"))
@@ -105,7 +106,7 @@ class ProfileChangeTests(unittest.TestCase):
             patch.object(
                 proxy,
                 "start",
-                side_effect=lambda profile: connections.systemd.change_services(
+                side_effect=lambda profile, store: connections.systemd.change_services(
                     "start", *proxy.proxy_units(profile.name)
                 ),
             )

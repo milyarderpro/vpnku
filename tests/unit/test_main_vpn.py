@@ -9,7 +9,15 @@ from test_profiles import wireguard_fixture
 from vpn_manager import config
 from vpn_manager.errors import BusyError, InputError, KeyConflictError, ReconnectIssue, VpnError
 from vpn_manager.linux import main_guard, systemd, wireguard
-from vpn_manager.services import automatic, connections, main_preview, main_vpn, proxy, recovery
+from vpn_manager.services import (
+    automatic,
+    connections,
+    duplicate_ip,
+    main_preview,
+    main_vpn,
+    proxy,
+    recovery,
+)
 from vpn_manager.services.profiles import ProfileStore
 from vpn_manager.wg_config import parse_wireguard
 
@@ -100,6 +108,34 @@ class MainVPNTests(unittest.TestCase):
 
     def apply(self):
         return main_vpn.apply(self.profile.name, self.store)["transaction_id"]
+
+    def test_first_activation_holds_a_conflicting_proxy_while_recovery_is_pending(self):
+        profile = self.store.add("lab-a", wireguard_fixture(2), "", "1081")
+        connections._wanted_file(profile.name).touch()
+        proxy.record_request(profile)
+        proxy._permit(profile.name).touch()
+        duplicate_ip.save(profile.name, duplicate_ip.Resolution(status="online", address="8.8.4.4"))
+
+        def hold(name):
+            self.assertTrue(self.journal.exists())
+            proxy.revoke(name)
+
+        def measure(*, port):
+            self.assertEqual(port, profile.port)
+            self.assertFalse(self.journal.exists())
+            return "8.8.4.4"
+
+        with (
+            patch.object(systemd, "service_state", return_value="active"),
+            patch.object(automatic.probes, "public_ip", side_effect=measure),
+            patch.object(proxy, "hold", side_effect=hold) as stop,
+            patch.object(automatic, "_reconnect") as restart,
+        ):
+            self.apply()
+        stop.assert_called_once_with(profile.name)
+        restart.assert_not_called()
+        self.assertFalse(proxy.permitted(profile.name))
+        self.assertEqual(duplicate_ip.state(profile.name).duplicates, (self.profile.name,))
 
     def test_hostname_before_timer_and_guard_before_connect(self):
         events = []

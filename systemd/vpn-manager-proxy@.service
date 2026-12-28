@@ -2,6 +2,7 @@
 Description=VPN Manager localhost SOCKS5 listener for %i
 BindsTo=vpn-manager-socks@%i.service
 After=vpn-manager-socks@%i.service
+ConditionPathExists=/run/vpn-manager/%i.proxy-allowed
 
 [Service]
 Type=notify
