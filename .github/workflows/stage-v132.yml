@@ -1,0 +1,34 @@
+name: Stage verified v1.3.2 assets
+on:
+  push:
+    branches: [codex/stage-v132]
+    paths: [.github/workflows/stage-v132.yml]
+permissions: {}
+jobs:
+  stage:
+    if: github.repository == 'milyarderpro/vpnku'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check and upload the tested archive to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=milyarderpro/vpnku
+          api="repos/$repo"
+          gh api "$api/releases/500829421" | jq -e '.draft and .tag_name=="v1.3.2" and .target_commitish=="6ef6a3c590fbf5d3b424a081be48161a068d1752" and (.assets|length)==0'
+          gh api "$api/actions/artifacts/18048563590/zip" > ci.zip
+          echo '77edd228a7ed54ebabe2604d4ec3eef8fbd36ca5a0d96f6a54199d02d37d8e65  ci.zip' | sha256sum -c -
+          unzip -p ci.zip vpn-manager.zip > vpn-manager.zip
+          unzip -p ci.zip vpn-manager.zip.sha256 > vpn-manager.zip.sha256
+          echo '9ad2b3a000976af04e98493d1b01982ff1b49c4131b55368596f78b5c2d2b1a1  vpn-manager.zip' | sha256sum -c -
+          echo '71816d0529959fd0fc72ecacc93593a891d64592abe618d21a9b318f5c6436a8  vpn-manager.zip.sha256' | sha256sum -c -
+          sha256sum -c vpn-manager.zip.sha256
+          for file in vpn-manager.zip vpn-manager.zip.sha256; do
+            curl -q -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              --data-binary "@$file" "https://uploads.github.com/repos/$repo/releases/500829421/assets?name=$file" | jq -e '.state=="uploaded"'
+          done
