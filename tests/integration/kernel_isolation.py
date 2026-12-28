@@ -1399,13 +1399,35 @@ def _assert_profile_changes(store: ProfileStore, scratch: Path, ports: list[int]
             duplicate_ip.clear(target)
             proxy.revoke(target)
             (config.RUNTIME_DIR / (resource_name(target) + ".tunnel-start.json")).unlink()
+        probing, resume = threading.Event(), threading.Event()
+
+        def pause_probe(target):
+            if target == older and not probing.is_set():
+                probing.set()
+                assert resume.wait(30)
+            return verify_closed(target)
+
         with (
-            patch.object(probes, "relay_public_ip", side_effect=verify_closed),
+            patch.object(probes, "relay_public_ip", side_effect=pause_probe),
             patch.object(connections, "start", wraps=connections.start) as start,
+            ThreadPoolExecutor(max_workers=1) as workers,
         ):
-            automatic.tick(later)
+            monitor = workers.submit(automatic.tick, later)
+            try:
+                assert probing.wait(15)
+                report, code = command("status")
+                assert code == 0, report
+                rows = {row["profile"]: row for row in report["profiles"]}
+                assert not rows[older]["ready"] and not rows[later]["ready"]
+                assert_unavailable(partial(connect, managed[older], literal=True))
+                assert_echo(ports[1], PROFILES[1])
+                start.assert_not_called()
+            finally:
+                resume.set()
+            monitor.result()
             assert start.call_count == 3
             assert all(call.args[0].name == older for call in start.call_args_list)
+        print("PASS #46: JSON status and neighbor SOCKS5 passed during a paused relay probe.")
         assert_unavailable(partial(connect, managed[older], literal=True))
         assert_unavailable(partial(connect, managed[later], literal=True))
         assert command("down", older)[1] == 0

@@ -4,8 +4,9 @@ Baca [aturan proyek](AGENTS.md) dan [riwayat PR #44](https://github.com/milyarde
 
 ## Mulai di sini · [v1.3.2](https://github.com/milyarderpro/vpnku/milestone/3)
 
-- Tugas aktif [Issue #46](https://github.com/milyarderpro/vpnku/issues/46) pada [draft PR #45](https://github.com/milyarderpro/vpnku/pull/45). Lanjutkan branch `codex/v131-cloud-handover` dari diagnosis di bawah. Technical Lead Cloud sudah menyiapkan scope. Implementer mulai dengan reproduksi terisolasi sebelum perbaikan. Belum ada perubahan runtime.
-- Fokus pada durasi lock dan respons saat monitoring. Pertahankan F18 dan perlindungan profil lain. Tidak ada perubahan provider IP atau pengujian VPS. Ikuti kriteria di Issue, push ke branch yang sama dan berhenti untuk review.
+- [Issue #46](https://github.com/milyarderpro/vpnku/issues/46) · Kandidat untuk review TL pada [draft PR #45](https://github.com/milyarderpro/vpnku/pull/45), branch `codex/v131-cloud-handover`. [Metode dan tabel lengkap](docs/TESTING.md#issue-46--lock-monitor-dan-pembacaan-status). Baseline `48e2f7b` gagal pada empat regresi awal. Simulasi 10/25/50 profil, busy 30/30 → 0/30. Konflik 50 profil 1208,2 → 103,5 ms untuk lock eksklusif terpanjang, tetap 200 pengukuran dan tiga restart. Penyebab di VPS belum diketahui.
+- Timer melepas kedua lock saat audit, observasi profil tambahan dan verifikasi IP terpisah. Saat kembali, cek jurnal dan versi berkas, namespace serta antarmuka utama. Perubahan lain dapat membuat hasil dibuang. Timer yang perlu menulis tetap antre lewat monitor.lock dengan mekanisme Busy yang ada. Mutasi, transaksi manual dan perlindungan prioritas Off/utama masih dapat menahan lock. Provider dan kebijakan retry tetap.
+- Lokal 366 tes lulus termasuk Gum 0.17.0, Ruff 0.17.8 lint/format dan diff bersih. Alur timer juga dipakai Autostart dan jadwal. Tidak ada perubahan unit, urutan boot, persistensi atau kebijakan guard. Cek hasil CI sesuai SHA PR, terutama lab F18 saat relay ditahan. Integrasi perlu workflow_dispatch karena filter branch. TL mencatat bukti di Issue setelah review. Belum merge, rilis atau deploy.
 
 ## Bukti awal · [v1.3.1](https://github.com/milyarderpro/vpnku/milestone/2)
 

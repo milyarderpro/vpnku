@@ -90,6 +90,135 @@ class DuplicateIPTests(unittest.TestCase):
             self.addresses[name] = self.replacement_ip
         return self.online
 
+    def test_readers_during_each_audit_and_no_parallel_restart(self):
+        first = self.profile("vpn01", 1, 10)
+        self.allow(first)
+        duplicate_ip.save(first.name, duplicate_ip.Resolution(status="online", address="8.8.8.8"))
+        target = self.profile("vpn02", 2, 20)
+        neighbor = self.profile("vpn03", 3, 30, "9.9.9.9")
+        self.allow(neighbor)
+        measure = health.measure_all
+
+        def inspect(profiles, **kwargs):
+            with (
+                config.change_lock(config.LOCK_FILE, shared=True),
+                automatic.recovery.observation(),
+            ):
+                self.assertEqual(self.store.get(neighbor.name), neighbor)
+                self.assertNotIn(target.name, self.open)
+            with (
+                patch.object(automatic, "_needs_update", return_value=True),
+                self.assertRaises(BusyError),
+            ):
+                automatic.tick(target.name)
+            return measure(profiles, **kwargs)
+
+        with patch.object(health, "measure_all", side_effect=inspect) as audit:
+            automatic.tick(target.name)
+        self.assertEqual((audit.call_count, self.restart.call_count), (4, 3))
+        self.assertEqual(self.open, {"vpn01", "vpn03"})
+
+    def test_stale_audit_cannot_publish_or_restart(self):
+        target = self.profile("vpn01", 1, 10)
+        peer = self.profile("vpn02", 2, 20, "1.1.1.1")
+        measure = health.measure_all
+        recovery = automatic.recovery
+
+        def rollback():
+            with patch.object(automatic.systemd, "arm_recovery_timer"):
+                transaction = recovery.start_test(dry_run=False)
+                self.assertTrue(recovery.restore_pending(transaction["transaction_id"]))
+
+        def disconnect():
+            automatic.pause(target.name)
+            connections._wanted_file(target.name).unlink()
+
+        def change(profiles, **kwargs):
+            reports = measure(profiles, **kwargs)
+            with config.change_lock(config.LOCK_FILE):
+                mutation()
+            return reports
+
+        for mutation in (
+            rollback,
+            lambda: self.store.save(replace(peer, port=1234)),
+            lambda: automatic.begin(peer, "main"),
+            lambda: automatic.begin(peer, "profile"),
+            lambda: duplicate_ip.record_start(peer.name),
+            lambda: self.store.save(replace(target, port=1235)),
+            lambda: proxy.revoke(peer.name),
+            lambda: proxy.clear_request(target.name),
+            lambda: duplicate_ip.save_setting(peer.name, False),
+            disconnect,
+        ):
+            with (
+                self.subTest(mutation=mutation),
+                patch.object(health, "measure_all", side_effect=change) as audit,
+            ):
+                self.allow(peer)
+                automatic.tick(target.name)
+                audit.assert_called_once()
+                self.assertEqual(duplicate_ip.state(target.name).status, "checking")
+                self.publish.assert_not_called()
+                self.restart.assert_not_called()
+                self.assertEqual(self.open, {peer.name})
+
+    def test_off_during_retry_discards_post_restart_conflict(self):
+        self.profile("vpn01", 1, 10)
+        target = self.profile("vpn02", 2, 20)
+        measure = health.measure_all
+
+        def change(profiles, **kwargs):
+            reports = measure(profiles, **kwargs)
+            if self.restart.called:
+                with config.change_lock(config.LOCK_FILE):
+                    duplicate_ip.save_setting(target.name, False)
+                    duplicate_ip.clear(target.name)
+            return reports
+
+        with patch.object(health, "measure_all", side_effect=change):
+            automatic.tick(target.name)
+        self.restart.assert_called_once()
+        self.assertEqual(duplicate_ip.state(target.name), duplicate_ip.Resolution())
+        self.assertNotIn(target.name, self.open)
+
+    def test_disconnect_during_scheduled_ip_check_cancels_restart(self):
+        name = self.profile("vpn01", 1).name
+        automatic.configure_schedule(name, "1m")
+        self.clock.return_value += 61
+
+        def cancel(*args):
+            with config.change_lock(config.LOCK_FILE), automatic.recovery.main_operation():
+                automatic.pause(name)
+                connections._wanted_file(name).unlink()
+            return "8.8.8.8", None
+
+        with patch.object(automatic, "_verify_profile_ip", side_effect=cancel) as verify:
+            automatic.tick(name)
+        verify.assert_called_once()
+        self.assertEqual(automatic._state(name).mode, "down")
+        self.restart.assert_not_called()
+        self.publish.assert_not_called()
+
+    def test_disconnect_after_restart_cannot_restore_scheduled_success(self):
+        name = self.profile("vpn01", 1).name
+        automatic.configure_schedule(name, "1m")
+        self.clock.return_value += 61
+
+        def verify(*args):
+            with config.change_lock(config.LOCK_FILE), automatic.recovery.main_operation():
+                if self.restart.called:
+                    automatic.pause(name)
+                    connections.stop(name)
+            return "8.8.8.8", None
+
+        with patch.object(automatic, "_verify_profile_ip", side_effect=verify) as check:
+            automatic.tick(name)
+        self.assertEqual(check.call_count, 2)
+        self.restart.assert_called_once()
+        self.assertEqual(automatic._state(name), automatic.Retry("down"))
+        self.publish.assert_not_called()
+
     def test_legacy_absence_defaults_on_and_explicit_off_persists(self):
         profile = self.profile("vpn01", 1, connected=False)
         self.assertTrue(duplicate_ip.enabled(profile.name))
