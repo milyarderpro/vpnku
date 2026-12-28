@@ -64,7 +64,7 @@ def ssh(
 
 
 def wait_for(command: str, *, seconds: int = 65) -> None:
-    ssh(f"timeout {seconds}s bash -c 'until {command}; do sleep 1; done'")
+    ssh(f"timeout {seconds}s bash -c 'until {command}; do sleep 1; done'", timeout=seconds + 5)
 
 
 def mesh_check(existing: bool = False) -> None:
@@ -384,13 +384,13 @@ def check_docker_disconnect(tap: socket.socket) -> None:
     ssh(f"{SCRIPT} blocked")
     mesh_check(existing=True)
     no_leak(tap, "Kill Switch On blocks host, old flows and both bridges across Docker restart")
-    ssh("vpn up primary && vpn ready primary")
-    no_leak(tap, "primary restored before manual Disconnect")
+    # F12 also permits explicit Disconnect while the guard is blocking.
     report = json.loads(ssh("vpn down primary --json"))["main_vpn"]
     assert report["protection"] == "default" and not report["desired_up"], report
     assert report["kill_switch"] == "on" and not report["link_up"], report
     ssh(f"{SCRIPT} controls-default 51305")
     ssh(f"{SCRIPT} late-bridge-down")
+    fresh_login("manual-docker")
     mesh_check(existing=True)
     time.sleep(26)
     ssh("! ip link show vpmmain0")
@@ -399,6 +399,16 @@ def check_docker_disconnect(tap: socket.socket) -> None:
         "PASS F12 manual Disconnect uses default network for host and both Docker bridges",
         flush=True,
     )
+
+    # Restore the confirmed routes before asking Automatic Public Access
+    # to revalidate them. Keep a late bridge for the subsequent boot probes.
+    ssh(f"{SCRIPT} late-bridge-recovered")
+    packets(tap)
+    ssh("vpn up primary && vpn ready primary")
+    no_leak(tap, "primary restored after temporary bridge cleanup")
+    if SCENARIO != "direct-docker":
+        ssh(f"{SCRIPT} late-bridge-start")
+        no_leak(tap, "late bridge before boot")
 
 
 def scenarios(

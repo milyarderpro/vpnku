@@ -589,27 +589,22 @@ def main() -> None:
             ["systemctl", "stop", "vpn-manager-auto@primary.timer"], check=True, timeout=15
         )
         subprocess.run(["ip", "link", "delete", "vpmmain0"], check=True, timeout=5)
-        try:
-            result = lab.command(
-                "curl",
-                "-fsS",
-                "--max-time",
-                "3",
-                "--noproxy",
-                "*",
-                "--resolve",
-                "api.ipify.org:443:93.184.215.14",
-                "https://api.ipify.org/",
-                check=False,
-            )
-            assert result.returncode in (7, 28), result.stdout
-            lab.visit(direct_window, "direct-down", "VPN lab host 9.9.9.9")
-            lab.verify_proxies()
-            print(
-                "PASS main kill switch blocks host with Direct and SOCKS5 still online", flush=True
-            )
-        finally:
-            lab.vpn("up", "primary")
+        result = lab.command(
+            "curl",
+            "-fsS",
+            "--max-time",
+            "3",
+            "--noproxy",
+            "*",
+            "--resolve",
+            "api.ipify.org:443:93.184.215.14",
+            "https://api.ipify.org/",
+            check=False,
+        )
+        assert result.returncode in (7, 28), result.stdout
+        lab.visit(direct_window, "direct-down", "VPN lab host 9.9.9.9")
+        lab.verify_proxies()
+        print("PASS main kill switch blocks host with Direct and SOCKS5 still online", flush=True)
         lab.close(ordinary)
     wait_for(lambda: not lab.ordinary_pid(), "Ordinary Chrome did not close")
     digest = lab.profile_digest()
@@ -617,6 +612,11 @@ def main() -> None:
     wait_for(ADMIN_CHECKED.exists, "Mesh admin check did not finish during Chrome Direct", 45)
     lab.vpn("exclude", "disable", identifier)
     cleaned(name)
+    # Automatic Public Access revalidates routes. Close the temporary Direct
+    # network first so the guest matches the confirmed uplink topology.
+    lab.vpn("up", "primary")
+    lab.command("vpn", "ready", "primary")
+    print("PASS main reconnect after Direct cleanup", flush=True)
     lab.vpn("exclude", "launch", identifier, refusal="An enabled app rule is required")
     lab.vpn("exclude", "enable", identifier)
     lab.vpn("exclude", "launch", identifier)
