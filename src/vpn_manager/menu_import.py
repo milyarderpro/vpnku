@@ -46,8 +46,9 @@ def import_profile(
     change: Request,
     read_config: Callable[[str], bytes],
     online: set[str],
-) -> None:
+) -> str | None:
     picker = ConfigFilePicker()
+    drafts: dict[Path, ImportSettings] = {}
     while (path := picker.choose(ui)) is not None:
         try:
             data = read_config(str(path))
@@ -56,8 +57,7 @@ def import_profile(
             report_error(ui, error)
             continue
 
-        settings = None
-        suggested_port = None
+        settings = drafts.get(path)
         selected = ""
         while True:
             key = None if from_file else _import_key(ui, request, path, online, selected)
@@ -65,9 +65,10 @@ def import_profile(
                 break
             if settings is None:
                 settings = _suggest_settings(request, path)
-                suggested_port = settings.port
-            if _review_import(ui, request, change, path, settings, suggested_port, data, key):
-                return
+                drafts[path] = settings
+            outcome = _review_import(ui, request, change, path, settings, data, key)
+            if outcome is not None:
+                return outcome or None
             if key is None:
                 break
             selected = key.focus
@@ -133,13 +134,13 @@ def _review_import(
     change: Request,
     path: Path,
     settings: ImportSettings,
-    suggested_port: int | None,
     data: bytes,
     key: ImportKey | None,
-) -> bool:
+) -> str | None:
     if key is not None:
         data = key.data + data
     selected = "cancel"
+    suggested_port = settings.port
     while True:
         arguments = settings.arguments()
         if key is not None:
@@ -157,12 +158,12 @@ def _review_import(
             raise BusyError("The private key selection changed. Open Import profile again.")
 
         action = _summary(ui, path, settings, preview, warning, key is None, selected)
-        if action == "edit":
-            _edit_settings(ui, settings, suggested_port)
-            selected = "edit"
+        if action in {"name", "label", "port"}:
+            _edit_settings(ui, settings, suggested_port, action)
+            selected = action
             continue
         if action in {None, "cancel"}:
-            return action == "cancel"
+            return "" if action == "cancel" else None
         if preview is not None and action in {"save", "connect"}:
             try:
                 result = change(
@@ -178,44 +179,31 @@ def _review_import(
                 selected = "cancel"
                 continue
             _saved(ui, change, result["profile"], connect=action == "connect")
-            return True
+            return result["profile"]
 
 
-def _edit_settings(ui: Terminal, settings: ImportSettings, suggested_port: int | None) -> None:
-    selected = ""
-    while True:
-        ui.draw(title("EDIT PROFILE SETTINGS"))
-        action = ui.choose(
-            [
-                ("name", f"Profile ID  ·  {settings.name}"),
-                ("label", f"Label  ·  {settings.label}"),
-                ("port", f"SOCKS5  ·  {settings.port or 'Off'}"),
-                ("back", "Back"),
-            ],
-            selected=selected,
-        )
-        if action is None or action == "back":
-            return
-        selected = action
-        try:
-            if action == "name":
-                value = ui.input("Profile ID", value=settings.name)
-                if value is not None:
-                    settings.name = validate_profile_name(value.strip())
-            elif action == "label":
-                value = ui.input("Profile label", value=settings.label)
-                if value is not None:
-                    settings.label = validate_label(value)
-            elif action == "port":
-                value = ui.input(
-                    "SOCKS5 port · blank turns it off",
-                    value=str(settings.port or ""),
-                    placeholder=str(suggested_port or ""),
-                )
-                if value is not None:
-                    settings.port = validate_proxy_port(value.strip()) if value.strip() else None
-        except InputError as error:
-            report_error(ui, error)
+def _edit_settings(
+    ui: Terminal, settings: ImportSettings, suggested_port: int | None, action: str
+) -> None:
+    try:
+        if action == "name":
+            value = ui.input("Profile ID", value=settings.name)
+            if value is not None:
+                settings.name = validate_profile_name(value.strip())
+        elif action == "label":
+            value = ui.input("Profile label", value=settings.label)
+            if value is not None:
+                settings.label = validate_label(value)
+        elif action == "port":
+            value = ui.input(
+                "SOCKS5 port · blank turns it off",
+                value=str(settings.port or ""),
+                placeholder=str(suggested_port or ""),
+            )
+            if value is not None:
+                settings.port = validate_proxy_port(value.strip()) if value.strip() else None
+    except InputError as error:
+        report_error(ui, error)
 
 
 def _summary(
@@ -230,12 +218,14 @@ def _summary(
     port = preview["proxy_port"] if preview is not None else settings.port
     values = {
         "File": one_line(path.name),
-        "Profile": preview["profile"] if preview is not None else settings.name,
-        "Label": preview["label"] if preview is not None else settings.label,
-        "SOCKS5": f"socks5://{LOOPBACK}:{port}" if port is not None else "Off",
         "Autostart": "Off",
     }
-    actions = [("cancel", "Cancel"), ("edit", "Edit settings")]
+    actions = [
+        ("cancel", "Cancel"),
+        ("name", f"Profile ID  ·  {settings.name}"),
+        ("label", f"Label  ·  {settings.label}"),
+        ("port", f"SOCKS5  ·  {f'socks5://{LOOPBACK}:{port}' if port else 'Off'}"),
+    ]
     if preview is not None:
         values["Private key"] = preview["key_name"] + (" · From file" if from_file else "")
         values["Endpoint"] = preview["endpoint"]
@@ -246,15 +236,15 @@ def _summary(
 
 def _saved(ui: Terminal, change: Request, name: str, *, connect: bool) -> None:
     if not connect:
-        ui.message("Profile saved", name)
+        ui.notice("Profile saved", name)
         return
     try:
         report = change("menu-data", "profile", "up", name)
     except VpnError as error:
-        ui.message("Profile saved · connection failed", name, one_line(error_text(str(error))))
+        ui.notice("Profile saved · connection failed", name, one_line(error_text(str(error))))
         return
     label = state("healthy").plain if report.get("state") == "healthy" else "connection unverified"
-    ui.message(
+    ui.notice(
         f"Profile saved · {label}",
         name,
         fields(

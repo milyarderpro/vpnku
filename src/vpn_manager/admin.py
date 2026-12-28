@@ -252,6 +252,7 @@ def _read_action(
             result = {
                 **profile.public(),
                 **automatic.configure(profile, "status", ""),
+                **automatic.schedule_status(profile.name),
                 "endpoint": format_endpoint(settings.endpoint_host, settings.endpoint_port),
                 "key_name": store.keys.get(profile.key_id).name if profile.key_id else None,
             }

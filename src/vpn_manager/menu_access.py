@@ -23,32 +23,38 @@ def public_access(ui: Terminal, request: Request, change: Request) -> None:
         (value, f"{value.capitalize()} (current)" if value == mode else value.capitalize())
         for value in PUBLIC_ACCESS_MODES
     ]
-    ui.draw(title("PUBLIC ACCESS"), fields({"Current mode": mode.capitalize()}))
-    candidate = ui.choose([*choices, ("back", "Back")], selected=mode)
-    if candidate is None or candidate in {mode, "back"}:
-        return
+    selected = mode
+    while True:
+        ui.draw(title("PUBLIC ACCESS"), fields({"Current mode": mode.capitalize()}))
+        candidate = ui.choose([*choices, ("back", "Back")], selected=selected)
+        if candidate is None or candidate in {mode, "back"}:
+            return
 
-    scope = "main" if current["main_configured"] else "default"
-    command = ["menu-data", "access", mode, scope, "public-access", "set", candidate]
-    preview = request(*command, "--dry-run")
-    if not ui.confirm(
-        "PUBLIC ACCESS PREVIEW",
-        "Apply temporarily",
-        fields({"From": mode.capitalize(), "To": candidate.capitalize()}),
-        (
-            "Applies to the main VPN."
-            if preview["main_configured"]
-            else "Saved for the next main VPN activation."
-        ),
-        MODE_IMPACT[candidate],
-        preview.get("warning", ""),
-    ):
+        scope = "main" if current["main_configured"] else "default"
+        command = ["menu-data", "access", mode, scope, "public-access", "set", candidate]
+        preview = request(*command, "--dry-run")
+        approved = ui.confirm(
+            "PUBLIC ACCESS PREVIEW",
+            "Apply temporarily",
+            fields({"From": mode.capitalize(), "To": candidate.capitalize()}),
+            (
+                "Applies to the main VPN."
+                if preview["main_configured"]
+                else "Saved for the next main VPN activation."
+            ),
+            MODE_IMPACT[candidate],
+            preview.get("warning", ""),
+        )
+        if approved is not None:
+            break
+        selected = candidate
+    if not approved:
         return
     result = change(*command, "--apply")
     if result.get("transaction_state") == "pending":
         decide(ui, request, result)
     else:
-        ui.message("Public Access is already set", result["public_access"].capitalize())
+        ui.notice("Public Access is already set", result["public_access"].capitalize())
 
 
 def decide(
@@ -81,9 +87,9 @@ def decide(
             notice = error_text(str(error))
             continue
         status = "saved" if result["transaction_state"] == "confirmed" else "restored"
-        ui.message(f"{subject} {status}")
+        ui.notice(f"{subject} {status}")
         return
-    ui.message(
+    ui.notice(
         "Automatic recovery is scheduled",
         "The existing system timer will restore the previous settings if the transaction is pending.",
     )

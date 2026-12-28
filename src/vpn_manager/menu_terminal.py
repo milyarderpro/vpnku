@@ -32,7 +32,7 @@ def report_error(ui: "Terminal", error: VpnError) -> None:
     heading = {2: "Check input", 3: "Permission denied", 4: "VPN busy"}.get(
         error.exit_code, "Operation failed"
     )
-    ui.message(heading, Text(one_line(error_text(str(error))), style="yellow"))
+    ui.notice(heading, Text(one_line(error_text(str(error))), style="yellow"))
 
 
 def remaining_seconds(deadline_ns: int) -> float:
@@ -41,6 +41,9 @@ def remaining_seconds(deadline_ns: int) -> float:
 
 class Terminal:
     def __init__(self, gum: str, *, no_color: bool = False) -> None:
+        self.searches: dict[str, tuple[str, str]] = {}
+        self.drawn_rows = 0
+        self.pending: tuple[object, ...] = ()
         self.gum = gum
         self.environment = {
             key: value for key, value in os.environ.items() if not key.startswith("GUM_")
@@ -76,11 +79,20 @@ class Terminal:
             sys.stdout.write("\x1b[?25h\x1b[?1049l")
             sys.stdout.flush()
 
+    def notice(self, *lines: object) -> None:
+        self.pending = lines
+
     def draw(self, *lines: object) -> None:
         sys.stdout.write("\x1b[H\x1b[2J")
         sys.stdout.flush()
-        for line in lines:
-            self.console.print(line)
+        with self.console.capture() as capture:
+            for line in (*lines, *self.pending):
+                self.console.print(line)
+        rendered = capture.get()
+        self.drawn_rows = len(rendered.splitlines())
+        sys.stdout.write(rendered)
+        sys.stdout.flush()
+        self.pending = ()
 
     def choose(
         self,
@@ -88,74 +100,101 @@ class Terminal:
         *,
         selected: str = "",
         search: bool = False,
+        search_id: str = "",
         hint: str = "Esc Back",
         header: str = "",
         timeout_seconds: float = INTERACTION_TIMEOUT,
     ) -> str | None:
-        self.console.print(Text(f"↑↓ Move   Enter Select   {hint}", style="dim"))
+        help_text = f"↑↓ Move   Enter Select   {hint}"
+        if self.console.width < len(help_text):
+            help_text = f"↑↓ Enter  {hint}"
+        self.console.print(Text(help_text, style="dim"))
         if header:
             self.console.print(Text(header, style="dim"))
-        labels = {label: key for key, label in choices}
-        selected_label = (
-            next((label for key, label in choices if key == selected), None) if selected else None
-        )
-        if search and selected_label is not None:
-            picked = self._choose_with_search(list(labels), selected_label, timeout_seconds)
-        else:
-            picked = self._choose_label(list(labels), selected_label, search, timeout_seconds)
-        return labels.get(picked) if picked is not None else None
+            self.drawn_rows += 1
+        query, last = self.searches.get(search_id, ("", "")) if search else ("", "")
+        selected = selected or last
+        if selected and selected != last:
+            query = ""
+        while True:
+            matches = [
+                (key, label) for key, label in choices if query.casefold() in label.casefold()
+            ]
+            if search:
+                if not selected and matches:
+                    selected = matches[0][0]
+                prompt = "Search…" if matches else "No matches · Search…"
+                matches.insert(0, ("", f"{prompt} {query}".rstrip()))
+            labels = self._labels(matches)
+            focus = next((label for label, key in labels.items() if key == selected), None)
+            if not focus and search and query and len(labels) > 1:
+                focus = list(labels)[1]
+            picked = self._choose_label(list(labels), focus, timeout_seconds)
+            if picked is None:
+                if search and query:
+                    query = ""
+                    self.searches.pop(search_id, None)
+                    continue
+                return None
+            key = labels.get(picked)
+            if not search or key != "":
+                if search and key:
+                    self.searches[search_id] = query, key
+                return key
+            # Gum filter only returns a label. Keep the query separately so Back
+            # restores both the filtered list and the exact item, including ties.
+            value = self._widget(
+                [
+                    "input",
+                    "--no-show-help",
+                    "--placeholder=Search…",
+                    f"--value={query}",
+                    f"--width={max(10, self.console.width - 3)}",
+                ]
+            )
+            if value is not None:
+                query = value.strip()
+                selected = next(
+                    (key for key, label in choices if query.casefold() in label.casefold()), ""
+                )
 
-    def _choose_with_search(
-        self, labels: list[str], selected: str, timeout_seconds: float
-    ) -> str | None:
-        # Gum filter's preselection keeps returning the old item even after the cursor moves.
-        search_label = "Search…"
-        while search_label in labels:
-            search_label += "…"
-        browsable = [search_label, *labels]
-        deadline = time.monotonic() + timeout_seconds
-        while (remaining := deadline - time.monotonic()) > 0:
-            picked = self._choose_label(browsable, selected, False, remaining)
-            if picked != search_label:
-                return picked
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            self.console.print(Text("Esc twice to return to the full list", style="dim"))
-            picked = self._choose_label(labels, None, True, remaining)
-            if picked is not None:
-                return picked
-        return None
+    def _labels(self, choices: list[Choice]) -> dict[str, str]:
+        labels = {}
+        width = max(8, self.console.width - 3)
+        for key, label in choices:
+            text = Text(one_line(label))
+            text.truncate(width, overflow="ellipsis")
+            visible = text.plain
+            index = 1
+            while visible in labels:
+                index += 1
+                suffix = f" #{index}"
+                text.truncate(width - len(suffix), overflow="ellipsis")
+                visible = text.plain + suffix
+            labels[visible] = key
+        return labels
 
     def _choose_label(
-        self, labels: list[str], selected: str | None, search: bool, timeout_seconds: float
+        self, labels: list[str], selected: str | None, timeout_seconds: float
     ) -> str | None:
         # Reserve rows for the widget's prompt and pagination.
-        height = max(2, min(12, self.console.height // 2, len(labels)))
-        if search:
-            flags = [
-                "filter",
-                "--strict",
-                f"--indicator.foreground={self.color}",
-                f"--match.foreground={self.color}",
-                "--placeholder=Search…",
-            ]
-            data = None
-        else:
-            flags = [
-                "choose",
-                "--header=",
-                "--cursor=› ",
-                f"--cursor.foreground={self.color}",
-                f"--selected.foreground={self.color}",
-            ]
-            data = selected
+        available = self.console.height - self.drawn_rows - 4
+        height = max(2, min(12, available, len(labels)))
+        flags = [
+            "choose",
+            "--header=",
+            "--cursor=› ",
+            f"--cursor.foreground={self.color}",
+            f"--selected.foreground={self.color}",
+        ]
         flags += [
             f"--height={height}",
             "--no-show-help",
             f"--timeout={max(1, int(timeout_seconds * 1000))}ms",
         ]
-        return self._widget([*flags, "--", *labels], data=data, timeout_seconds=timeout_seconds + 1)
+        return self._widget(
+            [*flags, "--", *labels], data=selected, timeout_seconds=timeout_seconds + 1
+        )
 
     def input(self, title: str, *, value: str = "", placeholder: str = "") -> str | None:
         self.draw(Text(title, style="bold"), Text("Enter Continue   Esc Cancel", style="dim"))
@@ -188,15 +227,19 @@ class Terminal:
             except termios.error:
                 raise InputError("Cannot restore terminal settings.") from None
 
-    def confirm(self, title: str, action: str, *details: object) -> bool:
+    def confirm(self, title: str, action: str, *details: object) -> bool | None:
         self.draw(Text(title, style="bold yellow"), *details)
-        return (
-            self.choose([("cancel", "Cancel"), ("confirm", action)], hint="Esc Cancel") == "confirm"
-        )
+        choice = self.choose([("cancel", "Cancel"), ("confirm", action)])
+        return None if choice is None else choice == "confirm"
 
-    def message(self, title: str, *details: object) -> None:
-        self.draw(Text(title, style="bold"), *details)
-        self.choose([("back", "Back")])
+    def result(self, title: str, *details: object) -> None:
+        with self.console.capture() as capture:
+            for detail in details:
+                self.console.print(detail)
+        if len(capture.get().splitlines()) <= max(1, self.console.height - 15):
+            self.notice(Text(title, style="bold"), *details)
+        else:
+            self.page(title, *details)
 
     def page(self, title: str, *details: object) -> None:
         # Keep reports on the same screen as the menu, without a nested Gum pager.

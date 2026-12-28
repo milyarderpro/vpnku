@@ -45,10 +45,12 @@ Jalankan `vpn doctor` tanpa sudo untuk melihat status dan versi Gum. Jika pengun
 
 Jalankan `vpn menu` dari SSH atau terminal XFCE sebagai pemilik VPN Manager tanpa sudo. Gunakan ↑/↓ untuk berpindah, Enter untuk memilih dan Esc untuk kembali atau keluar. Pilih profil dari beranda atau gunakan **Refresh** untuk mengambil status baru. Tambahkan `--no-color` bila perlu. Gum bersifat opsional untuk CLI biasa dan otomasi JSON.
 
-Untuk profil biasa, **Connect**, **Disconnect**, **Restart**, **Start/Stop proxy** dan pilihan autostart yang jelas langsung dijalankan saat dipilih. Baca dampak putus sesi pada pilihan aksi. Pesan sukses muncul di halaman profil yang sama dan kursor kembali ke **View details**. Untuk ganti lokasi atau key, tinjau pratinjau lalu pilih **Apply** jika offline atau konfirmasi **Apply & reconnect** jika online.
+Mulai v1.3.1, **Status** membuka rincian dan **Logs** langsung menampilkan log profil. Setelah Connect, Disconnect, atau Restart, kursor kembali ke Status. Pilih **Location** atau **Private key** untuk membuka pemilih, lalu tinjau **Apply** saat offline atau **Apply & reconnect** saat online. **Stop proxy** meminta konfirmasi.
 
-- **Import profile** membuka folder `~/VPN-Manager/configs/`. Gunakan **Enter file or folder path** untuk memilih file lain. Di **Review & Save**, cek atau edit nama, label dan port. Pilih **Save** untuk menyimpan atau **Save & Connect** untuk mencoba menyambungkan. Profil tetap tersimpan jika koneksi gagal. Pilih **Cancel** untuk membatalkan impor beserta key baru yang sedang disiapkan, atau Esc untuk kembali satu langkah.
-- **Private keys** membuka daftar key dan profil yang merujuknya. Masukkan key lewat isian tersembunyi. Saat impor meminta key, **Add private key** dan **Rename saved key** bisa dipakai dari pemilih key. Gunakan **Change private key** dari layar profil untuk memasang key pada profil yang sudah ada.
+Pada profil tambahan, Enter pada **Autostart** membalik On atau Off. Bila tertulis Unarmed, pilih Enable atau Disable. Baris **Auto Resolve** menunjukkan nilai dan fase saat aktif. Enter saat On mematikan fitur. Saat Off, baca dampaknya dan pilih **Turn On** untuk mengaktifkan.
+
+- **Import profile** membuka folder `~/VPN-Manager/configs/`. Gunakan **Enter file or folder path** untuk memilih file lain. Di **Review & Save**, pilih langsung ID, label atau port untuk mengeditnya. Setelah disimpan, profil baru disorot di beranda. Pilih **Save** untuk menyimpan atau **Save & Connect** untuk mencoba menyambungkan. Profil tetap tersimpan jika koneksi gagal. Pilih **Cancel** untuk membatalkan impor beserta key baru yang sedang disiapkan, atau Esc untuk kembali satu langkah.
+- **Private keys** membuka daftar key dan profil yang merujuknya. Masukkan key lewat isian tersembunyi. Saat impor meminta key, **Add private key** dan **Rename saved key** bisa dipakai dari pemilih key. Gunakan **Private key** dari layar profil untuk memasang key pada profil yang sudah ada.
 - **Exclude** mengelola aturan aplikasi, IPv4 dan subnet. Direct memakai IP asli. Bila layar menampilkan hitung mundur, periksa koneksi yang terdampak, lalu pilih **Save** atau **Restore**.
 - **Diagnostics** menampilkan kesehatan VPN, cek IP publik dan duplikat, dependensi, daftar SOCKS5 serta log tersaring.
 
@@ -345,7 +347,7 @@ VPN Manager memeriksa koneksi aktif secara berkala. Jika link VPN utama hilang, 
 
 ### Scheduled Reconnect
 
-Jadwal **Off** secara bawaan. Atur di **Reconnect** pada menu profil atau gunakan CLI berikut.
+Jadwal **Off** secara bawaan. Atur di **Schedule** pada menu profil atau gunakan CLI berikut.
 
 ```sh
 vpn schedule vpn01
@@ -354,7 +356,7 @@ vpn schedule vpn01 90m
 vpn schedule vpn01 off
 ```
 
-Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Di CLI, tulis bilangan bulat positif diikuti `m` untuk menit atau `h` untuk jam. Pakai `vpn schedule PROFIL status --json` untuk skrip.
+Pilihan menu adalah 30 menit, 1, 3, 6, 12 dan 24 jam, serta interval khusus. Pada profil tambahan, pilihan umum langsung tersimpan. Untuk VPN utama, konfirmasi interval aktif dengan **Save**. Di **Custom interval** atau CLI, tulis bilangan bulat positif diikuti `m` untuk menit atau `h` untuk jam. Pakai `vpn schedule PROFIL status --json` untuk skrip.
 
 Restart terjadwal dapat memutus sesi aktif. Lihat waktu berikutnya serta IP sebelum dan sesudah saat terverifikasi. IP yang sama tetap berhasil. Jika restart gagal, pemulihan otomatis menangani koneksi dan interval mulai lagi setelah profil sehat.
 
@@ -374,7 +376,7 @@ Saat On, listener SOCKS5 ditahan sampai DNS, jalur SOCKS5 privat dan IP publik t
 
 VPN utama tetap dipertahankan, lalu profil yang tersambung lebih dulu. Jika waktu koneksi tidak lengkap atau seri, nomor profil terkecil didahulukan dan nama menjadi pembeda berikutnya. Profil Off boleh berbagi IP. Jika berbenturan dengan profil Off, profil On yang ditahan. Monitor menutup sesi SOCKS5 yang kalah saat konflik ditemukan. IP bisa berubah di antara pemeriksaan, dan provider bisa terus memberikan IP yang sama.
 
-Tiga percobaan pertama segera dijalankan bila konflik masih terverifikasi. Jeda sejak percobaan selesai berikutnya 30, 60, 120, 180, lalu 300 detik berulang. **Disconnect** atau **Off** membatalkan resolusi profil. [Menu Reconnect](GUM.md#auto-resolve-duplicate-ip) · [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
+Tiga percobaan pertama segera dijalankan bila konflik masih terverifikasi. Jeda sejak percobaan selesai berikutnya 30, 60, 120, 180, lalu 300 detik berulang. **Disconnect** atau **Off** membatalkan resolusi profil. [Menu Auto Resolve](GUM.md#auto-resolve-duplicate-ip) · [Aturan F18](PRD.md#f18--auto-resolve-duplicate-ip)
 
 ## 9. Pencopotan dan pemulihan tanpa internet
 

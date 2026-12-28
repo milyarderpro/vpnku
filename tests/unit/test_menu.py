@@ -92,6 +92,20 @@ def demo_profile(name):
         "autostart_armed": True,
         "reconnect": "monitoring",
         "reconnect_attempts": 0,
+        "reconnect_next_retry": None,
+        "scheduled_reconnect": {
+            "interval_seconds": 0,
+            "status": "off",
+            "next_at": None,
+            "before_ip": None,
+            "after_ip": None,
+        },
+        "auto_resolve_duplicate_ip": {
+            "enabled": False,
+            "status": "off",
+            "duplicates": [],
+            "attempts": 0,
+        },
     }
 
 
@@ -184,13 +198,25 @@ class MenuTests(unittest.TestCase):
                 self.setUp()
                 original = demo_profile("vpn01")
                 changed = {**original, **fields, "health_config_id": "changed-config"}
-                measured = {**changed, "public_ip": "192.0.2.29", "checked_at": "new"}
+                measured = {
+                    **changed,
+                    "public_ip": "192.0.2.29",
+                    "checked_at": "2026-12-28T12:00:00+00:00",
+                }
                 self.admin.side_effect = [
                     (original, 0),
                     (changed, 0),
                     ({**changed, "health": measured}, 0),
                 ]
-                self.ui.choose.side_effect = ["vpn01", None, "vpn01", None, None]
+                self.ui.choose.side_effect = [
+                    "vpn01",
+                    "details",
+                    None,
+                    "vpn01",
+                    "details",
+                    None,
+                    None,
+                ]
                 shown = []
                 with patch(
                     "vpn_manager.menu.profile_summary",
@@ -222,7 +248,7 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(row["state"], "unverified")
         self.assertIsNone(row["public_ip"])
         self.assertNotIn("health_config_id", row)
-        self.ui.message.assert_called_once()
+        self.ui.notice.assert_called_once()
 
     def test_busy_status_can_refresh_without_using_stale_actions(self):
         self.route.side_effect = [({"message": "Busy"}, 4), (demo_report(), 0)]
@@ -248,8 +274,8 @@ class MenuTests(unittest.TestCase):
         )
         self.assertEqual(self.menu.report["profiles"][1]["state"], "degraded")
         self.assertEqual(self.menu.report["profiles"][1]["checked_at"], "later")
-        self.assertEqual(self.ui.message.call_count, 1)
-        self.assertEqual(self.ui.message.call_args.args[0], "Permission denied")
+        self.assertEqual(self.ui.notice.call_count, 1)
+        self.assertEqual(self.ui.notice.call_args.args[0], "Permission denied")
 
     def test_label_and_autostart_update_metadata_without_rechecking_health(self):
         start = {**demo_profile("vpn02"), "autostart": None, "autostart_armed": False}
@@ -265,7 +291,7 @@ class MenuTests(unittest.TestCase):
             ({"profile": "vpn02", "autostart_armed": True}, 0),
             (armed, 0),
         ]
-        self.ui.choose.side_effect = ["vpn02", "label", "autostart-on", None, None]
+        self.ui.choose.side_effect = ["vpn02", "label", "autostart", None, None]
         self.ui.input.return_value = "Tokyo"
         with patch("vpn_manager.menu.datetime", wraps=datetime) as clock:
             self.assertEqual(self.menu.run(), 0)
@@ -286,7 +312,7 @@ class MenuTests(unittest.TestCase):
         headings = [args[0].plain for args, _ in self.ui.draw.call_args_list]
         self.assertIn("vpn02 · Tokyo  ·  Offline", headings)
         self.assertEqual(self.notices(), ["Label saved", "Autostart enabled"])
-        self.ui.message.assert_not_called()
+        self.ui.notice.assert_not_called()
         self.ui.confirm.assert_not_called()
 
     def notices(self):
@@ -334,7 +360,7 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(main["public_ip"], "203.0.113.21")
         self.assertEqual(self.notices(), ["Connected"])
         self.ui.confirm.assert_not_called()
-        self.ui.message.assert_not_called()
+        self.ui.notice.assert_not_called()
 
     def test_uncertain_result_and_busy_read_leave_profile_unverified(self):
         self.admin.side_effect = [
@@ -350,9 +376,9 @@ class MenuTests(unittest.TestCase):
         )
         self.assertEqual(self.menu.report["profiles"][1]["state"], "unverified")
         self.assertIsNone(self.menu.report["profiles"][1]["public_ip"])
-        self.assertEqual(self.ui.message.call_count, 1)
-        self.assertEqual(self.ui.message.call_args.args[0], "VPN busy")
-        self.assertIn("The change completed", self.ui.message.call_args.args[1].plain)
+        self.assertEqual(self.ui.notice.call_count, 1)
+        self.assertEqual(self.ui.notice.call_args.args[0], "VPN busy")
+        self.assertIn("The change completed", self.ui.notice.call_args.args[1].plain)
         self.assertEqual(self.ui.choose.call_args_list[2].args[0], [("back", "Back")])
 
     def test_proxy_add_observes_only_the_changed_profile(self):
@@ -362,7 +388,7 @@ class MenuTests(unittest.TestCase):
             (changed, 0),
             ({**changed, "health": {**changed, "proxy_unit": "inactive", "checked_at": "new"}}, 0),
         ]
-        self.ui.choose.side_effect = ["vpn02", "proxy", "add", None, None]
+        self.ui.choose.side_effect = ["vpn02", "proxy", None, None]
         self.ui.input.return_value = "1082"
         self.assertEqual(self.menu.run(), 0)
         self.route.assert_called_once()
@@ -376,7 +402,7 @@ class MenuTests(unittest.TestCase):
         )
         self.assertEqual(self.menu.report["profiles"][1]["proxy_port"], 1082)
         self.assertEqual(self.notices(), ["SOCKS5 port saved"])
-        self.ui.message.assert_not_called()
+        self.ui.notice.assert_not_called()
 
     def test_restart_and_disconnect_write_once_and_show_the_result_on_the_profile(self):
         row = demo_profile("vpn01")
@@ -402,7 +428,7 @@ class MenuTests(unittest.TestCase):
             ["info", "restart", "info", "down", "info"],
         )
         self.ui.confirm.assert_not_called()
-        self.ui.message.assert_not_called()
+        self.ui.notice.assert_not_called()
         self.assertEqual(self.notices(), ["Restarted · previous IP 192.0.2.15", "Disconnected"])
         for args, kwargs in self.ui.choose.call_args_list[1:4]:
             self.assertEqual(kwargs["selected"], "details")
@@ -442,11 +468,12 @@ class MenuTests(unittest.TestCase):
             ],
         )
         choices = dict(self.ui.choose.call_args_list[1].args[0])
-        self.assertIn("closes proxy sessions", choices["proxy-stop"])
+        self.assertIn("Active · 1081", choices["proxy-stop"])
+        self.assertIn("sessions may close", self.ui.confirm.call_args.args[-1])
         self.assertIn("proxy-start", dict(self.ui.choose.call_args_list[2].args[0]))
         self.assertEqual(self.notices(), ["Proxy stopped", "Proxy started"])
-        self.ui.confirm.assert_not_called()
-        self.ui.message.assert_not_called()
+        self.ui.confirm.assert_called_once()
+        self.ui.notice.assert_not_called()
 
     def test_unarmed_autostart_offers_both_choices_and_defaults_to_back(self):
         unarmed = {**demo_profile("vpn02"), "autostart_armed": False}
@@ -468,7 +495,7 @@ class MenuTests(unittest.TestCase):
         )
         self.assertEqual(kwargs["selected"], "back")
         self.assertEqual(self.notices(), ["Autostart disabled"])
-        self.ui.message.assert_not_called()
+        self.ui.notice.assert_not_called()
 
     def test_main_recover_and_delete_keep_explicit_confirmation(self):
         pending = {**demo_profile("vpn01"), "replacement_pending": True}
@@ -487,16 +514,15 @@ class MenuTests(unittest.TestCase):
 
         self.ui.confirm.return_value = True
         change.return_value = {"state": "inactive", "reasons": ["tunnel_inactive"]}
-        connection(self.ui, change, pending, None, "recover")
+        result = connection(self.ui, change, pending, None, "recover")
         change.assert_called_once_with("menu-data", "profile", "recover", "vpn01")
-        self.ui.message.assert_called_once()
-        self.assertEqual(self.ui.message.call_args.args[0], "vpn01 · Offline")
+        self.assertEqual(result, "Offline · tunnel inactive")
 
     def test_connection_warning_keeps_the_result_report(self):
         change = Mock(return_value={"state": "unknown", "reasons": ["dns_failed"]})
-        self.assertIsNone(connection(self.ui, change, demo_profile("vpn02"), None, "up"))
-        self.assertEqual(self.ui.message.call_args.args[0], "vpn02 · Unknown")
-        self.assertEqual(self.ui.message.call_args.args[-1], "dns failed")
+        self.assertEqual(
+            connection(self.ui, change, demo_profile("vpn02"), None, "up"), "Unknown · dns failed"
+        )
 
     def test_main_preview_displays_kill_switch_and_original_ip_warning(self):
         self.menu.report = {"profiles": [{"profile": "vpnmain", "proxy_port": None}]}
@@ -543,12 +569,9 @@ class MenuTests(unittest.TestCase):
     def test_disconnect_with_proxy_still_active_keeps_the_result_report(self):
         row = demo_profile("vpn01")
         change = Mock(return_value={**row, "state": "inactive", "desired_up": False})
-        with patch("vpn_manager.menu_profile.fields", side_effect=lambda values: values):
-            self.assertIsNone(connection(self.ui, change, row, None, "down"))
+        result = connection(self.ui, change, row, None, "down")
         change.assert_called_once_with("menu-data", "profile", "down", "vpn01")
-        heading, values, _ = self.ui.message.call_args.args
-        self.assertEqual(heading, "vpn01 · Offline")
-        self.assertEqual(values["Proxy state"], "Active")
+        self.assertEqual(result, "Offline · Proxy active")
 
     def test_reopen_reconciles_external_port_change_and_refresh_reads_all_state(self):
         changed = {
@@ -591,6 +614,29 @@ class MenuTests(unittest.TestCase):
         self.assertNotIn("delete", dict(profile_actions(online)))
         offline["replacement_pending"] = True
         self.assertEqual(profile_actions(offline), [("recover", "Recover profile")])
+
+    def test_profile_details_keep_measured_proxy_gate_and_schedule(self):
+        row = demo_profile("vpn01")
+        row.update(state="blocked", reasons=["proxy_unavailable"])
+        row["auto_resolve_duplicate_ip"].update(
+            enabled=True,
+            status="blocked",
+            reason="proxy_unavailable",
+            attempts=4,
+            duplicates=["vpn02"],
+        )
+        info = demo_profile("vpn01")
+        info["auto_resolve_duplicate_ip"].update(enabled=True, status="online")
+        info["scheduled_reconnect"]["interval_seconds"] = 1800
+        self.admin.side_effect = [(info, 0)]
+        config = self.menu._profile_info(row, None)
+        self.menu.profile_choice(row, config, None, "", None)
+        choices = dict(self.ui.choose.call_args.args[0])
+        self.assertIn("Blocked", choices["details"])
+        self.assertIn("On · Blocked", choices["duplicate-ip"])
+        self.assertIn("30m", choices["schedule"])
+        self.assertEqual(config["auto_resolve_duplicate_ip"]["attempts"], 4)
+        self.assertEqual(config["auto_resolve_duplicate_ip"]["duplicates"], ["vpn02"])
 
     def test_public_access_cancellation_has_no_write(self):
         request = Mock(
@@ -724,7 +770,7 @@ class MenuTests(unittest.TestCase):
                 self.assertIn("Configuration saved", self.notices())
                 self.assertEqual(self.menu.report["profiles"][1]["state"], "inactive")
                 self.ui.confirm.assert_not_called()
-                self.ui.message.assert_not_called()
+                self.ui.notice.assert_not_called()
 
 
 class MenuCompatibilityTests(unittest.TestCase):
@@ -823,6 +869,7 @@ class MenuCompatibilityTests(unittest.TestCase):
             result, code = admin._read_action(options.command, options, store)
         self.assertEqual(code, 0)
         self.assertTrue(result["health_config_id"])
+        self.assertIn("interval_seconds", result["scheduled_reconnect"])
         self.assertEqual(
             result["health"], {"profile": "vpn01", "health_config_id": result["health_config_id"]}
         )

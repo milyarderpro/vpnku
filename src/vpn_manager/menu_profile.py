@@ -8,7 +8,7 @@ from vpn_manager.errors import BusyError, InputError, VpnError
 from vpn_manager.menu_keys import add_key, select_key
 from vpn_manager.menu_terminal import Choice, Request, Terminal, one_line
 from vpn_manager.menu_views import fields, state, title
-from vpn_manager.output import Report, _dns, _reasons, duplicate_ip_fields, schedule_fields
+from vpn_manager.output import Report, _reasons
 from vpn_manager.services import duplicate_ip, schedule
 
 TRANSITIONAL = {"activating", "deactivating", "reloading", "maintenance"}
@@ -27,12 +27,6 @@ def profile_actions(row: Report) -> list[Choice]:
     )
     if not connected and row.get("desired_up"):
         actions.append(("down", "Pause reconnect · closes sessions"))
-    actions += [
-        ("location", "Change location"),
-        ("key", "Change private key"),
-        ("label", "Edit label"),
-        proxy_action(row),
-    ]
     if (
         not connected
         and not row.get("desired_up")
@@ -95,17 +89,12 @@ def connection(
     ):
         return "Disconnected"
 
-    values = {"Public IP": updated.get("public_ip"), "DNS": _dns(updated)}
-    if action == "restart" and previous_ip:
-        values = {"Previous IP": previous_ip, **values}
-    if updated.get("proxy"):
-        values["SOCKS5"] = updated["proxy"]
+    summary = [state(status).plain]
     if proxy_unit:
-        values["Proxy state"] = proxy_unit.capitalize()
-    if main:
-        values["Protection"] = updated["protection"].capitalize()
-    ui.message(f"{name} · {state(status).plain}", fields(values), _reasons(updated))
-    return None
+        summary.append(f"Proxy {proxy_unit}")
+    if reasons:
+        summary.append(_reasons(updated))
+    return " · ".join(summary)
 
 
 def autostart_options(config: Report) -> list[Choice]:
@@ -123,19 +112,21 @@ def autostart(
     name: str,
     role: str,
     config: Report,
-    setting: str | None = None,
 ) -> str | None:
-    if setting is None:
+    options = autostart_options(config)
+    if role == "profile" and len(options) == 1:
+        setting = options[0][0]
+    else:
         ui.draw(
             title(f"AUTOSTART · {name}"),
             "Applies to future boots. The current connection stays in place.",
         )
-        setting = ui.choose([*autostart_options(config), ("back", "Back")], selected="back")
+        setting = ui.choose([*options, ("back", "Back")], selected="back")
         if setting not in {"on", "off"}:
             return None
     change("menu-data", role, "autostart", name, setting)
     if role == "main":
-        return None
+        return f"Autostart {setting}"
     if setting == "on" and config["autostart_armed"]:
         return "Autostart enabled"
     if setting == "off" and not config["autostart"]:
@@ -149,86 +140,117 @@ def next_proxy_port(used_ports: set[int]) -> int | None:
     return next((port for port in range(1081, 65536) if port not in used_ports), None)
 
 
+def interval_label(seconds: int) -> str:
+    if not seconds:
+        return "Off"
+    return f"{seconds // 60}m" if seconds % 3600 else f"{seconds // 3600}h"
+
+
 def reconnect_schedule(
-    ui: Terminal, request: Request, change: Request, name: str, role: str
+    ui: Terminal, change: Request, name: str, role: str, config: Report
 ) -> str | None:
-    arguments = ("menu-data", role, "schedule", name)
-    report = request(*arguments, "status")
-    options = [("set", "Scheduled reconnect")]
-    duplicate = report.get("auto_resolve_duplicate_ip")
-    settings = schedule_fields(report)
-    if role == "profile" and duplicate is not None:
-        options.append(("duplicate-ip", "Auto Resolve Duplicate IP"))
-        settings.update(duplicate_ip_fields(report))
-    ui.draw(title(f"RECONNECT · {name}"), fields(settings))
-    action = ui.choose([*options, ("back", "Back")], selected="back")
-    if action == "duplicate-ip":
-        return _set_duplicate_ip(ui, change, name, report)
-    if action != "set":
-        return None
-    ui.draw(title("SCHEDULED RECONNECT"))
-    setting = ui.choose(
-        [("off", "Off"), *schedule.PRESETS, ("custom", "Custom interval"), ("back", "Back")],
-        selected="back",
-    )
-    if not setting or setting == "back":
-        return None
-    if setting == "custom":
-        ui.draw(title("CUSTOM INTERVAL"))
-        unit = ui.choose([("m", "Minutes"), ("h", "Hours"), ("back", "Back")], selected="back")
-        if not unit or unit == "back":
+    current = config["scheduled_reconnect"]["interval_seconds"]
+    choices = [("off", "Off"), *schedule.PRESETS, ("custom", "Custom interval"), ("back", "Back")]
+    selected = interval_label(current).lower()
+    if selected not in dict(choices):
+        selected = "custom"
+    custom = interval_label(current) if selected == "custom" else ""
+    while True:
+        ui.draw(title(f"SCHEDULE · {name} · {interval_label(current)}"), schedule.WARNING)
+        choice = ui.choose(choices, selected=selected)
+        if not choice or choice == "back":
             return None
-        value = ui.input("Positive whole number")
-        if value is None:
-            return None
-        if not value.strip():
-            raise InputError("Enter a positive whole number.")
-        setting = value.strip() + unit
-    seconds = schedule.parse(setting)
-    if seconds == report["scheduled_reconnect"]["interval_seconds"]:
-        return None
-    if seconds and not ui.confirm(
-        "SAVE SCHEDULE", "Save", fields({"Interval": schedule.describe(seconds)}), schedule.WARNING
+        selected = choice
+        while True:
+            setting = choice
+            if choice == "custom":
+                value = ui.input("Interval · 30m or 6h", value=custom)
+                if value is None:
+                    break
+                custom = setting = value.strip()
+            try:
+                seconds = schedule.parse(setting)
+            except InputError as error:
+                ui.notice(str(error))
+                continue
+            if seconds == current:
+                return None
+            if role == "main" and seconds:
+                approved = ui.confirm(
+                    "SAVE SCHEDULE",
+                    "Save",
+                    fields({"Interval": schedule.describe(seconds)}),
+                    schedule.WARNING,
+                )
+                if approved is None and choice == "custom":
+                    continue
+                if not approved:
+                    break
+            change("menu-data", role, "schedule", name, setting)
+            return "Schedule saved" if seconds else "Schedule disabled"
+
+
+def toggle_duplicate_ip(ui: Terminal, change: Request, name: str, config: Report) -> str | None:
+    args = ("menu-data", "profile", "auto-resolve-duplicate-ip", name)
+    if config["auto_resolve_duplicate_ip"]["enabled"]:
+        change(*args, "off")
+        return "Auto Resolve Off"
+    if not ui.confirm(
+        "AUTO RESOLVE DUPLICATE IP", "Turn On", fields({"Profile": name}), duplicate_ip.WARNING
     ):
         return None
-    change(*arguments, setting)
-    return "Schedule saved" if seconds else "Schedule disabled"
-
-
-def _set_duplicate_ip(ui: Terminal, change: Request, name: str, report: Report) -> str | None:
-    label = "Auto Resolve Duplicate IP"
-    ui.draw(title(label.upper()), fields(duplicate_ip_fields(report)))
-    setting = ui.choose([("on", "On"), ("off", "Off"), ("back", "Back")], selected="back")
-    if setting not in {"on", "off"}:
-        return None
-    enable = setting == "on"
-    if enable == report["auto_resolve_duplicate_ip"]["enabled"]:
-        return None
-    args = ("menu-data", "profile", "auto-resolve-duplicate-ip", name, setting)
-    if enable:
-        if not ui.confirm(
-            label.upper(), "Turn On", fields({"Profile": name}), duplicate_ip.WARNING
-        ):
-            return None
-        change(*args, "--apply")
-    else:
-        change(*args)
-    return f"{label} {setting.capitalize()}"
+    change(*args, "on", "--apply")
+    return "Auto Resolve On"
 
 
 def proxy_action(row: Report) -> Choice:
+    port = row.get("proxy_port")
+    if not port:
+        return "proxy", "Add SOCKS5 port"
     status = row.get("proxy_unit")
-    if row.get("proxy_port"):
-        if status == "active":
-            return "proxy-stop", "Stop proxy · closes proxy sessions"
-        if row.get("proxy_requested") and status not in TRANSITIONAL:
-            return "proxy-stop", "Stop proxy"
-        if status not in TRANSITIONAL and row["tunnel_link"] == "up" and row.get("route_protected"):
-            return "proxy-start", "Start proxy"
-    return "proxy", "Proxy settings"
+    value = f"{(status or 'unknown').capitalize()} · {port}"
+    if status not in TRANSITIONAL:
+        if status == "active" or row.get("proxy_requested"):
+            return "proxy-stop", f"Stop proxy    {value}"
+        if row["tunnel_link"] == "up" and row.get("route_protected"):
+            return "proxy-start", f"Start proxy   {value}"
+    return "proxy", f"Proxy         {value}"
+
+
+def settings_choices(row: Report, config: Report, main: Report | None) -> list[Choice]:
+    choices = []
+    if main or row["tunnel_unit"] not in TRANSITIONAL:
+        choices.extend(
+            [
+                ("location", f"Location      {config.get('label') or '—'}"),
+                ("key", f"Private key   {config.get('key_name') or '—'}"),
+            ]
+        )
+    seconds = config["scheduled_reconnect"]["interval_seconds"]
+    choices.append(("schedule", f"Schedule      {interval_label(seconds)}"))
+    if main:
+        choices.extend(
+            [
+                ("kill-switch", f"Kill Switch   {main.get('kill_switch', 'on').capitalize()}"),
+                ("access", f"Public Access {main['public_access'].capitalize()}"),
+            ]
+        )
+    else:
+        duplicate = config["auto_resolve_duplicate_ip"]
+        value = f"On · {duplicate['status'].capitalize()}" if duplicate["enabled"] else "Off"
+        choices.append(("duplicate-ip", f"Auto Resolve  {value}"))
+    value = "On" if config["autostart_armed"] else "Unarmed" if config["autostart"] else "Off"
+    choices.append(("autostart", f"Autostart     {value}"))
+    if not main and row["tunnel_unit"] not in TRANSITIONAL:
+        choices.extend([proxy_action(row), ("label", "Edit label")])
+    return choices
 
 
 def change_proxy(ui: Terminal, change: Request, name: str, action: str) -> str | None:
+    if action == "stop" and not ui.confirm(
+        "STOP PROXY", "Stop proxy", name, "Active proxy sessions may close."
+    ):
+        return None
     result = change("menu-data", "profile", "proxy", action, name)
     status = result.get("proxy_unit")
     expected = {"proxy_unavailable", "tunnel_inactive"} if action == "stop" else set()
@@ -237,34 +259,20 @@ def change_proxy(ui: Terminal, change: Request, name: str, action: str) -> str |
         return "Proxy started"
     if action == "stop" and status == "inactive" and reasons <= expected:
         return "Proxy stopped"
-    ui.message(
-        "SOCKS5",
-        result.get("proxy") or "",
-        (
-            result.get("auto_resolve_duplicate_ip", {}).get("status") or status or "Unknown"
-        ).capitalize(),
-        _reasons(result),
-    )
-    return None
+    observed = result.get("auto_resolve_duplicate_ip", {}).get("status") or status or "Unknown"
+    return f"Proxy · {observed.capitalize()} · {_reasons(result) or 'Check Status'}"
 
 
 def proxy_settings(ui: Terminal, change: Request, row: Report, used_ports: set[int]) -> str | None:
     name, port = row["profile"], row.get("proxy_port")
     status = row.get("proxy_unit")
-    options = [("add", "Add SOCKS5 port")] if port is None else []
-    ui.draw(
-        title(f"PROXY SETTINGS · {name}"),
-        f"Status  {status.capitalize() if status else 'No port'}",
-        row.get("proxy") or "",
-    )
-    if port and status not in TRANSITIONAL:
-        ui.console.print("Connect the profile to start its proxy.")
-    if ui.choose([*options, ("back", "Back")]) == "add":
-        default = str(next_proxy_port(used_ports) or "")
-        value = ui.input("SOCKS5 port", value=default, placeholder="1024–65535")
-        if value is not None:
-            change("menu-data", "profile", "proxy", "add", name, value.strip())
-            return "SOCKS5 port saved"
+    if port:
+        return "Proxy changing" if status in TRANSITIONAL else "Connect to start the proxy"
+    default = str(next_proxy_port(used_ports) or "")
+    value = ui.input("Add SOCKS5 port", value=default, placeholder="1024–65535")
+    if value is not None:
+        change("menu-data", "profile", "proxy", "add", name, value.strip())
+        return "SOCKS5 port saved"
     return None
 
 
@@ -273,8 +281,8 @@ def choose_key(
     request: Request,
     current: str | None,
     online: set[str],
+    selected: str = "",
 ) -> Report | None:
-    selected = ""
     while True:
         action, key = select_key(
             ui, request, online, heading="SELECT PRIVATE KEY", current=current, selected=selected
@@ -321,7 +329,10 @@ class ConfigFilePicker:
                 note = "Cannot open this folder. Enter another path."
             ui.draw(title("SELECT CONFIGURATION"), Text(one_line(str(directory))), note)
             option = ui.choose(
-                [*choices, ("back", "Back")], selected=self.selected, search=len(choices) > 10
+                [*choices, ("back", "Back")],
+                selected=self.selected,
+                search=len(choices) > 10,
+                search_id=str(directory),
             )
             if option in {None, "back"}:
                 if not self.parents:
@@ -345,7 +356,7 @@ class ConfigFilePicker:
                 try:
                     path = directory / Path(value).expanduser()
                 except RuntimeError:
-                    ui.message("Cannot find that home directory")
+                    ui.notice("Cannot find that home directory")
                     continue
             else:
                 path = Path(option)
@@ -356,7 +367,7 @@ class ConfigFilePicker:
             elif path.suffix == ".conf":
                 return path
             else:
-                ui.message("Select a .conf file or a folder")
+                ui.notice("Select a .conf file or a folder")
 
 
 def replacement(
@@ -370,22 +381,50 @@ def replacement(
 ) -> str | None:
     name = row["profile"]
     current = config.get("key_name")
-    key = None
     if kind == "key":
-        key = choose_key(ui, request, current, online)
-        if not key or key["name"] == current:
-            return None
-        arguments = ["change-key", name, key["name"]]
-    else:
-        path = ConfigFilePicker().choose(ui)
-        if path is None:
-            return None
-        label = ui.input("New location label", value=one_line(path.stem)[:80])
-        if label is None:
-            return None
-        arguments = ["change-location", name, str(path), f"--label={label}"]
-    report = request(*arguments, "--dry-run")
-    if report.get("requires_key_choice"):
+        selected = ""
+        while key := choose_key(ui, request, current, online, selected):
+            if key["name"] == current:
+                return None
+            selected = key["public_key"]
+            args = ["change-key", name, key["name"]]
+            preview = request(*args, "--dry-run")
+            result = _apply_preview(ui, change, row, args, preview, key)
+            if result is not None:
+                return result or None
+        return None
+
+    picker = ConfigFilePicker()
+    labels: dict[Path, str] = {}
+    while path := picker.choose(ui):
+        while True:
+            label = ui.input("New location label", value=labels.get(path, one_line(path.stem)[:80]))
+            if label is None:
+                break
+            labels[path] = label
+            args = ["change-location", name, str(path), f"--label={label}"]
+            preview = request(*args, "--dry-run")
+            if preview.get("requires_key_choice"):
+                result = _location_key(ui, request, change, row, args, current, online)
+            else:
+                result = _apply_preview(ui, change, row, args, preview, None)
+            if result is not None:
+                return result or None
+    return None
+
+
+def _location_key(
+    ui: Terminal,
+    request: Request,
+    change: Request,
+    row: Report,
+    args: list[str],
+    current: str | None,
+    online: set[str],
+) -> str | None:
+    selected = ""
+    focus = ""
+    while True:
         ui.draw(title("SELECT PRIVATE KEY"), "This file contains a different key.")
         choice = ui.choose(
             [
@@ -393,20 +432,49 @@ def replacement(
                 ("file", "Use file key"),
                 ("saved", "Choose saved key"),
                 ("back", "Back"),
-            ]
+            ],
+            selected=selected,
         )
-        if choice == "saved":
-            _, key = select_key(
-                ui, request, online, heading="SELECT PRIVATE KEY", current=current, allow_add=False
-            )
-            if not key:
-                return None
-            arguments.append(f"--key={key['name']}")
-        elif choice in {"current", "file"}:
-            arguments.append("--keep-key" if choice == "current" else "--use-file-key")
-        else:
+        if not choice or choice == "back":
             return None
-        report = request(*arguments, "--dry-run")
+        selected = choice
+        while True:
+            key = None
+            if choice == "saved":
+                _, key = select_key(
+                    ui,
+                    request,
+                    online,
+                    heading="SELECT PRIVATE KEY",
+                    current=current,
+                    allow_add=False,
+                    selected=focus,
+                )
+                if not key:
+                    break
+                focus = key["public_key"]
+                flag = f"--key={key['name']}"
+            else:
+                flag = "--keep-key" if choice == "current" else "--use-file-key"
+            preview = request(*args, flag, "--dry-run")
+            result = _apply_preview(ui, change, row, [*args, flag], preview, key)
+            if result is not None:
+                return result
+            if choice != "saved":
+                break
+
+
+def _apply_preview(
+    ui: Terminal,
+    change: Request,
+    row: Report,
+    arguments: list[str],
+    report: Report,
+    key: Report | None,
+) -> str | None:
+    """Esc returns to the preceding field. Explicit Cancel exits the form."""
+    name = row["profile"]
+    kind = "location" if arguments[0] == "change-location" else "key"
     if key and report["after"]["client_public_key"] != key["public_key"]:
         raise BusyError("The private key selection changed. Open the key list again.")
     if not report.get("changed"):
@@ -429,16 +497,14 @@ def replacement(
         )
     else:
         ui.draw(title(heading), fields(values), "The profile will stay offline.")
-        approved = (
-            ui.choose([("cancel", "Cancel"), ("apply", "Apply")], hint="Esc Cancel") == "apply"
-        )
+        choice = ui.choose([("cancel", "Cancel"), ("apply", "Apply")])
+        approved = None if choice is None else choice == "apply"
     if not approved:
-        return None
+        return None if approved is None else ""
     confirmation = report["confirmation"]
     updated = change(*arguments, "--apply", f"--confirm={confirmation}")
     if updated.get("reconnect"):
-        ui.message("Configuration saved", "Profile reconnected and verified.")
-        return None
+        return "Configuration saved · reconnected and verified"
     return "Configuration saved"
 
 
@@ -458,3 +524,4 @@ def delete_profile(ui: Terminal, change: Request, row: Report) -> None:
         "This permanently removes the profile. Saved keys are kept.",
     ):
         change("menu-data", "profile", "delete", row["profile"])
+        ui.notice(f"{row['profile']} deleted")

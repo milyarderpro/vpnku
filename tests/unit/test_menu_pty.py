@@ -22,13 +22,13 @@ ANSI = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|[=>78])")
 
 
 class GumSession:
-    def __init__(self, program: str) -> None:
+    def __init__(self, program: str, *, width: int = 90, height: int = 30) -> None:
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             try:
-                dimensions = struct.pack("HHHH", 30, 90, 0, 0)
+                dimensions = struct.pack("HHHH", height, width, 0, 0)
                 fcntl.ioctl(0, termios.TIOCSWINSZ, dimensions)
-                env = dict(os.environ, TERM="xterm-256color", COLUMNS="90", LINES="30")
+                env = dict(os.environ, TERM="xterm-256color", COLUMNS=str(width), LINES=str(height))
                 os.execve(sys.executable, [sys.executable, "-B", "-c", program], env)
             finally:
                 os._exit(1)
@@ -103,42 +103,71 @@ print("DONE")
 
 @unittest.skipUnless(shutil.which("gum"), "Gum 0.17+ is required for real terminal tests")
 class GumTerminalTests(unittest.TestCase):
-    def test_duplicate_resolution_warns_before_enabling_in_reconnect(self):
-        with GumSession("""
-from vpn_manager.menu_profile import reconnect_schedule
+    def test_narrow_profile_connect_schedule_and_auto_resolve(self):
+        with GumSession(
+            f"""
+import sys
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_menu import demo_profile, demo_report
+from vpn_manager.menu import Menu
 from vpn_manager.menu_terminal import Terminal
 
-calls = []
-def request(*args):
-    assert args == ("menu-data", "profile", "schedule", "vpn01", "status")
-    return {
-        "reconnect": "monitoring", "reconnect_next_retry": None,
-        "scheduled_reconnect": {"interval_seconds": 0, "status": "off", "next_at": None,
-                                "before_ip": None, "after_ip": None},
-        "auto_resolve_duplicate_ip": {"enabled": False, "status": "off", "attempts": 0,
-                                      "max_attempts": 3, "pending": False, "duplicates": []},
-    }
-
+config = demo_profile("vpn02")
+report = demo_report()
+writes = []
+def admin(args, data):
+    action = args[2]
+    if action == "info":
+        return dict(config), 0
+    if action == "inspect":
+        return dict(config, health=dict(config)), 0
+    writes.append(args[2:])
+    if action == "up":
+        config.update(state="healthy", checked_at="later", tunnel_unit="active", tunnel_link="up",
+                      desired_up=True, is_connected=True, public_ip="192.0.2.12",dns_check="passed")
+    elif action == "schedule":
+        config["scheduled_reconnect"].update(interval_seconds=21600,status="scheduled")
+    elif action == "auto-resolve-duplicate-ip":
+        config["auto_resolve_duplicate_ip"].update(enabled=True,status="checking")
+    return dict(config), 0
 ui = Terminal.open(no_color=True)
 with ui.screen():
-    result = reconnect_schedule(ui, request, lambda *args: calls.append(args), "vpn01", "profile")
-assert result == "Auto Resolve Duplicate IP On"
-assert calls == [("menu-data", "profile", "auto-resolve-duplicate-ip", "vpn01", "on", "--apply")]
+    menu = Menu(ui, None, admin, None)
+    menu.report = report
+    menu.open_profile("vpn02")
+assert writes == [["up","vpn02"],["schedule","vpn02","6h"],
+                  ["auto-resolve-duplicate-ip","vpn02","on","--apply"]], writes
 print("DONE")
-""") as session:
-            session.expect("› Back".encode())
-            session.send(b"\x1b[A")
-            session.expect("› Auto Resolve Duplicate IP".encode())
+""",
+            width=36,
+            height=12,
+        ) as session:
+            session.expect("› Status".encode())
+            session.send(b"\x1b[B")
+            session.expect("› Connect".encode())
             session.send(b"\r")
-            session.expect("› Back".encode())
-            session.send(b"\x1b[A" * 2)
-            session.expect("› On".encode())
+            session.expect(b"Connected")
+            session.expect("› Status".encode())
+            session.send(b"\x1b[B" * 5)
+            session.expect("› Schedule".encode())
             session.send(b"\r")
-            session.expect(b"may be interrupted")
+            session.expect(b"can interrupt")
+            session.expect("› Off".encode())
+            session.send(b"\x1b[B" * 4)
+            session.expect("› 6 hours".encode())
+            session.send(b"\r")
+            session.expect(b"Schedule saved")
+            session.expect("› Schedule      6h".encode())
+            session.send(b"\x1b[B")
+            session.expect("› Auto Resolve  Off".encode())
+            session.send(b"\r")
+            session.expect(b"be interrupted")
             session.expect("› Cancel".encode())
             session.send(b"\x1b[B")
             session.expect("› Turn On".encode())
             session.send(b"\r")
+            session.expect("› Auto Resolve  On · Checking".encode())
+            session.send(b"\x1b")
             session.expect(b"DONE")
 
     def test_schedule_custom_interval_warns_and_saves_once(self):
@@ -155,26 +184,18 @@ def request(*args):
 
 ui = Terminal.open(no_color=True)
 with ui.screen():
-    result = reconnect_schedule(ui, request, lambda *args: calls.append(args), "vpnmain", "main")
+    result = reconnect_schedule(ui, lambda *args: calls.append(args), "vpnmain", "main", request("menu-data","main","schedule","vpnmain","status"))
 assert result == "Schedule saved"
 assert calls == [("menu-data", "main", "schedule", "vpnmain", "7m")]
 print("DONE")
 """) as session:
-            session.expect("› Back".encode())
-            session.send(b"\x1b[A")
-            session.expect("› Scheduled reconnect".encode())
-            session.send(b"\r")
-            session.expect("› Back".encode())
-            session.send(b"\x1b[A")
+            session.expect("› Off".encode())
+            session.send(b"\x1b[B" * 7)
             session.expect("› Custom interval".encode())
             session.send(b"\r")
-            session.expect("› Back".encode())
-            session.send(b"\x1b[A" * 2)
-            session.expect("› Minutes".encode())
-            session.send(b"\r")
             session.expect(b"> ")
-            session.send(b"7")
-            session.expect(b"> 7")
+            session.send(b"7m")
+            session.expect(b"> 7m")
             session.send(b"\r")
             session.expect(b"can interrupt active sessions")
             session.expect("› Cancel".encode())
@@ -212,12 +233,12 @@ print("DONE")
             session.send(b"\x1b[B")
             session.expect("› vpn01".encode())
             session.send(b"\r")
-            session.expect("› View details".encode())
+            session.expect("› Status".encode())
             session.send(b"\x1b")
             session.expect("› vpn01".encode())
             session.send(b"\r")
-            session.expect("› View details".encode())
-            session.send(b"\x1b[B" * 10)
+            session.expect("› Status".encode())
+            session.send(b"\x1b[B" * 11)
             session.expect("› Back".encode())
             session.send(b"\r")
             session.expect("› vpn01".encode())
@@ -258,20 +279,20 @@ print("DONE")
             session.send(b"\x1b[B")
             session.expect("› vpn01".encode())
             session.send(b"\r")
-            session.expect("› View details".encode())
+            session.expect("› Status".encode())
             session.send(b"\x1b[B")
             session.expect("› Disconnect · closes sessions".encode())
             session.send(b"\r")
             session.expect("vpn01 · US LTM  ·  Offline".encode())
             session.expect(b"Disconnected")
-            session.expect("› View details".encode())
+            session.expect("› Status".encode())
             session.send(b"\r\r\r")
             session.expect(b"DETAILS")
             session.expect("› Next page".encode())
             session.send(b"\r")
             session.expect("› Previous page".encode())
             session.send(b"\x1b")
-            session.expect("› View details".encode())
+            session.expect("› Status".encode())
             session.send(b"\x1b")
             session.expect("› vpn01".encode())
             session.send(b"\x1b")
@@ -308,13 +329,13 @@ print("DONE")
             session.expect("› vpn01".encode())
             session.send(b"\r")
             session.expect(b"Configuration recovery pending.")
-            session.expect("› View details".encode())
+            session.expect("› Status".encode())
             session.send(b"\x1b[B")
             session.expect("› Recover profile".encode())
             session.send(b"\r")
             session.expect("› Cancel".encode())
             session.send(b"\r")
-            session.expect("› View details".encode())
+            session.expect("› Status".encode())
             session.send(b"\x1b")
             session.expect("› vpn01".encode())
             session.send(b"\x1b")
@@ -361,7 +382,8 @@ with TemporaryDirectory() as root:
 
     ui = Terminal.open(no_color=True)
     with patch("vpn_manager.menu_profile.Path.home", return_value=Path(root)), ui.screen():
-        import_profile(ui, request, change, read, set())
+        assert import_profile(ui, request, change, read, set()) == "vpn01"
+        ui.draw("DASHBOARD")
 assert reads == [str(file), str(file)]
 assert writes == [
     ("menu-data", "import-save", "simulated-public-id", "demo",
@@ -390,14 +412,63 @@ print("DONE")
             session.send(b"\r")
             session.expect(b"REVIEW & SAVE")
             session.expect("› Cancel".encode())
-            session.send(b"\x1b[B" * 2)
+            session.send(b"\x1b[B" * 4)
             session.expect("› Save".encode())
             session.send(b"\r")
             session.expect(b"Profile saved")
-            session.expect("› Back".encode())
-            session.send(b"\r")
             session.expect(b"DONE")
             self.assertNotIn(b"PROFILE SETTINGS", session.transcript)
+
+    def test_save_and_connect_failure_returns_to_new_dashboard_row(self):
+        with GumSession(f"""
+import sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from test_profiles import wireguard_fixture
+from test_menu import demo_report, demo_profile
+from vpn_manager.menu import Menu
+from vpn_manager.menu_terminal import Terminal
+
+report = demo_report()
+saved = dict(demo_profile("vpn02"), profile="vpn03",label="demo",proxy_port=1082)
+writes = []
+def route(options,args):
+    if args == ["list","--json"]:
+        return report, 0
+    assert args == ["status"]
+    return report, 0
+
+def admin(args,data):
+    if args[1] == "import-preview":
+        return dict(saved, client_public_key="demo-id"), 0
+    writes.append(args[1])
+    if args[1] == "import-save":
+        report["profiles"].append(saved)
+        return saved, 0
+    assert args == ["menu-data","profile","up","vpn03"]
+    return {{"message":"Key in use by vpn01."}}, 4
+
+ui = Terminal.open(no_color=True)
+with ui.screen(), patch("vpn_manager.menu_import.ConfigFilePicker") as picker:
+    picker.return_value.choose.return_value = Path("demo.conf")
+    Menu(ui,route,admin,lambda path:wireguard_fixture()).run()
+assert writes == ["import-save","profile"]
+print("DONE")
+""") as session:
+            session.expect("› vpnmain".encode())
+            session.send(b"\x1b[B" * 3)
+            session.expect("› Import profile".encode())
+            session.send(b"\r")
+            session.expect("› Cancel".encode())
+            session.send(b"\x1b[B" * 5)
+            session.expect("› Save & Connect".encode())
+            session.send(b"\r")
+            session.expect("Profile saved · connection failed".encode())
+            session.expect(b"Key in use by vpn01")
+            session.expect("› vpn03".encode())
+            session.send(b"\x1b")
+            session.expect(b"DONE")
 
     def test_import_cancel_with_new_key_in_pty_leaves_no_profile_or_key(self):
         private_input = b64encode(bytes([1]) * 32)
@@ -476,6 +547,9 @@ ui = Terminal.open(no_color=True)
 with ui.screen():
     choices = [(str(index), f"demo-file-{index}.conf") for index in range(15)]
     picked = ui.choose(choices, search=True, selected="0")
+    assert picked == "14"
+    ui.draw("RETURN")
+    picked = ui.choose(choices, search=True, selected=picked)
 print("PICKED", picked)
 """) as session:
             session.expect("› demo-file-0.conf".encode())
@@ -483,21 +557,18 @@ print("PICKED", picked)
             session.expect("› Search…".encode())
             session.send(b"\r")
             session.expect(b"> Search")
-            session.expect("• demo-file-0.conf".encode())
-            session.send(b"\x1b[B")
-            session.expect("• demo-file-1.conf".encode())
-            session.send(b"\x1b")
-            # Keep the two Escape presses from being parsed as one terminal sequence.
-            time.sleep(0.1)
             session.send(b"\x1b")
             session.expect("› demo-file-0.conf".encode())
             session.send(b"\x1b[A")
             session.expect("› Search…".encode())
             session.send(b"\r")
             session.expect(b"> Search")
-            session.expect("• demo-file-0.conf".encode())
-            session.send(b"demo-file-14.conf")
-            session.expect("• demo-file-14.conf".encode())
+            session.send(b"14.conf\r")
+            session.expect("› demo-file-14.conf".encode())
+            session.send(b"\r")
+            session.expect(b"RETURN")
+            session.expect("Search… 14.conf".encode())
+            session.expect("› demo-file-14.conf".encode())
             session.send(b"\r")
             session.expect(b"PICKED 14")
 
@@ -519,9 +590,7 @@ print("DONE")
             session.expect("› Proxy list".encode())
             session.send(b"\r")
             session.expect(b"127.0.0.1:1084")
-            session.expect("› Back".encode())
-            session.send(b"\r")
-            session.expect(b"Check VPN health")
+            session.expect("› Proxy list".encode())
             session.send(b"\x1b")
             session.expect(b"DONE")
 
@@ -579,6 +648,7 @@ def request(action, transaction_id):
 
 decide(ui, request, {{"transaction_id": identity, "deadline_ns": time.monotonic_ns() + 20_000_000_000}},
        subject="Direct rules", instructions="Check the affected connection before saving.")
+ui.draw("EXCLUDE")
 print("DECIDED")
 """) as session,
             ):
@@ -587,7 +657,5 @@ print("DECIDED")
                 session.expect(
                     b"Direct rules saved" if expected == "confirm" else b"Direct rules restored"
                 )
-                session.expect(b"\xe2\x80\xba Back")
-                session.send(b"\r")
                 session.expect(b"DECIDED")
                 self.assertIn(b"Save window:", session.transcript)
