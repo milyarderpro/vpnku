@@ -17,6 +17,10 @@ from vpn_manager import config
 from vpn_manager.linux import desktop_apps, direct, namespace
 
 FORWARD_JOURNAL = config.STATE_DIR / "direct-forward.json"
+LOCK_BUSY = {
+    "schema_version": 1,
+    "message": "Ada pemeriksaan atau perubahan VPN yang berjalan. Coba lagi.",
+}
 ADMIN_READY = Path("/run/vpn-lab-chrome-ready")
 ADMIN_CHECKED = Path("/run/vpn-lab-chrome-checked")
 
@@ -59,7 +63,19 @@ class ChromeLab:
         )
 
     def vpn(self, *args: str, refusal: str | None = None) -> dict:
-        result = self.command("vpn", *args, "--json", check=False)
+        # Only the initial lock refusal for these commands is safe to repeat.
+        deadline = time.monotonic() + 10
+        while True:
+            result = self.command("vpn", *args, "--json", check=False)
+            if (
+                args[0] not in {"exclude", "run"}
+                or result.returncode != 4
+                or json.loads(result.stdout) != LOCK_BUSY
+                or time.monotonic() >= deadline
+            ):
+                break
+            print("Waiting for the guest change lock before", args[0], args[1], flush=True)
+            time.sleep(0.4)
         if refusal is None:
             assert result.returncode == 0, (args, result.stdout, result.stderr)
         else:
@@ -554,14 +570,25 @@ def main() -> None:
     assert digest == lab.profile_digest()
     print("PASS one-time launch, normal exit and untouched ordinary profile", flush=True)
 
-    rule = lab.vpn("exclude", "add", "app", "chrome")["exclusions"][-1]
+    with config.change_lock(wait_seconds=10):
+        refused = lab.command("vpn", "exclude", "add", "app", "chrome", "--json", check=False)
+        assert refused.returncode == 4 and json.loads(refused.stdout) == LOCK_BUSY
+    assert lab.vpn("exclude", "list")["exclusions"] == before
+    rules = lab.vpn("exclude", "add", "app", "chrome")["exclusions"]
+    assert rules[:-1] == before and rules[-1]["target"] == "chrome"
+    print("PASS Busy before mutation left rules unchanged, then added Chrome once", flush=True)
+    rule = rules[-1]
     identifier = str(rule["id"])
     lab.vpn("exclude", "launch", identifier)
     name, direct_window = verify_direct(lab)
     with lab.ordinary() as ordinary:
         lab.visit(ordinary, "parallel", "VPN lab primary 8.8.4.4")
         lab.verify_proxies()
-        lab.vpn("down", "primary")
+        # F12: freeze automatic repair to observe a real outage, not a manual Disconnect.
+        subprocess.run(
+            ["systemctl", "stop", "vpn-manager-auto@primary.timer"], check=True, timeout=15
+        )
+        subprocess.run(["ip", "link", "delete", "vpmmain0"], check=True, timeout=5)
         try:
             result = lab.command(
                 "curl",

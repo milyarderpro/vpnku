@@ -39,7 +39,7 @@ IP  —   DNS  —
 Contoh beranda dengan data simulasi. Nomor versi mengikuti program terpasang.
 
 ```text
-VPN MANAGER v1.3.0   ·   Full check 17:41
+VPN MANAGER v1.3.1   ·   Full check 17:41
 Main VPN  Online        Protection  Active
 Main IP   203.0.113.21  DNS         OK
 Profiles  2/3 online    SOCKS5      1 active

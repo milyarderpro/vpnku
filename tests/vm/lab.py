@@ -345,6 +345,62 @@ def main_controls(vm: pexpect.spawn, tap: socket.socket) -> None:
     print("PASS systemd retry returns to WireGuard and preserves isolated SOCKS5", flush=True)
 
 
+def check_chrome(tap: socket.socket, proxy_check: str) -> None:
+    print(ssh(f"{SCRIPT} direct-chrome-blocked"), flush=True)
+    no_leak(tap, "external firewall blocks Direct without physical DNS or HTTPS")
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        chrome = executor.submit(ssh, f"{SCRIPT} direct-chrome-allowed", timeout=190)
+        try:
+            wait_for("test -e /run/vpn-lab-chrome-ready", seconds=100)
+        except RuntimeError:
+            if chrome.done():
+                chrome.result()
+            raise
+        mesh_check(existing=True)
+        fresh_login("chromelive")
+        ssh("sudo touch /run/vpn-lab-chrome-checked")
+        print(chrome.result(), flush=True)
+    observed = packets(tap, chrome_dns=True)
+    assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
+    print("PASS real Chrome Direct DNS on the physical TAP", flush=True)
+    if SCENARIO != "direct-docker":
+        print(ssh(f"{SCRIPT} direct-installed-apps", timeout=280), flush=True)
+        observed = packets(tap, chrome_dns=True)
+        assert 0 in observed and len(observed) > 1, "Missing installed-app physical DNS or HTTPS"
+        print("PASS installed app DNS and HTTPS on the physical TAP", flush=True)
+    ssh(f"{SCRIPT} direct-chrome-finish")
+    for port, address in ((1080, "8.8.8.8"), (1081, "1.1.1.1")):
+        ssh(proxy_check.format(port, address))
+    mesh_check(existing=True)
+    fresh_login("chrome")
+
+
+def check_docker_disconnect(tap: socket.socket) -> None:
+    ssh(f"{SCRIPT} late-bridge-start")
+    no_leak(tap, "new Docker bridge uses tunnel NAT but loses the return path")
+    # Keep the outage in place across Docker restart. A manual down opts out of this guard.
+    ssh("sudo systemctl stop vpn-manager-auto@primary.timer && sudo ip link delete vpmmain0")
+    ssh(f"{SCRIPT} late-bridge-loss")
+    ssh(f"{SCRIPT} blocked")
+    mesh_check(existing=True)
+    no_leak(tap, "Kill Switch On blocks host, old flows and both bridges across Docker restart")
+    ssh("vpn up primary && vpn ready primary")
+    no_leak(tap, "primary restored before manual Disconnect")
+    report = json.loads(ssh("vpn down primary --json"))["main_vpn"]
+    assert report["protection"] == "default" and not report["desired_up"], report
+    assert report["kill_switch"] == "on" and not report["link_up"], report
+    ssh(f"{SCRIPT} controls-default 51305")
+    ssh(f"{SCRIPT} late-bridge-down")
+    mesh_check(existing=True)
+    time.sleep(26)
+    ssh("! ip link show vpmmain0")
+    assert {0, 68, 92, 100} <= packets(tap), "Missing DNS, host or Docker default path"
+    print(
+        "PASS F12 manual Disconnect uses default network for host and both Docker bridges",
+        flush=True,
+    )
+
+
 def scenarios(
     vm: pexpect.spawn,
     tap: socket.socket,
@@ -403,6 +459,11 @@ def scenarios(
     ssh(f"{SCRIPT} firewall-check")
     ssh(f"{SCRIPT} tunnel")
     no_leak(tap, "firewall check, WireGuard DNS and old/new Docker flows across two restarts")
+    if SCENARIO == "direct-docker" and not REAL:
+        # Wait out Docker's stock service start limit after the tunnel checks.
+        time.sleep(65)
+        check_docker_disconnect(tap)
+        return
     ssh("vpn autostart primary on && vpn autostart lab-a on")
     ssh("vpn up lab-a && vpn up lab-b")
     proxy_check = (
@@ -410,6 +471,9 @@ def scenarios(
     )
     ssh(proxy_check.format(1080, "8.8.8.8"))
     ssh(proxy_check.format(1081, "1.1.1.1"))
+    if SCENARIO == "direct-docker":
+        check_chrome(tap, proxy_check)
+        return
     ssh("sudo ip -n vpm-lab-a link delete vpm-lab-a")
     ssh(proxy_check.format(1081, "1.1.1.1"))
     wait_for(proxy_check.format(1080, "8.8.8.8") + " >/dev/null 2>/dev/null")
@@ -439,32 +503,7 @@ def scenarios(
     ssh("vpn exclude remove " + str(added["exclusions"][-1]["id"]))
     no_leak(tap, "SSH across overlapping Direct subnet")
     if REAL:
-        print(ssh(f"{SCRIPT} direct-chrome-blocked"), flush=True)
-        no_leak(tap, "external firewall blocks Direct without physical DNS or HTTPS")
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            chrome = executor.submit(ssh, f"{SCRIPT} direct-chrome-allowed", timeout=155)
-            try:
-                wait_for("test -e /run/vpn-lab-chrome-ready")
-            except RuntimeError:
-                if chrome.done():
-                    chrome.result()
-                raise
-            mesh_check(existing=True)
-            fresh_login("chromelive")
-            ssh("sudo touch /run/vpn-lab-chrome-checked")
-            print(chrome.result(), flush=True)
-        observed = packets(tap, chrome_dns=True)
-        assert 0 in observed and len(observed) > 1, "Missing physical DNS or HTTPS traffic"
-        print("PASS real Chrome Direct DNS on the physical TAP", flush=True)
-        print(ssh(f"{SCRIPT} direct-installed-apps", timeout=280), flush=True)
-        observed = packets(tap, chrome_dns=True)
-        assert 0 in observed and len(observed) > 1, "Missing installed-app physical DNS or HTTPS"
-        print("PASS installed app DNS and HTTPS on the physical TAP", flush=True)
-        ssh(f"{SCRIPT} direct-chrome-finish")
-        for port, address in ((1080, "8.8.8.8"), (1081, "1.1.1.1")):
-            ssh(proxy_check.format(port, address))
-        mesh_check(existing=True)
-        fresh_login("chrome")
+        check_chrome(tap, proxy_check)
     else:
         print(ssh(f"{SCRIPT} direct"), flush=True)
         observed = packets(tap)
@@ -473,18 +512,7 @@ def scenarios(
             "PASS native Direct window and cleanup in XRDP XFCE, with separate DNS and HTTPS",
             flush=True,
         )
-    ssh(f"{SCRIPT} late-bridge-start")
-    no_leak(tap, "new Docker bridge uses tunnel NAT but loses the return path")
-    ssh("vpn down primary")
-    ssh(f"{SCRIPT} late-bridge-down")
-    ssh(f"{SCRIPT} blocked")
-    mesh_check(existing=True)
-    # More than one timer interval after a deliberate down.
-    time.sleep(26)
-    ssh("! ip link show vpmmain0")
-    no_leak(
-        tap, "disconnected host and Docker, including the late bridge, before and after restart"
-    )
+    check_docker_disconnect(tap)
     ssh(f"{SCRIPT} arm-boot")
     endpoint = fixtures.TRANSPORT_IPS[2] + "/32"
     fixtures.ip("addr", "del", endpoint, "dev", "tap0")

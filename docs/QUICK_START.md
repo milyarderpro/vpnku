@@ -17,11 +17,13 @@ bash scripts/install.sh
 vpn doctor
 ```
 
+**Sebelum memperbarui dari v1.3.0**, catat profil yang boleh berbagi IP. Setelah pembaruan, pilih Off lagi pada profil tersebut. Baca [dampak Auto Resolve pada sesi aktif](#auto-resolve-duplicate-ip).
+
 Installer menyalin program dan unit layanan, lalu mendaftarkan akun pemilik. Gunakan `vpn update` untuk mengambil rilis stabil. Untuk memperbarui dari folder proyek, jalankan lagi `bash scripts/install.sh`. Konfigurasi dan port tersimpan tetap dipakai. Layanan yang sedang berjalan memuat worker baru pada penyambungan berikutnya. Lihat [verifikasi setelah pembaruan](TESTING.md#verifikasi-setelah-pembaruan-di-pc-uji) jika ingin menguji perubahan pada profil aktif. `vpn doctor` memberi tahu paket yang masih kurang dan menampilkan ringkasan jaringan. Kalau ringkasan firewall belum terbaca dan kamu perlu melihatnya, jalankan `sudo vpn doctor`.
 
 Mulai v1.2.1, installer menunggu hingga 30 detik jika VPN sedang sibuk. Jika waktu habis, tunggu proses selesai lalu ulangi pembaruan tanpa menghapus lock atau menghentikan VPN. [Catatan rilis](RELEASE_NOTES_V1.2.1.md)
 
-Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.3.0](RELEASE_NOTES_V1.3.0.md)
+Jika source yang terpasang lebih baru dari rilis stabil, tunggu rilis yang sesuai sebelum menjalankan `vpn update`. Cek versi dengan `vpn --version`. [Catatan v1.3.1](RELEASE_NOTES_V1.3.1.md)
 
 ### Membaca tampilan terminal
 
