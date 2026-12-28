@@ -465,3 +465,84 @@ Regresi review PR #21 mengubah endpoint dan kunci dari sesi lain dengan port tet
 - Paket dari `2e5832a9a598037472561373d04001a1aef3486b` memuat 67 berkas sesuai manifest dan lulus pemeriksaan CRC serta pemindaian rahasia. SHA-256 `aa6206793e388679cbda83c59bc0acd98167aeb29d3483da083488510d3494df` cocok di kedua job dan pada salinan workspace. [Artefak ZIP dan checksum](https://github.com/milyarderpro/vpnku/actions/runs/51956719277/artifacts/17915855538)
 - Pemasangan baru dan `vpn update` dari paket resmi v1.1.1 lulus pada runner Ubuntu 24.04 terpisah dengan namespace jaringan dan mount privat serta systemd sungguhan. Kedua job menguji CLI/JSON, versi menu Gum, unit systemd, manifest instalasi dan Scheduled Reconnect Off. Upgrade mempertahankan profil, key, port SOCKS5, VPN utama, Autostart, Exclude dan Restricted Public Access. Snapshot jaringan dan unit aktif tetap sama selama pemasangan. [Instalasi baru](https://github.com/milyarderpro/vpnku/actions/runs/51956719277/job/160640665316) · [Upgrade](https://github.com/milyarderpro/vpnku/actions/runs/51956719277/job/160640665298)
 - Lokal lulus 331 tes termasuk 12 Gum/PTY, validasi sintaks Bash dan JavaScript, serta metadata wheel v1.2.0. Ruff dan pemeriksaan diff lulus. Runtime antara kandidat jaringan Tahap 9 dan kandidat paket hanya berubah pada konstanta versi, sehingga bukti [kernel dan VM Tahap 9](#tahap-9c--scheduled-reconnect) dipakai kembali. Dua workflow yang otomatis terpicu dihentikan sebelum skenario kernel atau boot berjalan. [Ruff kandidat](https://github.com/milyarderpro/vpnku/actions/runs/51956719253)
+
+## Issue #46 · Lock monitor dan pembacaan status
+
+Lab lokal memakai berkas sementara, flock asli, jam retry terkontrol, empat worker
+dan profil tambahan sintetis. Jalankan `PYTHONPATH=src:tests/unit python tests/benchmark_monitor.py`
+dengan wg dan Rich. Untuk baseline, ekstrak `git archive 48e2f7b src` ke direktori
+terpisah dan ganti entri src di PYTHONPATH dengan src hasil ekstraksi. Gunakan skrip
+dan fixture tes yang sama pada kedua versi.
+
+Pada setiap awal audit atau verifikasi tunggal, skrip memanggil jalur admin status.
+Bila berhasil, skrip juga membuka info profil lain lewat jalur menu. Pengukuran
+audit dan verifikasi tunggal masing-masing diberi jeda 20 ms per profil, pengukuran
+status 5 ms per profil. Restart dan systemd disimulasikan. Kolom probe menghitung
+pemanggilan pengukuran profil oleh monitor ditambah verifikasi tunggal, tanpa probe
+pembaca. Jumlahnya sama sebelum dan sesudah. Satu pengukuran per skenario dan ukuran.
+
+| Profil | Skenario | Lock tulis terpanjang (ms) | Busy | Probe | Restart | Status (ms) | Tunggu lock (ms) | Info (ms) |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 10 | Audit | 90.6 → 35.3 | 1/1 → 0/1 | 10 + 0 | 0 | 18.593 → 20.010 | 0.020 | 0.985 |
+| 10 | Konflik | 293.9 → 45.1 | 4/4 → 0/4 | 40 + 0 | 3 | 17.987 → 21.624 | 0.026 | 1.123 |
+| 10 | Jadwal | 127.9 → 27.2 | 3/3 → 0/3 | 10 + 2 | 1 | 19.386 → 23.705 | 0.172 | 0.750 |
+| 10 | Pemulihan | 99.6 → 18.7 | 2/2 → 0/2 | 10 + 1 | 1 | 18.286 → 21.891 | 0.028 | 1.099 |
+| 25 | Audit | 205.6 → 40.7 | 1/1 → 0/1 | 25 + 0 | 0 | 42.485 → 41.174 | 0.029 | 1.078 |
+| 25 | Konflik | 690.5 → 53.4 | 4/4 → 0/4 | 100 + 0 | 3 | 44.652 → 42.249 | 0.031 | 0.761 |
+| 25 | Jadwal | 238.7 → 86.7 | 3/3 → 0/3 | 25 + 2 | 1 | 42.877 → 44.859 | 0.034 | 0.696 |
+| 25 | Pemulihan | 231.2 → 49.6 | 2/2 → 0/2 | 25 + 1 | 1 | 42.488 → 43.207 | 0.025 | 1.024 |
+| 50 | Audit | 341.1 → 82.6 | 1/1 → 0/1 | 50 + 0 | 0 | 76.903 → 78.859 | 0.035 | 1.432 |
+| 50 | Konflik | 1208.2 → 103.5 | 4/4 → 0/4 | 200 + 0 | 3 | 83.793 → 79.522 | 0.032 | 0.832 |
+| 50 | Jadwal | 389.0 → 87.7 | 3/3 → 0/3 | 50 + 2 | 1 | 78.439 → 78.116 | 0.027 | 1.129 |
+| 50 | Pemulihan | 376.5 → 68.0 | 2/2 → 0/2 | 50 + 1 | 1 | 78.504 → 77.852 | 0.024 | 0.799 |
+
+Status menunjukkan median durasi lengkap. Pada baseline semua permintaan di
+tengah probe langsung ditolak. Angka status awal berasal dari satu pembacaan
+setelah monitor selesai, di luar rasio busy. Angka akhir diukur selama probe.
+Dua kolom terakhir merupakan median sesudah perbaikan. Tunggu lock mencakup
+pembukaan berkas sampai shared lock didapat, terpisah dari pengukuran jaringan.
+
+Pada baseline, tick menahan changes.lock dan recovery.lock dari pengecekan
+ulang sampai akhir. Konflik berulang memicu satu audit awal dan tiga audit
+setelah restart. Jadwal memverifikasi IP sebelum dan sesudah restart, pemulihan
+memverifikasi sekali setelah tersambung. Keduanya diikuti audit. Setelah
+perbaikan, kedua lock dilepas saat pengukuran tersebut. Lock monitor khusus
+mencegah dua timer melakukan retry bersamaan. Transaksi manual, perubahan
+jaringan, pemeriksaan prioritas saat publikasi Off dan restart utama yang
+dilindungi rollback tetap eksklusif. Perubahan berkas saat probe dapat menunda
+keputusan sampai tick berikut. Angka ini tidak mengukur latensi tunnel,
+durasi systemd, waktu render Gum atau penyebab insiden VPS.
+
+Tes unit menyisipkan pembacaan dan perubahan tepat di dalam probe tanpa ambang
+waktu performa. Lab kernel menggunakan dua Event untuk menahan relay selama
+status JSON dan trafik tetangga diperiksa.
+
+### R1 · Pembaca yang masih aktif di akhir audit
+
+Dua profil On dengan urutan 10 dan 20 awalnya unik dan kedua izin aktif.
+Saat IP menjadi sama, ambil shared flock melalui deskriptor lain tepat sebelum
+`measure_all` kembali. Pada `ee6f283`, menahan pembaca 3,5 detik menghasilkan
+BusyError, nol hold, nol restart dan kedua izin tetap aktif. Pada R1, tick
+yang sama menunggu tanpa memegang recovery.lock. Setelah pembaca selesai,
+monitor memvalidasi ulang keadaan, menutup hanya profil kedua lalu mencoba
+restart tiga kali. Pemenang tetap aktif. Jaringan dan proxy disimulasikan.
+
+`test_slow_reader_across_conflict_does_not_cancel_hold` memakai Event dan
+flock nyata dengan jam polling simulasi. Selama monitor mengantre untuk
+konflik, pembaca baru mengikuti aturan busy atau tunggu yang sudah ada.
+`test_rollback_during_reader_drain_invalidates_conflict` menjalankan rollback
+penanda saat menunggu dan membuktikan hasil lama dibuang tanpa hold atau restart.
+
+Tiga pengulangan benchmark di atas menghasilkan busy **0/90** untuk permintaan
+yang masuk saat probe. Angka berikut adalah median tiga hasil simulasi konflik.
+Waktu menunggu pembaca 3,5 detik pada uji terpisah tidak masuk durasi lock tulis.
+
+| Profil | Lock tulis terpanjang (ms) | Tunggu pembaca untuk masuk (ms) | Status (ms) | Info (ms) | Probe monitor | Restart |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 28,1 | 0,074 | 20,758 | 0,921 | 40 | 3 |
+| 25 | 79,3 | 0,061 | 43,861 | 1,110 | 100 | 3 |
+| 50 | 99,2 | 0,074 | 80,626 | 1,106 | 200 | 3 |
+
+Durasi bervariasi antarpercobaan. Pada pemulihan biasa 25 profil, lock
+terpanjang tercatat 308,1 lalu 37,8 dan 47,1 ms. Tidak ada konflik di jalur
+itu. Hasil ini tidak menjamin batas latensi pada VPS.

@@ -1,7 +1,11 @@
+import fcntl
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -89,6 +93,208 @@ class DuplicateIPTests(unittest.TestCase):
         if self.replacement_ip:
             self.addresses[name] = self.replacement_ip
         return self.online
+
+    def test_readers_during_each_audit_and_no_parallel_restart(self):
+        first = self.profile("vpn01", 1, 10)
+        self.allow(first)
+        duplicate_ip.save(first.name, duplicate_ip.Resolution(status="online", address="8.8.8.8"))
+        target = self.profile("vpn02", 2, 20)
+        neighbor = self.profile("vpn03", 3, 30, "9.9.9.9")
+        self.allow(neighbor)
+        measure = health.measure_all
+
+        def inspect(profiles, **kwargs):
+            with (
+                config.change_lock(config.LOCK_FILE, shared=True),
+                automatic.recovery.observation(),
+            ):
+                self.assertEqual(self.store.get(neighbor.name), neighbor)
+                self.assertNotIn(target.name, self.open)
+            with (
+                patch.object(automatic, "_needs_update", return_value=True),
+                self.assertRaises(BusyError),
+            ):
+                automatic.tick(target.name)
+            return measure(profiles, **kwargs)
+
+        with patch.object(health, "measure_all", side_effect=inspect) as audit:
+            automatic.tick(target.name)
+        self.assertEqual((audit.call_count, self.restart.call_count), (4, 3))
+        self.assertEqual(self.open, {"vpn01", "vpn03"})
+
+    def _overlap_conflict(self, *, rollback=False):
+        winner = self.profile("vpn01", 1, 10)
+        loser = self.profile("vpn02", 2, 20, "1.1.1.1")
+        automatic.check_duplicates(winner.name, self.store)
+        self.assertEqual(self.open, {winner.name, loser.name})
+        self.hold.reset_mock()
+        self.clock.return_value += 21
+        self.addresses[loser.name] = self.addresses[winner.name]
+        measure = health.measure_all
+        waiting = Event()
+        flock = fcntl.flock
+        now = 0
+
+        def overlap(profiles, **kwargs):
+            reports = measure(profiles, **kwargs)
+            if not self.restart.called:
+                reader.enter_context(config.change_lock(config.LOCK_FILE, shared=True))
+            return reports
+
+        def observe_lock(file, mode):
+            if Path(file.name) == config.LOCK_FILE and mode == fcntl.LOCK_EX:
+                waiting.set()
+            return flock(file, mode)
+
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+
+        # Advance the old polling deadline without sleeping. The new writer
+        # must queue for the real flock before we let the reader finish.
+        with (
+            patch.object(health, "measure_all", side_effect=overlap),
+            patch.object(config, "time", SimpleNamespace(monotonic=lambda: now, sleep=advance)),
+            patch.object(fcntl, "flock", side_effect=observe_lock),
+            ThreadPoolExecutor(max_workers=1) as pool,
+            ExitStack() as reader,
+        ):
+            tick = pool.submit(automatic.tick, loser.name)
+            tick.add_done_callback(lambda _: waiting.set())
+            self.assertTrue(waiting.wait(5))
+            if tick.done():
+                tick.result()
+            self.hold.assert_not_called()
+            self.restart.assert_not_called()
+            # A stream of new readers cannot starve this conflict writer.
+            with self.assertRaises(BusyError), config.change_lock(config.LOCK_FILE, shared=True):
+                self.fail("reader passed a queued conflict")
+            recovery = automatic.recovery
+            if rollback:
+                with patch.object(automatic.systemd, "arm_recovery_timer"):
+                    pending = recovery.start_test(dry_run=False)
+                    self.assertTrue(recovery.restore_pending(pending["transaction_id"]))
+            else:
+                with recovery.main_operation():
+                    pass
+            reader.close()
+            tick.result(timeout=5)
+        return winner, loser
+
+    def test_rollback_during_reader_drain_invalidates_conflict(self):
+        winner, loser = self._overlap_conflict(rollback=True)
+        self.hold.assert_not_called()
+        self.restart.assert_not_called()
+        self.assertEqual(self.open, {winner.name, loser.name})
+
+    def test_slow_reader_across_conflict_does_not_cancel_hold(self):
+        winner, loser = self._overlap_conflict()
+        self.assertEqual({call.args[0] for call in self.hold.call_args_list}, {loser.name})
+        self.assertEqual(self.open, {winner.name})
+        self.assertTrue(proxy.permitted(winner.name))
+        self.assertFalse(proxy.permitted(loser.name))
+        self.assertEqual(self.restart.call_count, 3)
+
+    def test_stale_audit_cannot_publish_or_restart(self):
+        target = self.profile("vpn01", 1, 10)
+        peer = self.profile("vpn02", 2, 20, "1.1.1.1")
+        measure = health.measure_all
+        recovery = automatic.recovery
+
+        def rollback():
+            with patch.object(automatic.systemd, "arm_recovery_timer"):
+                transaction = recovery.start_test(dry_run=False)
+                self.assertTrue(recovery.restore_pending(transaction["transaction_id"]))
+
+        def disconnect():
+            automatic.pause(target.name)
+            connections._wanted_file(target.name).unlink()
+
+        def change(profiles, **kwargs):
+            reports = measure(profiles, **kwargs)
+            with config.change_lock(config.LOCK_FILE):
+                mutation()
+            return reports
+
+        for mutation in (
+            rollback,
+            lambda: self.store.save(replace(peer, port=1234)),
+            lambda: automatic.begin(peer, "main"),
+            lambda: automatic.begin(peer, "profile"),
+            lambda: duplicate_ip.record_start(peer.name),
+            lambda: self.store.save(replace(target, port=1235)),
+            lambda: proxy.revoke(peer.name),
+            lambda: proxy.clear_request(target.name),
+            lambda: duplicate_ip.save_setting(peer.name, False),
+            disconnect,
+        ):
+            with (
+                self.subTest(mutation=mutation),
+                patch.object(health, "measure_all", side_effect=change) as audit,
+            ):
+                self.allow(peer)
+                automatic.tick(target.name)
+                audit.assert_called_once()
+                self.assertEqual(duplicate_ip.state(target.name).status, "checking")
+                self.publish.assert_not_called()
+                self.restart.assert_not_called()
+                self.assertEqual(self.open, {peer.name})
+
+    def test_off_during_retry_discards_post_restart_conflict(self):
+        self.profile("vpn01", 1, 10)
+        target = self.profile("vpn02", 2, 20)
+        measure = health.measure_all
+
+        def change(profiles, **kwargs):
+            reports = measure(profiles, **kwargs)
+            if self.restart.called:
+                with config.change_lock(config.LOCK_FILE):
+                    duplicate_ip.save_setting(target.name, False)
+                    duplicate_ip.clear(target.name)
+            return reports
+
+        with patch.object(health, "measure_all", side_effect=change):
+            automatic.tick(target.name)
+        self.restart.assert_called_once()
+        self.assertEqual(duplicate_ip.state(target.name), duplicate_ip.Resolution())
+        self.assertNotIn(target.name, self.open)
+
+    def test_disconnect_during_scheduled_ip_check_cancels_restart(self):
+        name = self.profile("vpn01", 1).name
+        automatic.configure_schedule(name, "1m")
+        self.clock.return_value += 61
+
+        def cancel(*args):
+            with config.change_lock(config.LOCK_FILE), automatic.recovery.main_operation():
+                automatic.pause(name)
+                connections._wanted_file(name).unlink()
+            return "8.8.8.8", None
+
+        with patch.object(automatic, "_verify_profile_ip", side_effect=cancel) as verify:
+            automatic.tick(name)
+        verify.assert_called_once()
+        self.assertEqual(automatic._state(name).mode, "down")
+        self.restart.assert_not_called()
+        self.publish.assert_not_called()
+
+    def test_disconnect_after_restart_cannot_restore_scheduled_success(self):
+        name = self.profile("vpn01", 1).name
+        automatic.configure_schedule(name, "1m")
+        self.clock.return_value += 61
+
+        def verify(*args):
+            with config.change_lock(config.LOCK_FILE), automatic.recovery.main_operation():
+                if self.restart.called:
+                    automatic.pause(name)
+                    connections.stop(name)
+            return "8.8.8.8", None
+
+        with patch.object(automatic, "_verify_profile_ip", side_effect=verify) as check:
+            automatic.tick(name)
+        self.assertEqual(check.call_count, 2)
+        self.restart.assert_called_once()
+        self.assertEqual(automatic._state(name), automatic.Retry("down"))
+        self.publish.assert_not_called()
 
     def test_legacy_absence_defaults_on_and_explicit_off_persists(self):
         profile = self.profile("vpn01", 1, connected=False)

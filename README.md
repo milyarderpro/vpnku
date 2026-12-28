@@ -4,7 +4,11 @@
 
 VPN utama dengan kill switch, beberapa proxy SOCKS5, dan Exclude untuk aplikasi, IP atau subnet di Ubuntu 24.04 XFCE.
 
-## Yang baru di v1.3.1
+## Yang baru di v1.3.2
+
+Status dan navigasi profil tetap bisa dibuka saat monitor memeriksa IP. Permintaan baru masih bisa mendapat `VPN busy` ketika monitor menunggu pembaca lama selesai untuk menangani konflik. [Catatan v1.3.2 dan panduan upgrade](docs/RELEASE_NOTES_V1.3.2.md)
+
+## Riwayat v1.3.1
 
 - **Sebelum upgrade** · Auto Resolve menjadi On pada profil tambahan baru dan lama. v1.3.0 menyimpan Off seperti profil yang belum diatur. Pilih kembali Off setelah update jika profil boleh berbagi IP. Monitor berikutnya dapat menutup sesi SOCKS5. [Panduan migrasi](docs/QUICK_START.md#auto-resolve-duplicate-ip)
 - **Konflik IP** · Proxy yang kalah ditahan sampai verifikasi berhasil. Percobaan berlanjut setelah tiga restart dengan jeda bertahap. Perubahan IP di antara pemeriksaan tidak langsung terdeteksi.

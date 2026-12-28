@@ -1,10 +1,12 @@
 """Per-profile boot intent and recovery, serialized with manual changes."""
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from math import ceil
+from pathlib import Path
 from time import monotonic, time
 from typing import Any
 from zlib import crc32
@@ -18,7 +20,7 @@ from vpn_manager.errors import (
     VpnError,
 )
 from vpn_manager.errors import ReconnectIssue as Issue
-from vpn_manager.linux import namespace, probes, socks, systemd
+from vpn_manager.linux import main_guard, namespace, probes, socks, systemd
 from vpn_manager.services import connections, duplicate_ip, health, proxy, recovery, schedule
 from vpn_manager.services.profiles import Profile, ProfileStore, resource_name
 
@@ -346,10 +348,75 @@ def _verify_profile_ip(profile: Profile, address: str) -> IPResult:
     return tunnel, None
 
 
-def _restart_profile(profile: Profile) -> IPResult:
+class _DiscardProbe(Exception):
+    """End this tick without committing a result from an earlier connection."""
+
+
+def _probe_version() -> dict[Path, tuple[int, int, int]]:
+    """Track atomic replacements, including a rollback back to identical settings."""
+    store = ProfileStore()
+    versions = {}
+
+    def record(path: Path) -> None:
+        stat = path.stat()
+        versions[path] = stat.st_dev, stat.st_ino, stat.st_ctime_ns
+
+    # Config and keys, main role and recovery journal, intent, timers, tunnel
+    # starts, proxy requests and permits all use atomic files in these directories.
+    for directory in {store.directory, store.keys.directory, config.STATE_DIR, config.RUNTIME_DIR}:
+        if directory.exists():
+            record(directory)
+            for path in directory.iterdir():
+                record(path)
+    for path in namespace.NETNS_DIR.glob("vpm-*"):
+        record(path)
+    main_link = Path("/sys/class/net") / main_guard.DEVICE
+    if main_link.exists():
+        record(main_link)
+    return versions
+
+
+class _Monitor:
+    """Only timer probes may yield both locks. Manual transactions stay atomic."""
+
+    def __init__(self, locks: ExitStack) -> None:
+        self.locks = locks
+
+    def acquire(self, *, wait_seconds: float | None = 0) -> None:
+        self.locks.enter_context(config.change_lock(config.LOCK_FILE, wait_seconds=wait_seconds))
+        self.locks.enter_context(recovery.main_operation())
+
+    @contextmanager
+    def probe(self, *, audit: list[dict[str, Any]] | None = None) -> Iterator[None]:
+        if audit is not None and not config.audit_gate().exists():
+            # Create before the snapshot so opening the gate cannot invalidate it.
+            config.audit_gate().touch(mode=0o600)
+        version = _probe_version()
+        self.locks.close()
+        try:
+            yield
+        finally:
+            try:
+                if audit and any(row.get("duplicates") for row in audit):
+                    # Drain existing readers only for a detected conflict.
+                    # Wait without recovery.lock, then validate before acting.
+                    with config.change_lock(config.audit_gate(), wait_seconds=None):
+                        self.acquire(wait_seconds=None)
+                else:
+                    self.acquire(wait_seconds=3)
+                if _probe_version() != version:
+                    raise _DiscardProbe
+            except (OSError, VpnError) as error:
+                # Never let a scheduled restart's error handler write without
+                # both locks or restore old intent over a concurrent Disconnect.
+                raise _DiscardProbe(error) from error
+
+
+def _restart_profile(profile: Profile, monitor: _Monitor | None = None) -> IPResult:
     observation = _reconnect(profile, Issue.LINK, rotate_endpoint=False)
     if observation.address:
-        return _verify_profile_ip(profile, observation.address)
+        with monitor.probe() if monitor else nullcontext():
+            return _verify_profile_ip(profile, observation.address)
     return None, observation.issue or Issue.START
 
 
@@ -417,7 +484,7 @@ def _active(report: dict[str, Any]) -> bool:
     }
 
 
-def _audit_duplicates(store: ProfileStore) -> list[Profile]:
+def _audit_duplicates(store: ProfileStore, monitor: _Monitor | None) -> list[Profile]:
     """Take one fresh snapshot and close losing listeners before opening any."""
     from vpn_manager.services import main_vpn
 
@@ -436,24 +503,26 @@ def _audit_duplicates(store: ProfileStore) -> list[Profile]:
             # it alone. The first monitor tick closes it before checking its IP.
             proxy.hold(profile.name)
 
-    reports = health.measure_all(profiles, probe_relay=True)
-    if main:
-        status = main_vpn.status()
-        if status["link_up"]:
-            reports.append(
-                {
-                    "profile": main.profile,
-                    "desired_up": True,
-                    "tunnel_link": "up",
-                    "tunnel_unit": None,
-                    "public_ip": status["public_ip"]
-                    if health.main_state(status) == "healthy"
-                    else None,
-                }
-            )
-    # A tunnel with pending intent but no live link cannot carry a duplicate IP.
-    active = [row for row in reports if _active(row)]
-    health.annotate_duplicates(active)
+    active: list[dict[str, Any]] = []
+    with monitor.probe(audit=active) if monitor else nullcontext():
+        reports = health.measure_all(profiles, probe_relay=True)
+        if main:
+            status = main_vpn.status()
+            if status["link_up"]:
+                reports.append(
+                    {
+                        "profile": main.profile,
+                        "desired_up": True,
+                        "tunnel_link": "up",
+                        "tunnel_unit": None,
+                        "public_ip": status["public_ip"]
+                        if health.main_state(status) == "healthy"
+                        else None,
+                    }
+                )
+        # A tunnel with pending intent but no live link cannot carry a duplicate IP.
+        active.extend(row for row in reports if _active(row))
+        health.annotate_duplicates(active)
     uncertain = any(row["public_ip"] is None for row in active)
     by_name = {row["profile"]: row for row in active}
     managed = {profile.name for profile in enabled}
@@ -510,9 +579,9 @@ def _audit_duplicates(store: ProfileStore) -> list[Profile]:
     return retry
 
 
-def check_duplicates(name: str, store: ProfileStore) -> None:
+def check_duplicates(name: str, store: ProfileStore, monitor: _Monitor | None = None) -> None:
     """Check immediately under the caller's change lock, then recover one losing profile."""
-    candidates = _audit_duplicates(store)
+    candidates = _audit_duplicates(store, monitor)
     now = monotonic()
     due = [
         item
@@ -555,13 +624,20 @@ def check_duplicates(name: str, store: ProfileStore) -> None:
             else:
                 _schedule(name, retry, 0, observation.issue or Issue.START, ceil(monotonic()))
 
-        candidates = _audit_duplicates(store)
+        # Preserve backoff even if a concurrent writer invalidates the audit.
+        delay = duplicate_ip.retry_delay(attempts)
+        if monitor and delay:
+            duplicate_ip.save(
+                name, replace(previous, attempts=attempts, due=ceil(monotonic()) + delay)
+            )
+        candidates = _audit_duplicates(store, monitor)
         result = duplicate_ip.state(name)
         if result.status == "online":
             return
-        delay = duplicate_ip.retry_delay(attempts)
         if delay:
-            duplicate_ip.save(name, replace(result, due=ceil(monotonic()) + delay))
+            deadline = ceil(monotonic()) + delay
+            if result.due != deadline:
+                duplicate_ip.save(name, replace(result, due=deadline))
             return
         if profile not in candidates:
             return
@@ -713,91 +789,108 @@ def _needs_update(name: str) -> bool:
 
 
 def tick(name: str) -> None:
-    from vpn_manager.services import main_vpn
-
     config.RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     with config.change_lock(config.LOCK_FILE, shared=True):
         if not _needs_update(name):
             return
 
-    # Re-read intent, role, profile and health after the gap between locks.
-    with config.change_lock(config.LOCK_FILE):
-        state = _state(name)
-        boot = state is None
-        mode = _setting(name) if boot else state.mode
-        if boot and connections.requested(name):
-            mode, boot = "profile", False
-        if mode not in ("main", "profile"):
-            return
-        main = main_vpn.current()
-        if (mode == "main") != bool(main and main.profile == name):
-            return
-        if state is None:
-            state = Retry(mode)
-            if not boot:
-                _save(name, state)
+    # Other timers may still read health but cannot run a second retry loop.
+    with config.change_lock(config.RUNTIME_DIR / "monitor.lock"), ExitStack() as locks:
+        monitor = _Monitor(locks)
+        monitor.acquire()
         try:
-            profile = ProfileStore().get(name)
-        except VpnError:
-            _block(name, state, Issue.CONFIG)
-            return
-        if profile.replacement_pending:
-            _block(name, state, Issue.RECOVERY)
-            return
-        if mode == "main":
-            with recovery.main_operation():
-                main = main_vpn.require()
-                if main.profile != name or (not boot and not main.desired_up):
-                    return
-                if not main.desired_up:
-                    # Keep this boot's request even if a key conflict prevents reconnect.
-                    main = replace(main, desired_up=True)
-                    main_vpn.save(main)
+            _update(name, monitor)
+        except _DiscardProbe as discarded:
+            if discarded.__cause__ is not None:
+                raise discarded.__cause__ from None
+            # A newer transaction owns the decision. Re-evaluate on the next tick.
 
-                def reconnect_main(issue: Issue) -> Observation:
-                    if issue == Issue.DNS:
-                        return Observation(issue)
-                    main_vpn.reconnect(main, profile)
-                    updated = main_vpn.require()
-                    result = main_vpn.automatic_health(updated)
-                    if main.guard.passthrough:
-                        main_vpn.fallback(updated, result.issue, retry=True)
-                    return result
 
-                observation = main_vpn.automatic_health(main)
-                main = main_vpn.fallback(main, observation.issue)
-                idle = _check(
-                    name,
-                    state,
-                    observation,
-                    reconnect_main,
-                    main_vpn.verify_reconnect_ip,
-                    immediate=boot or observation.issue == Issue.LINK,
-                    restart=lambda: main_vpn.scheduled_restart(main, profile),
-                )
-                if not idle:
-                    check_duplicates(name, ProfileStore())
-        else:
-            with recovery.main_operation():
-                if boot and profile.port is not None:
-                    proxy.record_request(profile)
-                if (
-                    duplicate_ip.enabled(name)
-                    and proxy.requested(name)
-                    and not proxy.permitted(name)
-                ):
-                    proxy.hold(name)
-                restart = (
-                    (lambda: _restart_profile(profile)) if connections.requested(name) else None
-                )
-                idle = _check(
-                    name,
-                    state,
-                    Observation(Issue.TUNNEL) if boot else _observe_profile(profile),
-                    lambda issue: _reconnect(profile, issue, rotate_endpoint=not boot),
-                    lambda address: _verify_profile_ip(profile, address),
-                    immediate=boot,
-                    restart=restart,
-                )
-                if not idle or _duplicate_due(name):
-                    check_duplicates(name, ProfileStore())
+def _update(name: str, monitor: _Monitor) -> None:
+    """Re-read intent, role, profile and health after the gap between locks."""
+    from vpn_manager.services import main_vpn
+
+    state = _state(name)
+    boot = state is None
+    mode = _setting(name) if boot else state.mode
+    if boot and connections.requested(name):
+        mode, boot = "profile", False
+    if mode not in ("main", "profile"):
+        return
+    main = main_vpn.current()
+    if (mode == "main") != bool(main and main.profile == name):
+        return
+    if state is None:
+        state = Retry(mode)
+        if not boot:
+            _save(name, state)
+    try:
+        profile = ProfileStore().get(name)
+    except VpnError:
+        _block(name, state, Issue.CONFIG)
+        return
+    if profile.replacement_pending:
+        _block(name, state, Issue.RECOVERY)
+        return
+
+    def verify(address: str) -> IPResult:
+        with monitor.probe():
+            if mode == "main":
+                return main_vpn.verify_reconnect_ip(address)
+            return _verify_profile_ip(profile, address)
+
+    if mode == "main":
+        main = main_vpn.require()
+        if main.profile != name or (not boot and not main.desired_up):
+            return
+        if not main.desired_up:
+            # Keep this boot's request even if a key conflict prevents reconnect.
+            main = replace(main, desired_up=True)
+            main_vpn.save(main)
+
+        def reconnect_main(issue: Issue) -> Observation:
+            if issue == Issue.DNS:
+                return Observation(issue)
+            main_vpn.reconnect(main, profile)
+            updated = main_vpn.require()
+            result = main_vpn.automatic_health(updated)
+            if main.guard.passthrough:
+                main_vpn.fallback(updated, result.issue, retry=True)
+            return result
+
+        observation = main_vpn.automatic_health(main)
+        main = main_vpn.fallback(main, observation.issue)
+        idle = _check(
+            name,
+            state,
+            observation,
+            reconnect_main,
+            verify,
+            immediate=boot or observation.issue == Issue.LINK,
+            restart=lambda: main_vpn.scheduled_restart(main, profile),
+        )
+        if not idle:
+            check_duplicates(name, ProfileStore(), monitor)
+    else:
+        if boot and profile.port is not None:
+            proxy.record_request(profile)
+        if duplicate_ip.enabled(name) and proxy.requested(name) and not proxy.permitted(name):
+            proxy.hold(name)
+        restart = (
+            (lambda: _restart_profile(profile, monitor)) if connections.requested(name) else None
+        )
+        observation = Observation(Issue.TUNNEL)
+        if not boot:
+            with monitor.probe():
+                observation = _observe_profile(profile)
+        idle = _check(
+            name,
+            state,
+            observation,
+            lambda issue: _reconnect(profile, issue, rotate_endpoint=not boot),
+            verify,
+            immediate=boot,
+            restart=restart,
+        )
+        if not idle or _duplicate_due(name):
+            check_duplicates(name, ProfileStore(), monitor)

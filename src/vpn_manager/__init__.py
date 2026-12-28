@@ -1,3 +1,3 @@
 """Manage isolated WireGuard profiles on Ubuntu."""
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"
