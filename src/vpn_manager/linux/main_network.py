@@ -392,6 +392,7 @@ def public_admin_path(device: str, address: str, sources: tuple[str, ...]) -> bo
 def automatic_public_bindings(
     uplinks: tuple[str, ...],
     local: tuple[tuple[str, str], ...],
+    direct_gateways: dict[str, str] | None = None,
 ) -> tuple[tuple[str, str], ...]:
     routes = rows(["ip", "-j", "-4", "route", "show", "table", "main"])
     if routes is None:
@@ -404,16 +405,41 @@ def automatic_public_bindings(
         return ()
     try:
         local_v4 = [(dev, ip_network(net)) for dev, net in local if ":" not in net]
+        # Each verified Direct veth adds exactly one kernel route after activation.
+        gateways = direct_gateways or {}
+        networks = {dev: ip_interface(gw + "/30").network for dev, gw in gateways.items()}
+        seen = set()
         # Specific routes for remote sources must not shadow the physical
         # return path. Connected LAN routes already have their own policy.
         for route in routes:
             if route["dst"] == "default":
                 continue
             destination = ip_network(route["dst"])
+            dev = route.get("dev")
+            if dev in networks:
+                if (
+                    dev in seen
+                    or dev in uplinks
+                    or destination != networks[dev]
+                    or not _ordinary_route(route)
+                    or route.get("protocol") != "kernel"
+                    or route.get("scope") != "link"
+                    or route.get("prefsrc") != gateways[dev]
+                    or route.get("flags", []) != []
+                    or route.keys()
+                    - {"type", "table", "dst", "dev", "protocol", "scope", "prefsrc", "flags"}
+                ):
+                    return ()
+                seen.add(dev)
+                continue
+            if any(destination.overlaps(net) for net in networks.values()):
+                return ()
             if not any(destination.subnet_of(net) for _, net in local_v4) and (
                 route.get("dev") != device or not _ordinary_route(route)
             ):
                 return ()
+        if seen != networks.keys():
+            return ()
         addresses = {
             ip_address(item["local"])
             for item in links[0]["addr_info"]

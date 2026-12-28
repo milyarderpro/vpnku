@@ -15,6 +15,7 @@ from pathlib import Path
 
 from vpn_manager import config
 from vpn_manager.linux import desktop_apps, direct, namespace
+from vpn_manager.services import automatic
 
 FORWARD_JOURNAL = config.STATE_DIR / "direct-forward.json"
 LOCK_BUSY = {
@@ -533,6 +534,47 @@ def verify_installed_apps(lab: ChromeLab) -> None:
         desktop.unlink()
 
 
+def verify_reconnect(
+    lab: ChromeLab, window: str, original: tuple[str, int, Path], stage: str
+) -> None:
+    lab.command("vpn", "ready", "primary")
+    assert lab.vpn("public-access", "show")["public_access"] == "automatic"
+    assert session() == original
+    assert (
+        lab.command("curl", "-4fsS", "--max-time", "6", "https://api.ipify.org/").stdout.strip()
+        == "8.8.4.4"
+    )
+    # Start with a blank tab so the old page title cannot satisfy this probe.
+    lab.command("xdotool", "windowactivate", "--sync", window)
+    lab.command("xdotool", "key", "--clearmodifiers", "ctrl+t")
+    wait_for(
+        lambda: "VPN lab" not in lab.command("xdotool", "getwindowname", window).stdout,
+        "New tab did not open",
+    )
+    lab.visit(window, "direct-" + stage, "VPN lab host 9.9.9.9")
+    lab.verify_proxies()
+    print(
+        f"PASS Automatic {stage} with original Chrome Direct process and main VPN ready", flush=True
+    )
+
+
+def scheduled_restart(lab: ChromeLab) -> None:
+    index = Path("/sys/class/net/vpmmain0/ifindex")
+    previous = index.read_text()
+    setting = lab.vpn("schedule", "primary", "1m")["scheduled_reconnect"]
+    assert setting["status"] == "scheduled" and setting["after_ip"] is None, setting
+
+    def complete() -> bool:
+        state = automatic._state("primary")
+        return state is not None and state.after_ip is not None
+
+    wait_for(complete, "Scheduled restart did not verify the new IP", seconds=120)
+    report = lab.vpn("schedule", "primary", "status")["scheduled_reconnect"]
+    assert report["status"] == "scheduled" and index.read_text() != previous, report
+    assert report["before_ip"] == report["after_ip"] == "8.8.4.4", report
+    lab.vpn("schedule", "primary", "off")
+
+
 def main() -> None:
     assert Path("/var/lib/cloud/data/instance-id").read_text().strip() == "vpn-lab"
     lab = ChromeLab()
@@ -581,6 +623,8 @@ def main() -> None:
     identifier = str(rule["id"])
     lab.vpn("exclude", "launch", identifier)
     name, direct_window = verify_direct(lab)
+    original = session()
+    assert lab.vpn("public-access", "show")["public_access"] == "automatic"
     with lab.ordinary() as ordinary:
         lab.visit(ordinary, "parallel", "VPN lab primary 8.8.4.4")
         lab.verify_proxies()
@@ -605,18 +649,18 @@ def main() -> None:
         lab.visit(direct_window, "direct-down", "VPN lab host 9.9.9.9")
         lab.verify_proxies()
         print("PASS main kill switch blocks host with Direct and SOCKS5 still online", flush=True)
+        lab.vpn("up", "primary")
+        verify_reconnect(lab, direct_window, original, "reconnect")
+        scheduled_restart(lab)
+        verify_reconnect(lab, direct_window, original, "scheduled")
         lab.close(ordinary)
     wait_for(lambda: not lab.ordinary_pid(), "Ordinary Chrome did not close")
     digest = lab.profile_digest()
     ADMIN_READY.touch()
     wait_for(ADMIN_CHECKED.exists, "Mesh admin check did not finish during Chrome Direct", 45)
+    assert session() == original
     lab.vpn("exclude", "disable", identifier)
     cleaned(name)
-    # Automatic Public Access revalidates routes. Close the temporary Direct
-    # network first so the guest matches the confirmed uplink topology.
-    lab.vpn("up", "primary")
-    lab.command("vpn", "ready", "primary")
-    print("PASS main reconnect after Direct cleanup", flush=True)
     lab.vpn("exclude", "launch", identifier, refusal="An enabled app rule is required")
     lab.vpn("exclude", "enable", identifier)
     lab.vpn("exclude", "launch", identifier)

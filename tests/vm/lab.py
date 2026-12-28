@@ -349,9 +349,9 @@ def check_chrome(tap: socket.socket, proxy_check: str) -> None:
     print(ssh(f"{SCRIPT} direct-chrome-blocked"), flush=True)
     no_leak(tap, "external firewall blocks Direct without physical DNS or HTTPS")
     with ThreadPoolExecutor(max_workers=1) as executor:
-        chrome = executor.submit(ssh, f"{SCRIPT} direct-chrome-allowed", timeout=190)
+        chrome = executor.submit(ssh, f"{SCRIPT} direct-chrome-allowed", timeout=330)
         try:
-            wait_for("test -e /run/vpn-lab-chrome-ready", seconds=100)
+            wait_for("test -e /run/vpn-lab-chrome-ready", seconds=240)
         except RuntimeError:
             if chrome.done():
                 chrome.result()

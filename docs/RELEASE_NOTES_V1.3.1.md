@@ -20,3 +20,9 @@ Installer mempertahankan profil, label, lokasi, key, port, Autostart, jadwal, VP
 Buka profil untuk mengatur **Schedule** dan, pada profil tambahan, **Auto Resolve**. Pilih **Status** untuk rincian dan **Logs** untuk riwayat. Setelah aksi koneksi, fokus kembali ke Status. Saat impor, edit kolom langsung di Review & Save. Jika Save & Connect gagal menyambungkan, profil tetap tersimpan.
 
 Konfirmasi perubahan berisiko, pratinjau, Save/Restore dan timer pemulihan tetap berlaku. Disconnect manual pada VPN utama mengembalikan jaringan bawaan. Kill Switch On melindungi saat koneksi yang masih diminta mengalami gangguan. [Contoh layar](GUM.md#navigasi-ringkas) · [Instalasi](QUICK_START.md#1-pasang-di-ubuntu-2404)
+
+## Reconnect dan Public Access Automatic
+
+VPN utama dapat tersambung kembali dan menjalankan restart terjadwal saat sesi Exclude App Direct aktif. VPN Manager memeriksa kepemilikan sesi dan rute lokalnya saat memvalidasi jalur balasan admin.
+
+Siapkan bridge Docker sebelum aktivasi VPN utama. Bridge baru setelah aktivasi belum didukung. Rute balik bridge bisa terputus dan Automatic dapat menolak verifikasi saat reconnect.
